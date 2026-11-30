@@ -11,7 +11,8 @@ const inp={className:"input"};
 
 function blankContent(level,subjects){
  if(level==="nursery")return {areas:Object.fromEntries(NURSERY_AREAS.map(([k])=>[k,{descriptor:"",summary:""}])),attendance:{}};
- if(level==="primary"||level==="secondary")return {subjects:subjects.map(name=>({name,continuous:"",exam:"",comment:""})),conduct:"",attendance:{}};
+ if(level==="primary")return {subjects:subjects.map(name=>({name,continuous:"",exam:"",comment:""})),conduct:"",attendance:{}};
+ if(level==="secondary")return {assessmentScheme:"nesa_25_25_50",subjects:subjects.map(name=>({name,unit:"",project:"",end_term:"",comment:""})),conduct:"",attendance:{}};
  if(level==="tvet")return {modules:subjects.map(name=>({name,competence:"",hours:"",comment:""})),attendance:{}};
  return {courses:subjects.map(name=>({code:"",name,credits:"",mark:""})),attendance:{}};
 }
@@ -30,8 +31,20 @@ function ReportForm({level,content,setContent}){
  if(level==="nursery")return <div>{NURSERY_AREAS.map(([k,l])=><fieldset key={k} style={{border:"1px solid #dbe4f0",borderRadius:8,margin:"8px 0",padding:10}}><legend><strong>{l}</strong></legend>
   <select {...inp} value={c.areas[k].descriptor} onChange={e=>setContent({...c,areas:{...c.areas,[k]:{...c.areas[k],descriptor:e.target.value}}})}><option value="">Choose progress</option>{NURSERY_DESCRIPTORS.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select>
   <textarea {...inp} maxLength={600} placeholder="What the child can do and what comes next" value={c.areas[k].summary} onChange={e=>setContent({...c,areas:{...c.areas,[k]:{...c.areas[k],summary:e.target.value}}})}/></fieldset>)}</div>;
- if(level==="primary"||level==="secondary")return <><Rows list={c.subjects} onChange={v=>setContent({...c,subjects:v})} addLabel="+ Add subject" blank={{name:"",continuous:"",exam:"",comment:""}}
-   cols={[{k:"name",l:"Subject"},{k:"continuous",l:"Continuous %",num:1,max:100},{k:"exam",l:"Exam %",num:1,max:100},{k:"comment",l:"Comment"}]}/>
+ if(level==="primary"||level==="secondary")return <>
+  {level==="secondary"&&<p className="rem-resource-banner">{c.assessmentScheme==="nesa_25_25_50"?
+    "Secondary report: enter normalized component points (Unit /25, Project /25, Term exam /50). Umurage totals them to /100; verify these against approved assessment records and school rules.":
+    "Historical report: this record uses the earlier Continuous 50% + Exam 50% layout. Its marks are preserved and will not be silently recalculated."}</p>}
+  {level==="secondary"&&c.assessmentScheme==="nesa_25_25_50"?
+   <Rows list={c.subjects} onChange={v=>setContent({...c,subjects:v})} addLabel="+ Add subject"
+    blank={{name:"",unit:"",project:"",end_term:"",comment:""}}
+    cols={[{k:"name",l:"Subject"},{k:"unit",l:"End-of-unit /25",num:1,max:25},
+      {k:"project",l:"Project /25",num:1,max:25},{k:"end_term",l:"Term exam /50",num:1,max:50},
+      {k:"comment",l:"Comment"}]}/>:
+   <Rows list={c.subjects} onChange={v=>setContent({...c,subjects:v})} addLabel="+ Add subject"
+    blank={{name:"",continuous:"",exam:"",comment:""}}
+    cols={[{k:"name",l:"Subject"},{k:"continuous",l:"Continuous %",num:1,max:100},
+     {k:"exam",l:"Exam %",num:1,max:100},{k:"comment",l:"Comment"}]}/>}
   <label>Conduct<input {...inp} maxLength={300} value={c.conduct||""} onChange={e=>setContent({...c,conduct:e.target.value})}/></label></>;
  if(level==="tvet")return <Rows list={c.modules} onChange={v=>setContent({...c,modules:v})} addLabel="+ Add module" blank={{name:"",competence:"",hours:"",comment:""}}
    cols={[{k:"name",l:"Module"},{k:"competence",l:"Result",opts:COMPETENCE},{k:"hours",l:"Practical hours",num:1,max:2000},{k:"comment",l:"Comment"}]}/>;
@@ -110,8 +123,15 @@ export default function TermReports({code}){
         <button type="button" className="button" disabled={busy||contentProblems(level,content).length>0} onClick={async()=>{if(await act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment,submit:true},"Report submitted for review."))setOpen(null);}}>Submit for review</button>
         <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button>
        </div>
-       <h3>Preview</h3><TermReportView report={{template:level,content:cleanContent(level,content,[]),teacher_comment:comment,term_number:term}} student={s.name}/>
-      </>:<><TermReportView report={{...r,term_number:term}} student={s.name}/><button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
+       <h3>Preview</h3>{level==="secondary"&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print draft / Save PDF</button>}<TermReportView
+        report={{template:level,content:cleanContent(level,content,[]),teacher_comment:comment,term_number:term,status:"draft"}}
+        student={s.name} studentCode={s.code} className={cv?.name||data.classes.find(x=>x.id===classId)?.name||""}
+        yearName={data.year?.name} schoolName={data.school?.name} schoolCode={data.school?.code}
+        logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor}/>
+      </>:<><TermReportView report={{...r,term_number:term}} student={s.name} studentCode={s.code}
+        className={data.classes.find(x=>x.id===classId)?.name||""} yearName={data.year?.name}
+        schoolName={data.school?.name} schoolCode={data.school?.code} logoUrl={data.school?.logoUrl}
+        brandColor={data.school?.primaryColor}/><button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
      </section>;})()}
    </>}
   </section>}
@@ -122,7 +142,9 @@ export default function TermReports({code}){
    {!queue.length&&<p className="ds-empty">No reports in this list.</p>}
    {queue.map(q=><details key={q.id} id={"rep-"+q.id} open={q.id===deep.current.report||undefined} ref={el=>{if(el&&q.id===deep.current.report&&!deep.current.scrolled){deep.current.scrolled=true;setTimeout(()=>el.scrollIntoView({behavior:"smooth",block:"start"}),100);}}} className="rem-resource-card" style={{marginBottom:10,scrollMarginTop:80,...(q.id===deep.current.report?{outline:"3px solid #f5b400"}:{})}}>
     <summary><strong>{q.student}</strong> · {q.className} · Term {q.term_number} · {LEVEL[q.template]} · {STATUS[q.status]}</summary>
-    <TermReportView report={q} student={q.student} className={q.className}/>
+    <TermReportView report={q} student={q.student} studentCode={q.studentCode}
+     className={q.className} yearName={data.year?.name} schoolName={data.school?.name}
+     schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor}/>
     {q.return_reason&&q.status==="returned"&&<p>Returned: {q.return_reason}</p>}
     <label>Comment or reason<textarea {...inp} maxLength={1500} value={stepText[q.id]||""} onChange={e=>setStepText({...stepText,[q.id]:e.target.value})}/></label>
     <div className="rem-resource-links">

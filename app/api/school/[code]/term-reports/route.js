@@ -36,7 +36,15 @@ export async function GET(request,{params}){
   const allClasses=await checked(db.from("school_classes").select("id,name,section,level_band,academic_year_id").eq("school_id",school.id)
    .eq("status","active").limit(500));
   const classes=allClasses.filter(c=>c.academic_year_id===year?.id&&(teachClasses.includes(c.id)));
-  const out={me:{owner,perms,teacher:teachClasses.length>0},year,classes:classes.map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:c.level_band}))};
+  // Read school-specific branding from the tenant record, not a shared default logo.
+  // Only published school branding is used in printable institutional reports.
+  const site=await checked(db.from("platform_school_sites")
+   .select("logo_url,primary_color,is_published").eq("school_id",school.id).maybeSingle());
+  const publishedBrand=site?.is_published===true?site:null;
+  const out={me:{owner,perms,teacher:teachClasses.length>0},year,
+   school:{name:school.name,code:school.school_code,logoUrl:publishedBrand?.logo_url||null,
+    primaryColor:publishedBrand?.primary_color||"#1E3A8A"},
+   classes:classes.map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:c.level_band}))};
   const term=Number(url.searchParams.get("term")||1);
   const classId=url.searchParams.get("classId");
   if(classId&&year){
@@ -62,9 +70,9 @@ export async function GET(request,{params}){
     .eq("school_id",school.id).eq("academic_year_id",year.id).in("status",["submitted","reviewed","approved","published","returned"])
     .order("updated_at",{ascending:false}).limit(500));
    const sids=[...new Set(queue.map(q=>q.student_id))];
-   const students=sids.length?await checked(db.from("school_students").select("id,first_name,last_name").eq("school_id",school.id).in("id",sids)):[];
-   const sm=new Map(students.map(s=>[s.id,nameOf(s)])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
-   out.queue=queue.map(q=>({...q,student:sm.get(q.student_id)||"",className:cm.get(q.class_id)||""}));
+   const students=sids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",sids)):[];
+   const sm=new Map(students.map(s=>[s.id,nameOf(s)])),studentCodes=new Map(students.map(s=>[s.id,s.student_code])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
+   out.queue=queue.map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||""}));
   }
   if(owner){
    const members=await checked(db.from("school_memberships").select("auth_user_id,role").eq("school_id",school.id).eq("active",true)
