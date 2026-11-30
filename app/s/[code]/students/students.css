@@ -58,3 +58,9 @@
 .sr-badge.ok{background:#dcfce7;color:#166534}.sr-badge.miss{background:#ffedd5;color:#9a3412}.sr-badge.na{background:#e2e8f0;color:#334155}
 .sr-plain{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 @media(max-width:640px){.sr-prog{width:100px}.sr-money{grid-template-columns:1fr}}
+/* Fees card gets the most room so the bill table is not cut off. */
+.sr-grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr)}
+.sr-card.fees .sr-table{font-size:13px}
+.sr-card.fees .sr-table th,.sr-card.fees .sr-table td{padding:7px 6px}
+@media(max-width:1180px){.sr-grid{grid-template-columns:1fr 1fr}.sr-card.fees{grid-column:1/-1}}
+@media(max-width:760px){.sr-grid{grid-template-columns:1fr}}
