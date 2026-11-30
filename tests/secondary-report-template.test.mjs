@@ -34,6 +34,7 @@ test("marks are bounded by each assessment maximum; missing marks never become z
  assert.deepEqual(contentProblems("secondary",{...content,subjects:[{name:"Math",unit:18,project:25,end_term:51}]}).length,1);
  assert.throws(()=>cleanContent("secondary",{...content,subjects:[{name:"Math",unit:26,project:5,end_term:20}]}));
  const blank=cleanContent("secondary",{...content,subjects:[{name:"Math",unit:0,project:"",end_term:0}]});
+ assert.equal(blank.average,null,"partial secondary results must not show a misleading average");
  assert.equal(blank.subjects[0].total,null);
  assert.deepEqual(missingForSubmit("secondary",blank),["Math marks"]);
  assert.equal(scoreLabel(blank.subjects[0].total),"—");

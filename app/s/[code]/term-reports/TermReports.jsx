@@ -142,6 +142,7 @@ export default function TermReports({code}){
    {!queue.length&&<p className="ds-empty">No reports in this list.</p>}
    {queue.map(q=><details key={q.id} id={"rep-"+q.id} open={q.id===deep.current.report||undefined} ref={el=>{if(el&&q.id===deep.current.report&&!deep.current.scrolled){deep.current.scrolled=true;setTimeout(()=>el.scrollIntoView({behavior:"smooth",block:"start"}),100);}}} className="rem-resource-card" style={{marginBottom:10,scrollMarginTop:80,...(q.id===deep.current.report?{outline:"3px solid #f5b400"}:{})}}>
     <summary><strong>{q.student}</strong> · {q.className} · Term {q.term_number} · {LEVEL[q.template]} · {STATUS[q.status]}</summary>
+    {q.template==="secondary"&&<button type="button" className="button small secondary" onClick={()=>window.print()}>Print report preview / Save PDF</button>}
     <TermReportView report={q} student={q.student} studentCode={q.studentCode}
      className={q.className} yearName={data.year?.name} schoolName={data.school?.name}
      schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor}/>

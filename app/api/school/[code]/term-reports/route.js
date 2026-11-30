@@ -66,7 +66,7 @@ export async function GET(request,{params}){
     students:students.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>({id:s.id,name:nameOf(s),code:s.student_code,report:byStudent.get(s.id)||null}))};
   }
   if(perms.length&&year){
-   const queue=await checked(db.from("school_term_reports").select("id,student_id,class_id,term_number,template,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,drafted_by,updated_at")
+   const queue=await checked(db.from("school_term_reports").select("id,student_id,class_id,term_number,template,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,drafted_by,updated_at,published_at")
     .eq("school_id",school.id).eq("academic_year_id",year.id).in("status",["submitted","reviewed","approved","published","returned"])
     .order("updated_at",{ascending:false}).limit(500));
    const sids=[...new Set(queue.map(q=>q.student_id))];
