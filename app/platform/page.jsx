@@ -309,7 +309,7 @@ async function action(body,endpoint="/api/platform"){
         </div>:null}/>
         <div className="panel">
           <div className="panel-header"><div className="row"><input aria-label="Search tenants" className="input" style={{width:260}} placeholder="Search school, ID or owner" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Tenant status" className="input" style={{width:150}} value={filter} onChange={e=>setFilter(e.target.value)}>{["all",...Object.keys(LIFECYCLE)].map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></div><span className="muted">{tenants.length} results</span></div>
-          <TenantTable onProfile={openProfile} stats={data.schoolStats||{}} tenants={tenants} feeTerms={data.feeTerms||[]} canManage={allowed("tenants.lifecycle")} canRecord={allowed("billing.record")} canBrand={allowed("tenants.brand")} canPurge={data.actor.isOwner} onPurge={previewPurge} onState={(t)=>open("state",{tenant:t})} onPaid={(t)=>open("paid",{tenant:t,paidOn:kigaliDate(),amountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||""})} onTerms={(t)=>open("terms",{tenant:t,monthlyAmountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||"",firstDueOn:data.feeTerms.find(f=>f.school_id===t.id)?.next_due_on||kigaliDate()})} onBrand={(t)=>open("brand",{tenant:t,...siteForm(data.sites.find(x=>x.school_id===t.id))})}/>
+          <TenantTable onProfile={openProfile} stats={data.schoolStats||{}} tenants={tenants} feeTerms={data.feeTerms||[]} canManage={allowed("tenants.lifecycle")} canRecord={allowed("billing.record")} canBrand={allowed("tenants.brand")} canPurge={data.actor.isOwner} onPurge={previewPurge} onViewAs={data.actor.isOwner?(t)=>open("viewAs",{tenant:t}):null} onState={(t)=>open("state",{tenant:t})} onPaid={(t)=>open("paid",{tenant:t,paidOn:kigaliDate(),amountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||""})} onTerms={(t)=>open("terms",{tenant:t,monthlyAmountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||"",firstDueOn:data.feeTerms.find(f=>f.school_id===t.id)?.next_due_on||kigaliDate()})} onBrand={(t)=>open("brand",{tenant:t,...siteForm(data.sites.find(x=>x.school_id===t.id))})}/>
           {(data.totals.tenants>=200)&&<p className="micro">Showing latest 200 tenants. Server pagination is required before large-scale production use.</p>}
         </div>
       </>}
@@ -454,6 +454,7 @@ async function action(body,endpoint="/api/platform"){
         <Field label="School owner's email"><input className="input" type="email" required value={form.ownerEmail||""} onChange={e=>setForm({...form,ownerEmail:e.target.value})}/></Field>
         <div className="modal-footer"><button type="submit" className="button" disabled={busy}>Register school</button></div>
       </form>}
+      {modal==="viewAs"&&<ViewAsPicker tenant={form.tenant} api={api}/>}
       {modal==="inviteSchoolOwner"&&<div>
         <p>Invite the owner of <strong>{form.tenant.name}</strong> to their own branded school setup.</p>
         <p className="micro">Invitation will be sent to {form.tenant.owner_email}. Existing verified users may sign in with their current account without a new invitation email.</p>
@@ -575,7 +576,7 @@ function siteForm(site) {
     contactEmail:site?.contact_email||"",contactPhone:site?.contact_phone||"",isPublished:Boolean(site?.is_published)};
 }
 function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord,canBrand,
-  canInvite,canPurge,onInvite,onPurge,onState,onPaid,onTerms,onBrand}) {
+  canInvite,canPurge,onInvite,onPurge,onViewAs,onState,onPaid,onTerms,onBrand}) {
   const prov={kigali:"Kigali City",northern:"Northern Province",southern:"Southern Province",eastern:"Eastern Province",western:"Western Province"};
   const lvl={nursery:"Nursery",primary:"Primary",secondary:"Secondary",college:"College / University"};
   return <div className="table-wrap pm-nowrap"><table>
@@ -591,6 +592,7 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
         <td>{terms?.next_due_on?<><PayBadge due={terms.next_due_on}/><div className="micro">{terms.next_due_on}</div></>:<span className="pm-badge none">No fee set</span>}</td>
         <td><div className="row"><a className="button small" href={"/s/"+t.school_code+"/login"} target="_blank" rel="noreferrer">Open school</a>
           <RowMenu items={[
+            onViewAs&&{label:"View as a member",onClick:()=>onViewAs(t)},
             canManage&&{label:"School profile",onClick:()=>onProfile(t)},
             canManage&&{label:"Manage status",onClick:()=>onState(t)},
             canRecord&&{label:"Set monthly fee",onClick:()=>onTerms(t)},
@@ -603,4 +605,48 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
       </tr>})}</tbody>
     </table>{!tenants.length&&<Empty title="No schools found" description="Your real registered tenants will appear here. Register the first school to begin."/>}</div>;
 }
-function modalTitle(mode){return ({profile:"School profile",newTenant:"Register a new school",demo:"Create a mockup school",purge:"Permanently wipe school tenant",addSchool:"Add school to a company",terms:"Monthly payment terms",paid:"Record monthly payment",voidPayment:"Correct payment entry",brand:"School website & branding",inviteStaff:"Invite platform staff",inviteSchoolOwner:"Invite verified school owner",state:"Manage tenant lifecycle",newTicket:"Open a support ticket",ticketHistory:"Ticket history",newMethod:"Add payment option",approveStaff:"Review staff permissions",editStaff:"Edit staff access",disableStaff:"Revoke staff access"})[mode]||"Manage";}
+function modalTitle(mode){return ({viewAs:"View as a school member",profile:"School profile",newTenant:"Register a new school",demo:"Create a mockup school",purge:"Permanently wipe school tenant",addSchool:"Add school to a company",terms:"Monthly payment terms",paid:"Record monthly payment",voidPayment:"Correct payment entry",brand:"School website & branding",inviteStaff:"Invite platform staff",inviteSchoolOwner:"Invite verified school owner",state:"Manage tenant lifecycle",newTicket:"Open a support ticket",ticketHistory:"Ticket history",newMethod:"Add payment option",approveStaff:"Review staff permissions",editStaff:"Edit staff access",disableStaff:"Revoke staff access"})[mode]||"Manage";}
+
+const VA_ROLES={school_owner:"School owner",school_admin:"Administrators",teacher:"Teachers",staff:"Staff",parent:"Parents",student:"Students"};
+function ViewAsPicker({tenant,api}){
+  const [rows,setRows]=useState(null),[err,setErr]=useState(""),[q,setQ]=useState(""),[role,setRole]=useState("all"),[busyId,setBusyId]=useState("");
+  useEffect(()=>{let ok=true;api({action:"tenant.people",schoolId:tenant.id}).then(r=>{if(ok)setRows(r.result.people||[]);}).catch(e=>{if(ok)setErr(e.message);});return()=>{ok=false;};},[tenant.id,api]);
+  async function go(p){
+    setErr("");setBusyId(p.userId+p.role);
+    const w=window.open("about:blank","_blank");
+    try{
+      const r=(await api({action:"tenant.viewAs",schoolId:tenant.id,userId:p.userId,role:p.role,name:p.name})).result;
+      const hash=encodeURIComponent(JSON.stringify({pass:r.pass,name:r.name,role:r.role,path:r.path,exp:r.expiresAt}));
+      const url="/s/"+r.code+"/viewas#"+hash;
+      if(w)w.location.href=url;else window.location.href=url;
+    }catch(e){if(w)w.close();setErr(e.message);}
+    finally{setBusyId("");}
+  }
+  const counts={};(rows||[]).forEach(p=>{counts[p.role]=(counts[p.role]||0)+1;});
+  const list=(rows||[]).filter(p=>(role==="all"||p.role===role)&&(!q||p.name.toLowerCase().includes(q.toLowerCase())));
+  const pending=tenant.status!=="active";
+  return <div>
+    <p className="muted">Open <strong>{tenant.name}</strong> exactly as one of its people sees it. No password is used. View only: nothing can be changed, and each visit is recorded in the audit log. The view lasts 60 minutes.</p>
+    {pending&&<p className="notice info">This school is still in onboarding, so only the school owner can be viewed. Teachers, staff, parents and students open after you approve the school.</p>}
+    {err&&<p className="notice error">{err}</p>}
+    {!rows&&!err&&<p className="muted">Loading people…</p>}
+    {rows&&<>
+      <div className="row" style={{margin:"8px 0"}}>
+        <input className="input" style={{flex:1}} placeholder="Search by name" value={q} onChange={e=>setQ(e.target.value)} aria-label="Search people"/>
+        <select className="input" style={{width:190}} value={role} onChange={e=>setRole(e.target.value)} aria-label="Filter by role">
+          <option value="all">Everyone ({rows.length})</option>
+          {Object.keys(VA_ROLES).filter(k=>counts[k]).map(k=><option key={k} value={k}>{VA_ROLES[k]} ({counts[k]})</option>)}
+        </select>
+      </div>
+      <div className="table-wrap" style={{maxHeight:420,overflow:"auto"}}><table>
+        <thead><tr><th>Name</th><th>Role</th><th>Last sign in</th><th></th></tr></thead>
+        <tbody>{list.slice(0,300).map(p=>{const blocked=pending&&p.role!=="school_owner";
+          return <tr key={p.userId+p.role}><td><strong>{p.name||"Unnamed"}</strong></td><td>{VA_ROLES[p.role]||p.role}</td>
+          <td className="micro">{p.lastSignIn?new Date(p.lastSignIn).toLocaleDateString():"Never"}</td>
+          <td><button type="button" className="button small" disabled={blocked||!!busyId} title={blocked?"Approve the school first":""} onClick={()=>go(p)}>{busyId===p.userId+p.role?"Opening…":"View as"}</button></td></tr>;})}</tbody>
+      </table></div>
+      {list.length>300&&<p className="micro">Showing the first 300. Search to narrow the list.</p>}
+      {!list.length&&<p className="muted">No people match.</p>}
+    </>}
+  </div>;
+}
