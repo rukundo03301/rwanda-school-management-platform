@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
 import {browserSupabase} from "../../../../lib/client.js";
+import {readViewAs} from "../../../../lib/view-as-client.js";
 import {initialTab} from "../../../../lib/portal-nav.mjs";
 import useTabParam from "../../../ui/useTabParam.js";
 import {DashboardShell,Stat,Ring,Bar,Card,Icon,Item,greeting,todayLabel} from "../../../ui/DashboardShell.jsx";
@@ -100,7 +101,7 @@ export default function FamilyDashboard({code}){
  const Pick=kids.length>1&&<div className="ds-chips" style={{marginBottom:12}}>{kids.map((k,i)=>
   <button key={k.id} className={"ds-chip"+(i===sel?" blue":"")} onClick={()=>setSel(i)}>{k.name.split(" ")[0]}</button>)}</div>;
  return <DashboardShell code={code} school={{...school,place:"Parent workspace"}} title="Parent Dashboard"
-  user={{name:(session.user.email||"Parent").split("@")[0],role:"Parent / Guardian"}} nav={nav}
+  user={{name:readViewAs(code)?.name||(session.user.email||"Parent").split("@")[0],role:"Parent / Guardian"}} nav={nav}
   notifications={totalPending} onBell={()=>setTab("homework")}
   helpText="Contact the school office for any question about your child." onSignOut={signOut} portalHref={"/s/"+code+"/portal?role=parent"}>
   <section className="ds-banner"><div><h2>{greeting()}!</h2>
