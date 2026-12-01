@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
+import {readViewAs} from "../../../../lib/view-as-client.js";
 import {initialTab} from "../../../../lib/portal-nav.mjs";
 import useTabParam from "../../../ui/useTabParam.js";
 import {DashboardShell,Stat,Ring,Card,Icon,Item,greeting,todayLabel} from "../../../ui/DashboardShell.jsx";
@@ -147,7 +148,7 @@ export default function ClassroomDashboard({code}){
   ...(actor.manager?[{label:"Administration",icon:"gear",href:"/s/"+code+"/admin"}]:[])];
  const signOut=async()=>{await client.auth.signOut();window.location.assign("/s/"+code+"/login?role="+(actor.teacher?"teacher":"school_owner"));};
  return <DashboardShell code={code} school={{name:school.name,logoUrl:school.logo,place:actor.teacher?"Teacher workspace":"Academic workspace"}}
-  title={!actor.teacher&&tab==="overview"?"Academic Management":TITLES[tab]} user={{name:session.user.email||"School member",role:actor.teacher?"Teacher":actor.owner?"School Owner":"School Staff"}}
+  title={!actor.teacher&&tab==="overview"?"Academic Management":TITLES[tab]} user={{name:readViewAs(code)?.name||session.user.email||"School member",role:actor.teacher?"Teacher":actor.owner?"School Owner":"School Staff"}}
   nav={navItems} notifications={actor.teacher?toGrade.length:0} onBell={()=>selectSection("submissions")}
   helpText="Contact the school administration." onSignOut={signOut} portalHref={"/s/"+code+"/portal?role="+(actor.teacher?"teacher":"school_owner")}>
     {!(tab==="overview"&&actor.teacher)&&<div className="cr-title">
