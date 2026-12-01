@@ -25,7 +25,7 @@ test("exactly six supported role types; school login does not ask users to selec
 });
 
 test("role picker cannot authorize membership, including across schools",()=>{
-  assert.match(accessApi,/auth\.getUser\(raw\.slice\(7\)\)/);
+  assert.match(accessApi,/schoolUser\(request,authClient,db,raw\.slice\(7\)\)/);
   assert.match(accessApi,/email_confirmed_at/);
   assert.match(accessApi,/eq\("school_id",school\.id\)/);
   assert.match(accessApi,/eq\("auth_user_id",user\.id\)/);

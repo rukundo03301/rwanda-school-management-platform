@@ -55,7 +55,7 @@ test("school owner is required to invite admins or change their permissions",()=
  assert.match(server,/school\.status!=="active"/);
 });
 test("server verifies identity + tenant status + active school-scoped membership",()=>{
- assert.match(server,/authClient\.auth\.getUser\(token\)/);
+ assert.match(server,/schoolUser\(request,authClient,db,token\)/);
  assert.match(server,/email_confirmed_at/);
  assert.match(server,/eq\("school_code",code\)/);
  assert.match(server,/eq\("school_id",school\.id\)/);
