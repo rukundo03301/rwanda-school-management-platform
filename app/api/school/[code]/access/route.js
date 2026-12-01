@@ -1,5 +1,6 @@
 import {clients,ApiError,jsonError} from "../../../../../lib/platform-server.js";
 import {validSchoolRole} from "../../../../../lib/school-roles.mjs";
+import {schoolUser} from "../../../../../lib/view-as.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 
@@ -11,7 +12,7 @@ export async function GET(request,{params}){
   if(!raw.startsWith("Bearer "))throw new ApiError(401,"Sign in first");
   const {authClient,db}=clients();
   const [authResult,schoolResult]=await Promise.all([
-    authClient.auth.getUser(raw.slice(7)),
+    schoolUser(request,authClient,db,raw.slice(7)),
     db.from("platform_schools").select("id,name,status,school_code").eq("school_code",code).maybeSingle()
   ]);
   const {data:{user},error:authError}=authResult;
