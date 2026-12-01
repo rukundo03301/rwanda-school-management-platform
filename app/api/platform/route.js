@@ -4,6 +4,7 @@ import { loadDashboardExtras, dashboardAction } from "../../../lib/platform-dash
 import { canTransition, normalizePermissions, ROLE_DEFAULTS, validateTenantInput } from "../../../lib/access.mjs";
 import { validateManualPayment,parseDate } from "../../../lib/billing-clock.mjs";
 import {validSchoolCodeConfirmation,removeTenantStorage,TENANT_DELETE_PHRASE} from "../../../lib/tenant-purge.mjs";
+import {tenantSetup} from "../../../lib/tenant-setup.mjs";
 
 // Input validators throw plain Errors; report them as 400s with their message
 // instead of a generic 500.
@@ -14,6 +15,7 @@ const valid = (fn) => {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(request) {
   try {
@@ -219,6 +221,11 @@ export async function POST(request) {
         p_company_name: payload.company_name, p_school_name: payload.school_name,
         p_owner_email: payload.owner_email, p_actor: actor.id
       }));
+    } else if (action === "tenant.setup") {
+      requireOwner(actor);
+      result = await tenantSetup(db, actor, body);
+      await audit(db, actor, "tenant.setup_" + String(body.phase || ""), body.schoolId || null, {
+        phase: result.phase, students: result.studentsCreated, people: result.created, classes: result.classesCreated });
     } else if (action === "tenant.addSchool") {
       requirePermission(actor,"tenants.create");
       const companyId=validateUuid(body.companyId,"company");
