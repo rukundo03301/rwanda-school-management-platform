@@ -242,6 +242,8 @@ async function action(body,endpoint="/api/platform"){
          ". Its sample logo was uploaded into tenant-owned Storage.":
          ". The sample logo was not uploaded; you can add one in School Site.")+
         " Open Tenant Management to preview it and test permanent deletion.":
+        (body.action==="school.subdomain"||body.action==="school.subdomain.check")?
+        (output.result?.address||"")+({live:" is live.",pending:" is set up. Its DNS is still spreading; check again in a few minutes.",manual:" is saved. Automatic hosting is not configured yet, so it must be added in Vercel.",failed:" could not be added in Vercel."})[output.result?.hosting]||"":
         "Change saved and verified by the API.");
     }catch(e){setError(e.message);}
     finally{setBusy(false);}
@@ -458,7 +460,7 @@ async function action(body,endpoint="/api/platform"){
         <p className="muted">The school's own web address. Its owner, staff, parents and students sign in there, and its public homepage opens there.</p>
         <Field label="Web address"><div className="row"><input className="input" required pattern="[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])" value={form.subdomain||""} onChange={e=>setForm({...form,subdomain:e.target.value.toLowerCase()})} style={{width:220}}/><span>.sfkgsn.com</span></div></Field>
         <p className="micro">3 to 40 lowercase letters, numbers or dashes. Changing it stops the old address from working.</p>
-        <div className="modal-footer"><button className="button" disabled={busy}>Save address</button></div>
+        <div className="modal-footer">{form.tenant.subdomain&&<button type="button" className="button secondary" disabled={busy} onClick={()=>action({action:"school.subdomain.check",schoolId:form.tenant.id})}>Check address is live</button>}<button className="button" disabled={busy}>Save address</button></div>
       </form>}
       {modal==="viewAs"&&<ViewAsPicker tenant={form.tenant} api={api}/>}
       {modal==="inviteSchoolOwner"&&<div>
