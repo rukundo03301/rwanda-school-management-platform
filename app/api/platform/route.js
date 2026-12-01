@@ -5,6 +5,8 @@ import { canTransition, normalizePermissions, ROLE_DEFAULTS, validateTenantInput
 import { validateManualPayment,parseDate } from "../../../lib/billing-clock.mjs";
 import {validSchoolCodeConfirmation,removeTenantStorage,TENANT_DELETE_PHRASE} from "../../../lib/tenant-purge.mjs";
 import {tenantSetup} from "../../../lib/tenant-setup.mjs";
+import {createViewAsPass} from "../../../lib/view-as.mjs";
+import {schoolWorkspacePath,validSchoolRole} from "../../../lib/school-roles.mjs";
 
 // Input validators throw plain Errors; report them as 400s with their message
 // instead of a generic 500.
@@ -291,6 +293,50 @@ export async function POST(request) {
       };
       result=await checked(db.from("platform_school_sites").upsert(record,{onConflict:"school_id"}).select("school_id").single());
       await audit(db,actor,"tenant.brand_updated",schoolId,{published:record.is_published});
+    } else if (action === "tenant.people") {
+      requireOwner(actor);
+      const schoolId=validateUuid(body.schoolId,"school");
+      const school=await checked(db.from("platform_schools").select("id,school_code,name,status").eq("id",schoolId).single());
+      const members=await checked(db.from("school_memberships").select("auth_user_id,role,active").eq("school_id",schoolId).eq("active",true));
+      const accounts=await checked(db.from("school_student_accounts").select("auth_user_id,student_id").eq("school_id",schoolId).eq("active",true));
+      const studentIds=[...new Set((accounts||[]).map(a=>a.student_id))];
+      const studentName={};
+      for(let i=0;i<studentIds.length;i+=200){
+        const rows=await checked(db.from("school_students").select("id,first_name,last_name").eq("school_id",schoolId).in("id",studentIds.slice(i,i+200)));
+        for(const r of rows||[])studentName[r.id]=[r.first_name,r.last_name].filter(Boolean).join(" ");
+      }
+      const byAccount={};for(const a of accounts||[])byAccount[a.auth_user_id]=studentName[a.student_id]||"";
+      const users={};
+      for(let page=1;page<=20;page++){
+        const {data,error}=await db.auth.admin.listUsers({page,perPage:1000});
+        if(error)throw new ApiError(503,"Accounts are unavailable");
+        for(const u of data?.users||[])users[u.id]=u;
+        if(!data?.users||data.users.length<1000)break;
+      }
+      const order=["school_owner","school_admin","teacher","staff","parent","student"];
+      const people=(members||[]).filter(m=>validSchoolRole(m.role)).map(m=>{
+        const u=users[m.auth_user_id];
+        const name=byAccount[m.auth_user_id]||String(u?.user_metadata?.display_name||u?.user_metadata?.full_name||"").trim()||String(u?.email||"").split("@")[0];
+        return {userId:m.auth_user_id,role:m.role,name,lastSignIn:u?.last_sign_in_at||null,hasAccount:!!u};
+      }).sort((a,b)=>order.indexOf(a.role)-order.indexOf(b.role)||a.name.localeCompare(b.name));
+      result={school:{id:school.id,code:school.school_code,name:school.name,status:school.status},people};
+    } else if (action === "tenant.viewAs") {
+      requireOwner(actor);
+      const schoolId=validateUuid(body.schoolId,"school");
+      const userId=validateUuid(body.userId,"person");
+      const role=String(body.role||"");
+      if(!validSchoolRole(role))throw new ApiError(400,"Choose a valid role");
+      const school=await checked(db.from("platform_schools").select("id,school_code,name,status").eq("id",schoolId).single());
+      if(!["onboarding","active"].includes(school.status))throw new ApiError(403,"This school is not open right now");
+      if(school.status!=="active"&&role!=="school_owner")
+        throw new ApiError(409,"Teachers, staff, parents and students can only be viewed after you approve this school");
+      const member=await checked(db.from("school_memberships").select("role").eq("school_id",schoolId)
+        .eq("auth_user_id",userId).eq("role",role).eq("active",true).maybeSingle());
+      if(!member)throw new ApiError(404,"That person is not an active member of this school in that role");
+      const name=safeText(body.name||"School member",80);
+      const pass=createViewAsPass({ownerId:actor.id,userId,schoolCode:school.school_code,role,name});
+      await audit(db,actor,"tenant.view_as",schoolId,{userId,role});
+      result={...pass,code:school.school_code,role,name,path:school.status==="active"?schoolWorkspacePath(school.school_code,role):"/s/"+school.school_code+"/setup"};
     } else if (action === "school.inviteOwner") {
       requireOwner(actor);
       const schoolId=validateUuid(body.schoolId,"school");
