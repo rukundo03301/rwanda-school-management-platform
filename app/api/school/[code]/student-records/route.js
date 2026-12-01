@@ -84,8 +84,9 @@ export async function GET(request,{params}){
     checklist:studentId?checklist:undefined,done,total:checklist.length,missing:checklist.filter(c=>c.status==="missing").map(c=>c.itemId),
     fees:feeOf(s.id)};
   });
-  let guardians=undefined;
+  let guardians=undefined,phones=undefined;
   if(studentId){
+   phones=(await checked(db.from("school_student_contacts").select("phone,label").eq("school_id",sid).eq("student_id",studentId).order("created_at").limit(10))).map(p=>({phone:p.phone,label:p.label}));
    const links=await checked(db.from("school_guardian_links").select("auth_user_id,relationship,active").eq("school_id",sid).eq("student_id",studentId).eq("active",true).limit(10));
    guardians=await Promise.all(links.map(async l=>{const {data}=await db.auth.admin.getUserById(l.auth_user_id);const u=data?.user;const m=u?.user_metadata||{};
     return {relationship:l.relationship,name:String(m.display_name||m.full_name||"").trim()||u?.email||"Parent",email:u?.email||""};}));
@@ -93,7 +94,7 @@ export async function GET(request,{params}){
   return Response.json({
    school:{name:school.name},year,can:{finance:ctx.finance,manage:ctx.manager,mark:ctx.manager||ctx.staff},
    items,classes:classes.map(c=>({id:c.id,name:[c.name,c.section].filter(Boolean).join(" "),levelBand:c.level_band})).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),
-   students:studentId?undefined:rows,student:studentId?{...rows[0],guardians}:undefined,
+   students:studentId?undefined:rows,student:studentId?{...rows[0],guardians,phones}:undefined,
    options:{categories:CATEGORIES,levels:LEVELS}
   },{headers:noStore});
  }catch(e){return jsonError(e);}
