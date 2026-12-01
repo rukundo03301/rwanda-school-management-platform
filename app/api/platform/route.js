@@ -6,6 +6,7 @@ import { validateManualPayment,parseDate } from "../../../lib/billing-clock.mjs"
 import {validSchoolCodeConfirmation,removeTenantStorage,TENANT_DELETE_PHRASE} from "../../../lib/tenant-purge.mjs";
 import {tenantSetup} from "../../../lib/tenant-setup.mjs";
 import {createViewAsPass} from "../../../lib/view-as.mjs";
+import {validSubdomain,suggestSubdomain,schoolAddress,SCHOOL_ROOT} from "../../../lib/school-host.mjs";
 import {schoolWorkspacePath,validSchoolRole} from "../../../lib/school-roles.mjs";
 
 // Input validators throw plain Errors; report them as 400s with their message
@@ -36,7 +37,7 @@ export async function GET(request) {
     const data = { actor, needsApproval: false, tenants: [], tickets: [], staff: [], requests: [], methods: [], feeTerms: [], manualPayments: [], sites: [], onboardingReviews: [], audit: [] };
     if (can("tenants.read")) {
       data.tenants = await checked(db.from("platform_schools")
-        .select("id,school_code,name,owner_email,status,is_demo,legal_hold,created_at,updated_at,company_id,platform_companies(company_code,name)")
+        .select("id,school_code,name,owner_email,status,is_demo,legal_hold,subdomain,created_at,updated_at,company_id,platform_companies(company_code,name)")
         .order("created_at", { ascending: false }).limit(200));
     }
     {
@@ -223,6 +224,7 @@ export async function POST(request) {
         p_company_name: payload.company_name, p_school_name: payload.school_name,
         p_owner_email: payload.owner_email, p_actor: actor.id
       }));
+      await autoSubdomain(db,payload.owner_email,payload.school_name);
     } else if (action === "tenant.setup") {
       requireOwner(actor);
       result = await tenantSetup(db, actor, body);
@@ -238,6 +240,7 @@ export async function POST(request) {
         p_company_id:companyId,p_school_name:payload.school_name,
         p_owner_email:payload.owner_email,p_actor:actor.id
       }));
+      await autoSubdomain(db,payload.owner_email,payload.school_name);
     } else if (action === "fee.terms") {
       requirePermission(actor,"billing.record"); 
       const schoolId=validateUuid(body.schoolId,"school");
@@ -337,6 +340,13 @@ export async function POST(request) {
       const pass=createViewAsPass({ownerId:actor.id,userId,schoolCode:school.school_code,role,name});
       await audit(db,actor,"tenant.view_as",schoolId,{userId,role});
       result={...pass,code:school.school_code,role,name,path:school.status==="active"?schoolWorkspacePath(school.school_code,role):"/s/"+school.school_code+"/setup"};
+    } else if (action === "school.subdomain") {
+      requireOwner(actor);
+      const schoolId=validateUuid(body.schoolId,"school");
+      const sub=String(body.subdomain||"").trim().toLowerCase();
+      if(!validSubdomain(sub))throw new ApiError(400,"Use 3 to 40 lowercase letters, numbers or dashes, not a reserved name");
+      result=await setSubdomain(db,schoolId,sub);
+      await audit(db,actor,"school.subdomain_set",schoolId,{subdomain:sub,hosting:result.hosting});
     } else if (action === "school.inviteOwner") {
       requireOwner(actor);
       const schoolId=validateUuid(body.schoolId,"school");
@@ -497,4 +507,40 @@ export async function POST(request) {
 
     return Response.json({ok:true,result},{headers:{"Cache-Control":"no-store"}});
   } catch (err) {return jsonError(err);}
+}
+
+// Registers <sub>.sfkgsn.com on the Vercel project when a deploy token is configured.
+// Without one, the address still works once it is added to the project by hand.
+async function registerVercelDomain(sub){
+  const token=process.env.VERCEL_API_TOKEN,project=process.env.VERCEL_PROJECT_ID;
+  if(!token||!project)return "manual";
+  const team=process.env.VERCEL_TEAM_ID?"?teamId="+encodeURIComponent(process.env.VERCEL_TEAM_ID):"";
+  try{
+    const r=await fetch("https://api.vercel.com/v10/projects/"+encodeURIComponent(project)+"/domains"+team,{method:"POST",
+      headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({name:sub+"."+SCHOOL_ROOT})});
+    if(r.ok)return "added";
+    const j=await r.json().catch(()=>({}));
+    return j?.error?.code==="domain_already_in_use"||j?.error?.code==="domain_already_exists"?"added":"failed";
+  }catch{return "failed";}
+}
+async function setSubdomain(db,schoolId,sub){
+  const taken=await checked(db.from("platform_schools").select("id").eq("subdomain",sub).neq("id",schoolId).maybeSingle());
+  if(taken)throw new ApiError(409,"That address is already used by another school");
+  await checked(db.from("platform_schools").update({subdomain:sub}).eq("id",schoolId).select("id").single());
+  return {subdomain:sub,address:schoolAddress(sub),hosting:await registerVercelDomain(sub)};
+}
+async function autoSubdomain(db,ownerEmail,schoolName){
+  try{
+    const row=await checked(db.from("platform_schools").select("id,subdomain").eq("owner_email",ownerEmail).eq("name",schoolName)
+      .order("created_at",{ascending:false}).limit(1).maybeSingle());
+    if(!row||row.subdomain)return null;
+    const base=suggestSubdomain(schoolName);
+    for(let i=0;i<20;i++){
+      const sub=i?(base.slice(0,36)+"-"+(i+1)):base;
+      if(!validSubdomain(sub))continue;
+      const taken=await checked(db.from("platform_schools").select("id").eq("subdomain",sub).maybeSingle());
+      if(!taken)return await setSubdomain(db,row.id,sub);
+    }
+  }catch(e){console.error("auto subdomain failed",e?.message||"");}
+  return null;
 }
