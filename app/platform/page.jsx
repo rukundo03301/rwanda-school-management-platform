@@ -309,7 +309,7 @@ async function action(body,endpoint="/api/platform"){
         </div>:null}/>
         <div className="panel">
           <div className="panel-header"><div className="row"><input aria-label="Search tenants" className="input" style={{width:260}} placeholder="Search school, ID or owner" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Tenant status" className="input" style={{width:150}} value={filter} onChange={e=>setFilter(e.target.value)}>{["all",...Object.keys(LIFECYCLE)].map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></div><span className="muted">{tenants.length} results</span></div>
-          <TenantTable onProfile={openProfile} stats={data.schoolStats||{}} tenants={tenants} feeTerms={data.feeTerms||[]} canManage={allowed("tenants.lifecycle")} canRecord={allowed("billing.record")} canBrand={allowed("tenants.brand")} canPurge={data.actor.isOwner} onPurge={previewPurge} onViewAs={data.actor.isOwner?(t)=>open("viewAs",{tenant:t}):null} onState={(t)=>open("state",{tenant:t})} onPaid={(t)=>open("paid",{tenant:t,paidOn:kigaliDate(),amountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||""})} onTerms={(t)=>open("terms",{tenant:t,monthlyAmountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||"",firstDueOn:data.feeTerms.find(f=>f.school_id===t.id)?.next_due_on||kigaliDate()})} onBrand={(t)=>open("brand",{tenant:t,...siteForm(data.sites.find(x=>x.school_id===t.id))})}/>
+          <TenantTable onProfile={openProfile} stats={data.schoolStats||{}} tenants={tenants} feeTerms={data.feeTerms||[]} canManage={allowed("tenants.lifecycle")} canRecord={allowed("billing.record")} canBrand={allowed("tenants.brand")} canPurge={data.actor.isOwner} onPurge={previewPurge} onViewAs={data.actor.isOwner?(t)=>open("viewAs",{tenant:t}):null} onAddress={data.actor.isOwner?(t)=>open("address",{tenant:t,subdomain:t.subdomain||""}):null} onState={(t)=>open("state",{tenant:t})} onPaid={(t)=>open("paid",{tenant:t,paidOn:kigaliDate(),amountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||""})} onTerms={(t)=>open("terms",{tenant:t,monthlyAmountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||"",firstDueOn:data.feeTerms.find(f=>f.school_id===t.id)?.next_due_on||kigaliDate()})} onBrand={(t)=>open("brand",{tenant:t,...siteForm(data.sites.find(x=>x.school_id===t.id))})}/>
           {(data.totals.tenants>=200)&&<p className="micro">Showing latest 200 tenants. Server pagination is required before large-scale production use.</p>}
         </div>
       </>}
@@ -454,6 +454,12 @@ async function action(body,endpoint="/api/platform"){
         <Field label="School owner's email"><input className="input" type="email" required value={form.ownerEmail||""} onChange={e=>setForm({...form,ownerEmail:e.target.value})}/></Field>
         <div className="modal-footer"><button type="submit" className="button" disabled={busy}>Register school</button></div>
       </form>}
+      {modal==="address"&&<form onSubmit={e=>{e.preventDefault();action({action:"school.subdomain",schoolId:form.tenant.id,subdomain:(form.subdomain||"").trim().toLowerCase()});}}>
+        <p className="muted">The school's own web address. Its owner, staff, parents and students sign in there, and its public homepage opens there.</p>
+        <Field label="Web address"><div className="row"><input className="input" required pattern="[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])" value={form.subdomain||""} onChange={e=>setForm({...form,subdomain:e.target.value.toLowerCase()})} style={{width:220}}/><span>.sfkgsn.com</span></div></Field>
+        <p className="micro">3 to 40 lowercase letters, numbers or dashes. Changing it stops the old address from working.</p>
+        <div className="modal-footer"><button className="button" disabled={busy}>Save address</button></div>
+      </form>}
       {modal==="viewAs"&&<ViewAsPicker tenant={form.tenant} api={api}/>}
       {modal==="inviteSchoolOwner"&&<div>
         <p>Invite the owner of <strong>{form.tenant.name}</strong> to their own branded school setup.</p>
@@ -576,7 +582,7 @@ function siteForm(site) {
     contactEmail:site?.contact_email||"",contactPhone:site?.contact_phone||"",isPublished:Boolean(site?.is_published)};
 }
 function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord,canBrand,
-  canInvite,canPurge,onInvite,onPurge,onViewAs,onState,onPaid,onTerms,onBrand}) {
+  canInvite,canPurge,onInvite,onPurge,onViewAs,onAddress,onState,onPaid,onTerms,onBrand}) {
   const prov={kigali:"Kigali City",northern:"Northern Province",southern:"Southern Province",eastern:"Eastern Province",western:"Western Province"};
   const lvl={nursery:"Nursery",primary:"Primary",secondary:"Secondary",college:"College / University"};
   return <div className="table-wrap pm-nowrap"><table>
@@ -585,7 +591,7 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
       const h=stats[t.id];
       return <tr key={t.id}><td><strong>{t.name}</strong>
         {t.is_demo&&<span className="badge" style={{marginLeft:8}}>DEMO · SYNTHETIC</span>}
-        <div className="micro"><kbd>{t.school_code}</kbd> {t.owner_email}</div></td>
+        <div className="micro"><kbd>{t.school_code}</kbd> {t.owner_email}</div>{t.subdomain&&<div className="micro"><a href={"https://"+t.subdomain+".sfkgsn.com"} target="_blank" rel="noreferrer">{t.subdomain}.sfkgsn.com</a></div>}</td>
         <td>{[t.district,prov[t.province]].filter(Boolean).join(", ")||<span className="micro">Location not set</span>}<div className="micro">{(Array.isArray(t.levels)&&t.levels.length?t.levels.map(l=>({tvet:"TVET",university:"University"})[l]||lvl[l]||l).join(", "):lvl[t.education_level])||"Level not set"}{t.plan_code?" · "+t.plan_code:""}</div></td>
         <td><Pill>{t.status}</Pill></td>
         <td>{h?<div><strong>{h.students}</strong> students<div className="micro">{h.marked?Math.round(100*h.present/h.marked)+"% present (30 days)":"No attendance yet"}</div><div className="micro">{h.invoiced?Math.round(100*h.collected/h.invoiced)+"% fees collected":"No invoices yet"}</div></div>:"—"}</td>
@@ -593,6 +599,7 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
         <td><div className="row"><a className="button small" href={"/s/"+t.school_code+"/login"} target="_blank" rel="noreferrer">Open school</a>
           <RowMenu items={[
             onViewAs&&{label:"View as a member",onClick:()=>onViewAs(t)},
+            onAddress&&{label:"School web address",onClick:()=>onAddress(t)},
             canManage&&{label:"School profile",onClick:()=>onProfile(t)},
             canManage&&{label:"Manage status",onClick:()=>onState(t)},
             canRecord&&{label:"Set monthly fee",onClick:()=>onTerms(t)},
@@ -605,7 +612,7 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
       </tr>})}</tbody>
     </table>{!tenants.length&&<Empty title="No schools found" description="Your real registered tenants will appear here. Register the first school to begin."/>}</div>;
 }
-function modalTitle(mode){return ({viewAs:"View as a school member",profile:"School profile",newTenant:"Register a new school",demo:"Create a mockup school",purge:"Permanently wipe school tenant",addSchool:"Add school to a company",terms:"Monthly payment terms",paid:"Record monthly payment",voidPayment:"Correct payment entry",brand:"School website & branding",inviteStaff:"Invite platform staff",inviteSchoolOwner:"Invite verified school owner",state:"Manage tenant lifecycle",newTicket:"Open a support ticket",ticketHistory:"Ticket history",newMethod:"Add payment option",approveStaff:"Review staff permissions",editStaff:"Edit staff access",disableStaff:"Revoke staff access"})[mode]||"Manage";}
+function modalTitle(mode){return ({address:"School web address",viewAs:"View as a school member",profile:"School profile",newTenant:"Register a new school",demo:"Create a mockup school",purge:"Permanently wipe school tenant",addSchool:"Add school to a company",terms:"Monthly payment terms",paid:"Record monthly payment",voidPayment:"Correct payment entry",brand:"School website & branding",inviteStaff:"Invite platform staff",inviteSchoolOwner:"Invite verified school owner",state:"Manage tenant lifecycle",newTicket:"Open a support ticket",ticketHistory:"Ticket history",newMethod:"Add payment option",approveStaff:"Review staff permissions",editStaff:"Edit staff access",disableStaff:"Revoke staff access"})[mode]||"Manage";}
 
 const VA_ROLES={school_owner:"School owner",school_admin:"Administrators",teacher:"Teachers",staff:"Staff",parent:"Parents",student:"Students"};
 function ViewAsPicker({tenant,api}){
