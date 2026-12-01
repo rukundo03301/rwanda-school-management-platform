@@ -6,7 +6,8 @@ import { validateManualPayment,parseDate } from "../../../lib/billing-clock.mjs"
 import {validSchoolCodeConfirmation,removeTenantStorage,TENANT_DELETE_PHRASE} from "../../../lib/tenant-purge.mjs";
 import {tenantSetup} from "../../../lib/tenant-setup.mjs";
 import {createViewAsPass} from "../../../lib/view-as.mjs";
-import {validSubdomain,suggestSubdomain,schoolAddress,SCHOOL_ROOT} from "../../../lib/school-host.mjs";
+import {validSubdomain,suggestSubdomain,schoolAddress} from "../../../lib/school-host.mjs";
+import {registerSchoolDomain,verifySchoolDomain,removeSchoolDomain} from "../../../lib/school-domains.mjs";
 import {schoolWorkspacePath,validSchoolRole} from "../../../lib/school-roles.mjs";
 
 // Input validators throw plain Errors; report them as 400s with their message
@@ -347,6 +348,13 @@ export async function POST(request) {
       if(!validSubdomain(sub))throw new ApiError(400,"Use 3 to 40 lowercase letters, numbers or dashes, not a reserved name");
       result=await setSubdomain(db,schoolId,sub);
       await audit(db,actor,"school.subdomain_set",schoolId,{subdomain:sub,hosting:result.hosting});
+    } else if (action === "school.subdomain.check") {
+      requireOwner(actor);
+      const schoolId=validateUuid(body.schoolId,"school");
+      const row=await checked(db.from("platform_schools").select("subdomain").eq("id",schoolId).single());
+      if(!row.subdomain)throw new ApiError(400,"This school has no web address yet");
+      const reg=await registerSchoolDomain(row.subdomain);
+      result={subdomain:row.subdomain,address:schoolAddress(row.subdomain),...reg};
     } else if (action === "school.inviteOwner") {
       requireOwner(actor);
       const schoolId=validateUuid(body.schoolId,"school");
@@ -392,6 +400,12 @@ export async function POST(request) {
       result = await checked(db.rpc("platform_change_school_state", {
         p_school_id: schoolId, p_target: target, p_reason: reason, p_actor: actor.id
       }));
+      if(target==="active"){
+        // Make sure the school's own address is live when it opens.
+        const row=await checked(db.from("platform_schools").select("subdomain,name,owner_email").eq("id",schoolId).single());
+        if(row.subdomain){try{await registerSchoolDomain(row.subdomain);}catch{}}
+        else await autoSubdomain(db,row.owner_email,row.name);
+      }
     } else if (action === "ticket.create") {
       requirePermission(actor,"tickets.manage");
       const schoolId = validateUuid(body.schoolId,"school");
@@ -509,25 +523,13 @@ export async function POST(request) {
   } catch (err) {return jsonError(err);}
 }
 
-// Registers <sub>.sfkgsn.com on the Vercel project when a deploy token is configured.
-// Without one, the address still works once it is added to the project by hand.
-async function registerVercelDomain(sub){
-  const token=process.env.VERCEL_API_TOKEN,project=process.env.VERCEL_PROJECT_ID;
-  if(!token||!project)return "manual";
-  const team=process.env.VERCEL_TEAM_ID?"?teamId="+encodeURIComponent(process.env.VERCEL_TEAM_ID):"";
-  try{
-    const r=await fetch("https://api.vercel.com/v10/projects/"+encodeURIComponent(project)+"/domains"+team,{method:"POST",
-      headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({name:sub+"."+SCHOOL_ROOT})});
-    if(r.ok)return "added";
-    const j=await r.json().catch(()=>({}));
-    return j?.error?.code==="domain_already_in_use"||j?.error?.code==="domain_already_exists"?"added":"failed";
-  }catch{return "failed";}
-}
 async function setSubdomain(db,schoolId,sub){
   const taken=await checked(db.from("platform_schools").select("id").eq("subdomain",sub).neq("id",schoolId).maybeSingle());
   if(taken)throw new ApiError(409,"That address is already used by another school");
+  const before=await checked(db.from("platform_schools").select("subdomain").eq("id",schoolId).single());
   await checked(db.from("platform_schools").update({subdomain:sub}).eq("id",schoolId).select("id").single());
-  return {subdomain:sub,address:schoolAddress(sub),hosting:await registerVercelDomain(sub)};
+  if(before?.subdomain&&before.subdomain!==sub)await removeSchoolDomain(before.subdomain);
+  return {subdomain:sub,address:schoolAddress(sub),...(await registerSchoolDomain(sub))};
 }
 async function autoSubdomain(db,ownerEmail,schoolName){
   try{
