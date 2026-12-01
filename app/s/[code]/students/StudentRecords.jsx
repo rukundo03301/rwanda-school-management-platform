@@ -145,7 +145,8 @@ function Portfolio({code,d,s,act,busy,back}){
     </li>;})}</ul>}
    </section>
    <section className="ds-panel sr-card fam"><h3><Icon name="users"/> Parents and guardians</h3>
-    {s.guardians?.length?<ul className="sr-plain">{s.guardians.map((g,i)=><li key={i}><b>{g.name}</b><small className="muted"> {g.relationship}{g.email?" · "+g.email:""}</small></li>)}</ul>:<p className="muted">No parent account is linked yet. Link one in Students and Admissions.</p>}
+    {s.phones?.length>0&&<ul className="sr-plain">{s.phones.map(p=><li key={p.phone}><a href={"tel:"+p.phone}><b>{p.phone}</b></a><small className="muted"> {p.label}</small></li>)}</ul>}
+    {s.guardians?.length?<ul className="sr-plain">{s.guardians.map((g,i)=><li key={i}><b>{g.name}</b><small className="muted"> {g.relationship}{g.email?" · "+g.email:""}</small></li>)}</ul>:<p className="muted">{s.phones?.length?"No parent online account yet.":"No parent account is linked yet. Link one in Students and Admissions."}</p>}
    </section>
   </div>
  </>;
