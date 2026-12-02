@@ -1,3 +1,4 @@
+import {randomInt} from "node:crypto";
 import sharp from "sharp";
 import { authenticate, requirePermission, requireOwner,  validateUuid, safeText, checked, audit, jsonError, ApiError } from "../../../lib/platform-server.js";
 import { loadDashboardExtras, dashboardAction } from "../../../lib/platform-dashboard.js";
@@ -355,6 +356,31 @@ export async function POST(request) {
       if(!row.subdomain)throw new ApiError(400,"This school has no web address yet");
       const reg=await registerSchoolDomain(row.subdomain);
       result={subdomain:row.subdomain,address:schoolAddress(row.subdomain),...reg};
+    } else if (action === "tenant.logins") {
+      // The platform owner issues first passwords and hands them to the school.
+      requireOwner(actor);
+      const schoolId=validateUuid(body.schoolId,"school");
+      const school=await checked(db.from("platform_schools").select("id,school_code,name,status,subdomain").eq("id",schoolId).single());
+      const ids=Array.isArray(body.userIds)?body.userIds.slice(0,300).map(x=>validateUuid(x,"person")):[];
+      if(!ids.length)throw new ApiError(400,"Choose at least one person");
+      const rows=await checked(db.from("school_memberships").select("auth_user_id,role").eq("school_id",schoolId).eq("active",true).in("auth_user_id",ids));
+      const roleOf={};for(const r of rows||[])roleOf[r.auth_user_id]=[...(roleOf[r.auth_user_id]||[]),r.role];
+      const ALPHA="abcdefghjkmnpqrstuvwxyz23456789";
+      const temp=()=>{let o="";for(let i=0;i<10;i++)o+=ALPHA[randomInt(ALPHA.length)];return o;};
+      const issued=[],skipped=[];
+      for(const id of ids){
+        const roles=roleOf[id];
+        if(!roles){skipped.push({userId:id,why:"not an active member"});continue;}
+        if(roles.includes("student")){skipped.push({userId:id,why:"students use Student logins"});continue;}
+        const {data:found}=await db.auth.admin.getUserById(id);
+        const u=found?.user;if(!u){skipped.push({userId:id,why:"account missing"});continue;}
+        const password=temp();
+        const {error}=await db.auth.admin.updateUserById(id,{password,user_metadata:{...(u.user_metadata||{}),must_change_password:true}});
+        if(error){skipped.push({userId:id,why:"password could not be set"});continue;}
+        issued.push({userId:id,name:String(u.user_metadata?.display_name||u.user_metadata?.full_name||u.email).trim(),roles,login:u.email,password});
+      }
+      await audit(db,actor,"tenant.logins_issued",schoolId,{count:issued.length,userIds:issued.map(i=>i.userId)});
+      result={school:{name:school.name,code:school.school_code,signIn:school.subdomain?schoolAddress(school.subdomain)+"/login":null},issued,skipped};
     } else if (action === "school.inviteOwner") {
       requireOwner(actor);
       const schoolId=validateUuid(body.schoolId,"school");
@@ -393,8 +419,15 @@ export async function POST(request) {
       if (target==="active" && !current.is_demo) {
         const review=await checked(db.from("school_onboarding")
           .select("review_requested_at").eq("school_id",schoolId).maybeSingle());
-        if(!review?.review_requested_at)throw new ApiError(400,
-          "The school owner must complete onboarding and request platform review before activation.");
+        if(!review?.review_requested_at){
+          // The platform owner may run the whole onboarding for a school and approve it directly.
+          if(actor?.isOwner!==true)throw new ApiError(400,
+            "The school owner must complete onboarding and request platform review before activation.");
+          const now=new Date().toISOString();
+          if(review)await checked(db.from("school_onboarding").update({review_requested_at:now,current_step:5,updated_at:now,updated_by:actor.id}).eq("school_id",schoolId).select("school_id").single());
+          else await checked(db.from("school_onboarding").insert({school_id:schoolId,review_requested_at:now,current_step:5,updated_by:actor.id}).select("school_id").single());
+          await audit(db,actor,"tenant.platform_onboarded",schoolId,{reason});
+        }
       }
       if (target === "deletion_requested") { requireOwner(actor);  if (String(body.confirmSchoolCode || "") !== current.school_code) throw new ApiError(400,"Type the exact School ID to request deletion."); }
       result = await checked(db.rpc("platform_change_school_state", {
