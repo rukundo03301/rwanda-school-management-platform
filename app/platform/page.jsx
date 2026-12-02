@@ -311,7 +311,7 @@ async function action(body,endpoint="/api/platform"){
         </div>:null}/>
         <div className="panel">
           <div className="panel-header"><div className="row"><input aria-label="Search tenants" className="input" style={{width:260}} placeholder="Search school, ID or owner" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Tenant status" className="input" style={{width:150}} value={filter} onChange={e=>setFilter(e.target.value)}>{["all",...Object.keys(LIFECYCLE)].map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></div><span className="muted">{tenants.length} results</span></div>
-          <TenantTable onProfile={openProfile} stats={data.schoolStats||{}} tenants={tenants} feeTerms={data.feeTerms||[]} canManage={allowed("tenants.lifecycle")} canRecord={allowed("billing.record")} canBrand={allowed("tenants.brand")} canPurge={data.actor.isOwner} onPurge={previewPurge} onViewAs={data.actor.isOwner?(t)=>open("viewAs",{tenant:t}):null} onAddress={data.actor.isOwner?(t)=>open("address",{tenant:t,subdomain:t.subdomain||""}):null} onState={(t)=>open("state",{tenant:t})} onPaid={(t)=>open("paid",{tenant:t,paidOn:kigaliDate(),amountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||""})} onTerms={(t)=>open("terms",{tenant:t,monthlyAmountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||"",firstDueOn:data.feeTerms.find(f=>f.school_id===t.id)?.next_due_on||kigaliDate()})} onBrand={(t)=>open("brand",{tenant:t,...siteForm(data.sites.find(x=>x.school_id===t.id))})}/>
+          <TenantTable onProfile={openProfile} stats={data.schoolStats||{}} tenants={tenants} feeTerms={data.feeTerms||[]} canManage={allowed("tenants.lifecycle")} canRecord={allowed("billing.record")} canBrand={allowed("tenants.brand")} canPurge={data.actor.isOwner} onPurge={previewPurge} onViewAs={data.actor.isOwner?(t)=>open("viewAs",{tenant:t}):null} onAddress={data.actor.isOwner?(t)=>open("address",{tenant:t,subdomain:t.subdomain||""}):null} onLogins={data.actor.isOwner?(t)=>open("logins",{tenant:t}):null} onState={(t)=>open("state",{tenant:t})} onPaid={(t)=>open("paid",{tenant:t,paidOn:kigaliDate(),amountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||""})} onTerms={(t)=>open("terms",{tenant:t,monthlyAmountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||"",firstDueOn:data.feeTerms.find(f=>f.school_id===t.id)?.next_due_on||kigaliDate()})} onBrand={(t)=>open("brand",{tenant:t,...siteForm(data.sites.find(x=>x.school_id===t.id))})}/>
           {(data.totals.tenants>=200)&&<p className="micro">Showing latest 200 tenants. Server pagination is required before large-scale production use.</p>}
         </div>
       </>}
@@ -462,6 +462,7 @@ async function action(body,endpoint="/api/platform"){
         <p className="micro">3 to 40 lowercase letters, numbers or dashes. Changing it stops the old address from working.</p>
         <div className="modal-footer">{form.tenant.subdomain&&<button type="button" className="button secondary" disabled={busy} onClick={()=>action({action:"school.subdomain.check",schoolId:form.tenant.id})}>Check address is live</button>}<button className="button" disabled={busy}>Save address</button></div>
       </form>}
+      {modal==="logins"&&<IssueLogins tenant={form.tenant} api={api}/>}
       {modal==="viewAs"&&<ViewAsPicker tenant={form.tenant} api={api}/>}
       {modal==="inviteSchoolOwner"&&<div>
         <p>Invite the owner of <strong>{form.tenant.name}</strong> to their own branded school setup.</p>
@@ -584,7 +585,7 @@ function siteForm(site) {
     contactEmail:site?.contact_email||"",contactPhone:site?.contact_phone||"",isPublished:Boolean(site?.is_published)};
 }
 function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord,canBrand,
-  canInvite,canPurge,onInvite,onPurge,onViewAs,onAddress,onState,onPaid,onTerms,onBrand}) {
+  canInvite,canPurge,onInvite,onPurge,onViewAs,onAddress,onLogins,onState,onPaid,onTerms,onBrand}) {
   const prov={kigali:"Kigali City",northern:"Northern Province",southern:"Southern Province",eastern:"Eastern Province",western:"Western Province"};
   const lvl={nursery:"Nursery",primary:"Primary",secondary:"Secondary",college:"College / University"};
   return <div className="table-wrap pm-nowrap"><table>
@@ -601,6 +602,7 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
         <td><div className="row"><a className="button small" href={"/s/"+t.school_code+"/login"} target="_blank" rel="noreferrer">Open school</a>
           <RowMenu items={[
             onViewAs&&{label:"View as a member",onClick:()=>onViewAs(t)},
+            onLogins&&{label:"Issue logins",onClick:()=>onLogins(t)},
             onAddress&&{label:"School web address",onClick:()=>onAddress(t)},
             canManage&&{label:"School profile",onClick:()=>onProfile(t)},
             canManage&&{label:"Manage status",onClick:()=>onState(t)},
@@ -614,7 +616,7 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
       </tr>})}</tbody>
     </table>{!tenants.length&&<Empty title="No schools found" description="Your real registered tenants will appear here. Register the first school to begin."/>}</div>;
 }
-function modalTitle(mode){return ({address:"School web address",viewAs:"View as a school member",profile:"School profile",newTenant:"Register a new school",demo:"Create a mockup school",purge:"Permanently wipe school tenant",addSchool:"Add school to a company",terms:"Monthly payment terms",paid:"Record monthly payment",voidPayment:"Correct payment entry",brand:"School website & branding",inviteStaff:"Invite platform staff",inviteSchoolOwner:"Invite verified school owner",state:"Manage tenant lifecycle",newTicket:"Open a support ticket",ticketHistory:"Ticket history",newMethod:"Add payment option",approveStaff:"Review staff permissions",editStaff:"Edit staff access",disableStaff:"Revoke staff access"})[mode]||"Manage";}
+function modalTitle(mode){return ({logins:"Issue logins",address:"School web address",viewAs:"View as a school member",profile:"School profile",newTenant:"Register a new school",demo:"Create a mockup school",purge:"Permanently wipe school tenant",addSchool:"Add school to a company",terms:"Monthly payment terms",paid:"Record monthly payment",voidPayment:"Correct payment entry",brand:"School website & branding",inviteStaff:"Invite platform staff",inviteSchoolOwner:"Invite verified school owner",state:"Manage tenant lifecycle",newTicket:"Open a support ticket",ticketHistory:"Ticket history",newMethod:"Add payment option",approveStaff:"Review staff permissions",editStaff:"Edit staff access",disableStaff:"Revoke staff access"})[mode]||"Manage";}
 
 const VA_ROLES={school_owner:"School owner",school_admin:"Administrators",teacher:"Teachers",staff:"Staff",parent:"Parents",student:"Students"};
 function ViewAsPicker({tenant,api}){
@@ -656,6 +658,51 @@ function ViewAsPicker({tenant,api}){
       </table></div>
       {list.length>300&&<p className="micro">Showing the first 300. Search to narrow the list.</p>}
       {!list.length&&<p className="muted">No people match.</p>}
+    </>}
+  </div>;
+}
+
+function IssueLogins({tenant,api}){
+  const [rows,setRows]=useState(null),[err,setErr]=useState(""),[sel,setSel]=useState({}),[busy,setBusy]=useState(false),[out,setOut]=useState(null);
+  useEffect(()=>{let ok=true;api({action:"tenant.people",schoolId:tenant.id}).then(r=>{if(ok)setRows((r.result.people||[]).filter(p=>p.role!=="student"));}).catch(e=>{if(ok)setErr(e.message);});return()=>{ok=false;};},[tenant.id,api]);
+  const ids=Object.keys(sel).filter(k=>sel[k]);
+  const byRole=r=>(rows||[]).filter(p=>p.role===r);
+  function toggleRole(r,on){const n={...sel};byRole(r).forEach(p=>{n[p.userId]=on;});setSel(n);}
+  async function issue(){
+    setErr("");setBusy(true);
+    try{setOut((await api({action:"tenant.logins",schoolId:tenant.id,userIds:ids})).result);}catch(e){setErr(e.message);}
+    finally{setBusy(false);}
+  }
+  function csv(){
+    const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+    const lines=[["Name","Role","Username","Temporary password","Sign in at"].map(q).join(",")]
+      .concat(out.issued.map(i=>[i.name,(i.roles||[]).map(r=>VA_ROLES[r]||r).join(" / "),i.login,i.password,out.school.signIn||""].map(q).join(",")));
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/csv"}));
+    a.download=(out.school.code||"school")+"-logins.csv";a.click();
+  }
+  if(out)return <div>
+    <p className="notice info">{out.issued.length} login{out.issued.length===1?"":"s"} issued for <strong>{out.school.name}</strong>. These passwords are shown only now. Download or print them before closing. Each person must choose a new password the first time they sign in.</p>
+    {out.school.signIn&&<p>Sign in at <strong>{out.school.signIn}</strong></p>}
+    <div className="row" style={{gap:8,margin:"8px 0"}}><button type="button" className="button" onClick={csv}>Download list</button><button type="button" className="button secondary" onClick={()=>window.print()}>Print</button></div>
+    <div className="table-wrap" style={{maxHeight:420,overflow:"auto"}}><table><thead><tr><th>Name</th><th>Role</th><th>Username</th><th>Temporary password</th></tr></thead>
+      <tbody>{out.issued.map(i=><tr key={i.userId}><td>{i.name}</td><td>{(i.roles||[]).map(r=>VA_ROLES[r]||r).join(" / ")}</td><td><kbd>{i.login}</kbd></td><td><kbd>{i.password}</kbd></td></tr>)}</tbody></table></div>
+    {out.skipped.length>0&&<p className="micro">Not issued: {out.skipped.length} ({[...new Set(out.skipped.map(x=>x.why))].join(", ")}).</p>}
+  </div>;
+  return <div>
+    <p className="muted">Give people of <strong>{tenant.name}</strong> their username and a temporary password. Issuing a login replaces that person's current password. Students get Student ID logins from Student Records.</p>
+    {err&&<p className="notice error">{err}</p>}
+    {!rows&&!err&&<p className="muted">Loading people…</p>}
+    {rows&&<>
+      <div className="row" style={{gap:6,flexWrap:"wrap",margin:"8px 0"}}>
+        {Object.keys(VA_ROLES).filter(r=>r!=="student"&&byRole(r).length).map(r=>{const all=byRole(r).every(p=>sel[p.userId]);
+          return <button key={r} type="button" className="button small secondary" onClick={()=>toggleRole(r,!all)}>{all?"Clear":"Select"} {VA_ROLES[r]} ({byRole(r).length})</button>;})}
+      </div>
+      <div className="table-wrap" style={{maxHeight:380,overflow:"auto"}}><table>
+        <thead><tr><th></th><th>Name</th><th>Role</th><th>Last sign in</th></tr></thead>
+        <tbody>{rows.map(p=><tr key={p.userId+p.role}><td><input type="checkbox" aria-label={"Select "+p.name} checked={!!sel[p.userId]} onChange={e=>setSel({...sel,[p.userId]:e.target.checked})}/></td>
+          <td><strong>{p.name}</strong></td><td>{VA_ROLES[p.role]||p.role}</td><td className="micro">{p.lastSignIn?new Date(p.lastSignIn).toLocaleDateString():"Never"}</td></tr>)}</tbody>
+      </table></div>
+      <div className="modal-footer"><button type="button" className="button" disabled={busy||!ids.length} onClick={issue}>{busy?"Issuing…":"Issue "+ids.length+" login"+(ids.length===1?"":"s")}</button></div>
     </>}
   </div>;
 }
