@@ -160,12 +160,14 @@ export function DashboardShell({school,code,title,subtitle,nav,user,notification
    <h1>{title}{subtitle&&<span className="ds-sub">{subtitle}</span>}</h1>
    {onSearch&&<form className="ds-search" role="search" onSubmit={e=>{e.preventDefault();onSearch(q.trim());}}>
     <Icon name="search" size={18}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder={searchPlaceholder} aria-label="Search"/></form>}
-   <div style={onSearch?undefined:{marginLeft:"auto"}}><Bell code={code} count={notifications} onBell={onBell}/></div>
+   {code&&<a className="ds-web" href={"/s/"+code} target="_blank" rel="noopener" style={onSearch?undefined:{marginLeft:"auto"}}>View our website</a>}
+   <div style={onSearch||code?undefined:{marginLeft:"auto"}}><Bell code={code} count={notifications} onBell={onBell}/></div>
    <div className="ds-user"><button onClick={()=>setMenu(m=>!m)} aria-haspopup="menu" aria-expanded={menu}>
      <span className="ds-avatar">{initials(user?.name)}</span>
      <span><strong>{user?.name}</strong><small>{user?.role}</small></span><Icon name="down" size={16}/></button>
     {menu&&<div className="ds-menu" role="menu">
      {portalHref&&<a href={portalHref} role="menuitem">School portal</a>}
+     {code&&<a href={"/s/"+code} role="menuitem" target="_blank" rel="noopener">School website</a>}
      <button role="menuitem" onClick={onSignOut}>Sign out</button></div>}
    </div>
   </div>
