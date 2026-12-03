@@ -599,7 +599,7 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
         <td><Pill>{t.status}</Pill></td>
         <td>{h?<div><strong>{h.students}</strong> students<div className="micro">{h.marked?Math.round(100*h.present/h.marked)+"% present (30 days)":"No attendance yet"}</div><div className="micro">{h.invoiced?Math.round(100*h.collected/h.invoiced)+"% fees collected":"No invoices yet"}</div></div>:"—"}</td>
         <td>{terms?.next_due_on?<><PayBadge due={terms.next_due_on}/><div className="micro">{terms.next_due_on}</div></>:<span className="pm-badge none">No fee set</span>}</td>
-        <td><div className="row"><a className="button small" href={"/s/"+t.school_code+"/login"} target="_blank" rel="noreferrer">Open school</a>
+        <td><div className="row"><a className="button small" href={t.status==="active"&&t.subdomain?"https://"+t.subdomain+".sfkgsn.com":"/s/"+t.school_code} target="_blank" rel="noreferrer" title="Opens the school's public website">Open website</a>
           <RowMenu items={[
             onViewAs&&{label:"View as a member",onClick:()=>onViewAs(t)},
             onLogins&&{label:"Issue logins",onClick:()=>onLogins(t)},
@@ -668,6 +668,21 @@ function IssueLogins({tenant,api}){
   const ids=Object.keys(sel).filter(k=>sel[k]);
   const byRole=r=>(rows||[]).filter(p=>p.role===r);
   function toggleRole(r,on){const n={...sel};byRole(r).forEach(p=>{n[p.userId]=on;});setSel(n);}
+  const [prog,setProg]=useState("");
+  async function family(kind){
+    setErr("");setBusy(true);const issued=[],skipped=[];let offset=0,school=null;
+    try{
+      while(offset!==null){
+        const r=(await api({action:"tenant.familyLogins",schoolId:tenant.id,kind,offset,limit:kind==="parents"?30:40})).result;
+        issued.push(...r.issued.map(i=>({userId:i.username,name:i.name,roles:[kind==="parents"?"parent":"student"],login:i.username,password:i.password})));
+        skipped.push(...r.skipped.map(x=>({userId:x.username,why:x.why})));
+        offset=r.next;setProg((kind==="parents"?"Parents: ":"Students: ")+(offset??r.total)+" of "+r.total);
+      }
+      school={name:tenant.name,code:tenant.school_code,signIn:tenant.subdomain?"https://"+tenant.subdomain+".sfkgsn.com/login":null};
+      setOut({school,issued,skipped,kind});
+    }catch(e){setErr(e.message+(issued.length?" ("+issued.length+" logins were created before this stopped; run it again to continue)":""));if(issued.length)setOut({school:{name:tenant.name,code:tenant.school_code,signIn:tenant.subdomain?"https://"+tenant.subdomain+".sfkgsn.com/login":null},issued,skipped,kind});}
+    finally{setBusy(false);setProg("");}
+  }
   async function issue(){
     setErr("");setBusy(true);
     try{setOut((await api({action:"tenant.logins",schoolId:tenant.id,userIds:ids})).result);}catch(e){setErr(e.message);}
@@ -678,7 +693,7 @@ function IssueLogins({tenant,api}){
     const lines=[["Name","Role","Username","Temporary password","Sign in at"].map(q).join(",")]
       .concat(out.issued.map(i=>[i.name,(i.roles||[]).map(r=>VA_ROLES[r]||r).join(" / "),i.login,i.password,out.school.signIn||""].map(q).join(",")));
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/csv"}));
-    a.download=(out.school.code||"school")+"-logins.csv";a.click();
+    a.download=(out.school.code||"school")+"-"+(out.kind||"staff")+"-logins.csv";a.click();
   }
   if(out)return <div>
     <p className="notice info">{out.issued.length} login{out.issued.length===1?"":"s"} issued for <strong>{out.school.name}</strong>. These passwords are shown only now. Download or print them before closing. Each person must choose a new password the first time they sign in.</p>
@@ -689,7 +704,17 @@ function IssueLogins({tenant,api}){
     {out.skipped.length>0&&<p className="micro">Not issued: {out.skipped.length} ({[...new Set(out.skipped.map(x=>x.why))].join(", ")}).</p>}
   </div>;
   return <div>
-    <p className="muted">Give people of <strong>{tenant.name}</strong> their username and a temporary password. Issuing a login replaces that person's current password. Students get Student ID logins from Student Records.</p>
+    <p className="muted">Give people of <strong>{tenant.name}</strong> their username and a temporary password. Issuing a login replaces that person's current password.</p>
+    <div className="notice info" style={{margin:"8px 0"}}>
+      <strong>Students and parents</strong><br/>
+      Students sign in with their Student ID. Parents sign in with their phone number. Each gets a simple first password and chooses their own at first sign-in. People who already have a login are skipped.
+      <div className="row" style={{gap:8,marginTop:8}}>
+        <button type="button" className="button small" disabled={busy} onClick={()=>family("students")}>Create logins for all students</button>
+        <button type="button" className="button small" disabled={busy} onClick={()=>family("parents")}>Create logins for all parents</button>
+      </div>
+      {prog&&<p className="micro">{prog}</p>}
+    </div>
+    <p className="micro"><strong>Staff</strong></p>
     {err&&<p className="notice error">{err}</p>}
     {!rows&&!err&&<p className="muted">Loading people…</p>}
     {rows&&<>
