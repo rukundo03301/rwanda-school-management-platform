@@ -673,7 +673,7 @@ function IssueLogins({tenant,api}){
     setErr("");setBusy(true);const issued=[],skipped=[];let offset=0,school=null;
     try{
       while(offset!==null){
-        const r=(await api({action:"tenant.familyLogins",schoolId:tenant.id,kind,offset,limit:kind==="parents"?30:40})).result;
+        const r=(await api({action:"tenant.familyLogins",schoolId:tenant.id,kind,offset,limit:kind==="parents"?12:30})).result;
         issued.push(...r.issued.map(i=>({userId:i.username,name:i.name,roles:[kind==="parents"?"parent":"student"],login:i.username,password:i.password})));
         skipped.push(...r.skipped.map(x=>({userId:x.username,why:x.why})));
         offset=r.next;setProg((kind==="parents"?"Parents: ":"Students: ")+(offset??r.total)+" of "+r.total);
@@ -696,6 +696,7 @@ function IssueLogins({tenant,api}){
     a.download=(out.school.code||"school")+"-"+(out.kind||"staff")+"-logins.csv";a.click();
   }
   if(out)return <div>
+    {err&&<p className="notice error">{err}</p>}
     <p className="notice info">{out.issued.length} login{out.issued.length===1?"":"s"} issued for <strong>{out.school.name}</strong>. These passwords are shown only now. Download or print them before closing. Each person must choose a new password the first time they sign in.</p>
     {out.school.signIn&&<p>Sign in at <strong>{out.school.signIn}</strong></p>}
     <div className="row" style={{gap:8,margin:"8px 0"}}><button type="button" className="button" onClick={csv}>Download list</button><button type="button" className="button secondary" onClick={()=>window.print()}>Print</button></div>
