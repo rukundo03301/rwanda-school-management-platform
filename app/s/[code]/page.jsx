@@ -1,6 +1,8 @@
 import {cache} from "react";
 import {notFound} from "next/navigation";
 import {clients} from "../../../lib/platform-server.js";
+import {LANDMARKS,landmarkUrl,landmarkSourcePage} from "../../../lib/rwanda-landmarks.mjs";
+import "./site.css";
 
 export const dynamic="force-dynamic";
 
@@ -17,7 +19,7 @@ const loadSchoolSite=cache(async(code)=>{
   if(typeof code!=="string"||!/^RW-SCH-\d{6,16}$/.test(code))return null;
   const {db}=clients();
   const {data:school,error}=await db.from("platform_schools")
-    .select("id,name,status,school_code").eq("school_code",code).maybeSingle();
+    .select("id,name,status,school_code,district,province").eq("school_code",code).maybeSingle();
   if(error||!school)return null;
   // Published content is not even read unless the school is active.
   if(school.status!=="active")return {school,site:null,available:false};
@@ -91,19 +93,36 @@ export default async function SchoolHome({params}) {
       <span aria-hidden="true" className="site-icon">✦</span>}
     <div><strong>{school.name}</strong><small>Official school website</small></div>
   </div>;
-  return <main id="top" className="site-landing" style={{"--school-color":color}}>
+  const slides=[...(site.hero_url?[{url:site.hero_url,place:null}]:[]),...LANDMARKS.map(l=>({url:landmarkUrl(l.key),place:l.place}))];
+  const where=[school.district,school.province].filter(Boolean).join(", ");
+  return <main id="top" className="site-landing site-v2" style={{"--school-color":color,"--slides":slides.length}}>
     <header className="site-header">{brand}
       <input type="checkbox" id="site-menu-toggle" className="site-menu-toggle" aria-label="Show or hide the school website menu"/>
       <label htmlFor="site-menu-toggle" className="site-menu-button"><span aria-hidden="true">☰</span> Menu</label>
       <nav aria-label="School website"><a href="#top">Home</a><a href="#about">About</a>{hasMission&&<a href="#mission">Mission &amp; Vision</a>}{hasLeader&&<a href="#leadership">Leadership</a>}{hasPrograms&&<a href="#programs">Programs</a>}{hasAdmissions&&<a href="#admissions">Admissions</a>}{gallery.length>0&&<a href="#gallery">Gallery</a>}{promos.length>0&&<a href="#opportunities">News &amp; Events</a>}<a href="#contact">Contact</a><a href={"/s/"+code+"/login"} className="site-portal-link">School Login</a></nav></header>
     {site.announcement&&<div className="site-announcement">{site.announcement}</div>}
-    <section className="site-hero" style={site.hero_url?{backgroundImage:"linear-gradient(90deg,rgba(7,25,43,.83),rgba(7,25,43,.3)),url("+JSON.stringify(site.hero_url)+")"}:{}}>
-      <div className="site-hero-content">
-        <span className="site-eyebrow">Welcome to our school</span>
+    <section className="site-hero v2-hero" aria-label={"Welcome to "+school.name}>
+      <div className="v2-slides" aria-hidden="true">
+        {slides.map((sl,i)=><div key={i} className="v2-slide" style={{backgroundImage:"url("+JSON.stringify(sl.url)+")",animationDelay:(i*7)+"s"}}>
+          {sl.place&&<span className="v2-place">{sl.place}, Rwanda</span>}
+        </div>)}
+      </div>
+      <div className="v2-shade" aria-hidden="true"/>
+      <div className="site-hero-content v2-hero-content">
+        {site.logo_url&&<img className="v2-hero-logo" src={site.logo_url} alt="" width="92" height="92"/>}
+        <span className="site-eyebrow v2-eyebrow">Welcome to</span>
         <h1>{school.name}</h1>
         <p>{site.tagline||"Welcome to our school community."}</p>
-        {contactHref&&<a className="site-cta" href={contactHref}>Contact the school</a>}
+        <div className="v2-actions">
+          <a className="site-cta v2-cta" href={"/s/"+code+"/login"}>School Login</a>
+          <a className="v2-cta-ghost" href={hasAdmissions?"#admissions":"#contact"}>{hasAdmissions?"How to join us":"Contact us"}</a>
+        </div>
       </div>
+    </section>
+    <section className="v2-facts" aria-label="Quick facts">
+      {levels.length>0&&<div><small>We teach</small><strong>{levels.map(l=>LEVEL_LABELS[l]).join(" · ")}</strong></div>}
+      {where&&<div><small>Where we are</small><strong>{where}</strong></div>}
+      <div><small>Families</small><strong><a href={"/s/"+code+"/login"}>Parent &amp; student portal</a></strong></div>
     </section>
     <section id="about" className="site-section"><span className="site-eyebrow">Our school</span><h2>About {school.name}</h2>
       <p>{site.about_text||"The school will publish its official introduction here."}</p></section>
@@ -165,7 +184,11 @@ export default async function SchoolHome({params}) {
       {address&&<p className="site-address">{address}</p>}
       {!site.contact_email&&!site.contact_phone&&!address&&<p>Official school contact details will be provided here.</p>}
     </section>
-    <footer className="site-footer"><strong>{school.name}</strong> · Official school website{address&&<> · <span className="site-address">{address}</span></>} · {(found.social||[]).map(l=><span key={l.platform}><a href={l.url} target="_blank" rel="noopener noreferrer" style={{color:"white"}}>{({youtube:"YouTube",tiktok:"TikTok",facebook:"Facebook",instagram:"Instagram",x:"X",whatsapp:"WhatsApp"})[l.platform]||l.platform}</a> · </span>)}<a href={"/s/"+code+"/login"} style={{color:"white"}}>School Login</a></footer>
+    <section className="v2-band" style={{backgroundImage:"url("+JSON.stringify(landmarkUrl("tea"))+")"}} aria-label="School motto">
+      <div><span className="site-eyebrow">Proudly Rwandan</span><p>{site.tagline||"Learning together for a brighter Rwanda."}</p></div>
+    </section>
+    <footer className="site-footer"><strong>{school.name}</strong> · Official school website{address&&<> · <span className="site-address">{address}</span></>} · {(found.social||[]).map(l=><span key={l.platform}><a href={l.url} target="_blank" rel="noopener noreferrer" style={{color:"white"}}>{({youtube:"YouTube",tiktok:"TikTok",facebook:"Facebook",instagram:"Instagram",x:"X",whatsapp:"WhatsApp"})[l.platform]||l.platform}</a> · </span>)}<a href={"/s/"+code+"/login"} style={{color:"white"}}>School Login</a>
+      <small className="v2-credits">Background photos from Wikimedia Commons: {LANDMARKS.map((l,i)=><span key={l.key}>{i?"; ":""}<a href={landmarkSourcePage(l.file)} target="_blank" rel="noopener noreferrer">{l.place}</a> by {l.author} ({l.license})</span>)}.</small></footer>
     <a href="#top" className="site-back-to-top" aria-label="Back to the top of the page"><span aria-hidden="true">↑</span> Top</a>
   </main>;
 }
