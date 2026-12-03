@@ -7,6 +7,7 @@ import { validateManualPayment,parseDate } from "../../../lib/billing-clock.mjs"
 import {validSchoolCodeConfirmation,removeTenantStorage,TENANT_DELETE_PHRASE} from "../../../lib/tenant-purge.mjs";
 import {tenantSetup} from "../../../lib/tenant-setup.mjs";
 import {createViewAsPass} from "../../../lib/view-as.mjs";
+import {importStudentPhotos} from "../../../lib/student-photos.mjs";
 import {validSubdomain,suggestSubdomain,schoolAddress} from "../../../lib/school-host.mjs";
 import {registerSchoolDomain,verifySchoolDomain,removeSchoolDomain} from "../../../lib/school-domains.mjs";
 import {schoolWorkspacePath,validSchoolRole} from "../../../lib/school-roles.mjs";
@@ -381,6 +382,12 @@ export async function POST(request) {
       }
       await audit(db,actor,"tenant.logins_issued",schoolId,{count:issued.length,userIds:issued.map(i=>i.userId)});
       result={school:{name:school.name,code:school.school_code,signIn:school.subdomain?schoolAddress(school.subdomain)+"/login":null},issued,skipped};
+    } else if (action === "tenant.studentPhotos") {
+      requireOwner(actor);
+      const schoolId=validateUuid(body.schoolId,"school");
+      const items=await importStudentPhotos(db,schoolId,body.items);
+      await audit(db,actor,"tenant.student_photos",schoolId,{saved:items.filter(i=>i.status==="saved").length,total:items.length});
+      result={items};
     } else if (action === "school.inviteOwner") {
       requireOwner(actor);
       const schoolId=validateUuid(body.schoolId,"school");
