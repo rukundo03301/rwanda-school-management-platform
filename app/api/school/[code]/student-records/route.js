@@ -84,6 +84,22 @@ export async function GET(request,{params}){
     checklist:studentId?checklist:undefined,done,total:checklist.length,missing:checklist.filter(c=>c.status==="missing").map(c=>c.itemId),
     fees:feeOf(s.id)};
   });
+  // Student photos live in the private student-photos bucket as <school>/students/<student>.jpg.
+  try{
+   const have=new Set();const folder=sid+"/students";
+   for(let offset=0;offset<10000;offset+=1000){
+    const {data,error}=await db.storage.from("student-photos").list(folder,{limit:1000,offset});
+    if(error||!data?.length)break;
+    for(const o of data)have.add(o.name);
+    if(data.length<1000)break;
+   }
+   const withPhoto=students.filter(s=>have.has(s.id+".jpg"));
+   if(withPhoto.length){
+    const {data:signed}=await db.storage.from("student-photos").createSignedUrls(withPhoto.map(s=>folder+"/"+s.id+".jpg"),3600);
+    const urlBy=new Map((signed||[]).filter(x=>x.signedUrl).map(x=>[x.path,x.signedUrl]));
+    for(const r of rows)r.photo=urlBy.get(folder+"/"+r.id+".jpg")||null;
+   }
+  }catch{}
   let guardians=undefined,phones=undefined;
   if(studentId){
    phones=(await checked(db.from("school_student_contacts").select("phone,label").eq("school_id",sid).eq("student_id",studentId).order("created_at").limit(10))).map(p=>({phone:p.phone,label:p.label}));
