@@ -64,3 +64,8 @@
 .sr-card.fees .sr-table th,.sr-card.fees .sr-table td{padding:7px 6px}
 @media(max-width:1180px){.sr-grid{grid-template-columns:1fr 1fr}.sr-card.fees{grid-column:1/-1}}
 @media(max-width:760px){.sr-grid{grid-template-columns:1fr}}
+
+.sr-photo{object-fit:cover;padding:0}
+.sr-who{display:flex;align-items:center;gap:10px}
+.sr-thumb{width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none;background:#e8eef7}
+.sr-thumb-empty{display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#35507a}

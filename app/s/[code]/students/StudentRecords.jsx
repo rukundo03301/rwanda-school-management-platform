@@ -70,7 +70,7 @@ function List({d,open,act,busy}){
     <span className="muted">{list.length} shown</span></div>
    <table className="sr-table"><thead><tr><th>Student</th><th>Class</th><th>Checklist</th>{d.can.finance&&<th>Fees still owed</th>}<th/></tr></thead><tbody>
     {list.slice(0,400).map(s=><tr key={s.id} className="sr-rowlink" onClick={()=>open(s.id)}>
-     <td><b>{s.name}</b><br/><small className="muted">{s.code}</small></td><td>{s.className}</td><td><Progress done={s.done} total={s.total}/></td>
+     <td><div className="sr-who">{s.photo?<img className="sr-thumb" src={s.photo} alt="" loading="lazy"/>:<span className="sr-thumb sr-thumb-empty">{s.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("")}</span>}<div><b>{s.name}</b><br/><small className="muted">{s.code}</small></div></div></td><td>{s.className}</td><td><Progress done={s.done} total={s.total}/></td>
      {d.can.finance&&<td>{s.fees.balance>0?<span className={s.fees.overdue>0?"sr-owe late":"sr-owe"}>{rwf(s.fees.balance)}{s.fees.overdue>0?" · past due":""}</span>:<span className="sr-paid">Paid</span>}</td>}
      <td><button className="button secondary small" onClick={e=>{e.stopPropagation();open(s.id);}}>Open</button></td></tr>)}
    </tbody></table>
@@ -121,7 +121,7 @@ function Portfolio({code,d,s,act,busy,back}){
  return <>
   <button className="sr-back" onClick={back}><Icon name="down" size={16}/> All students</button>
   <section className={"sr-hero "+(allGood?"good":"todo")}>
-   <span className="sr-avatar">{s.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("")}</span>
+   {s.photo?<img className="sr-avatar sr-photo" src={s.photo} alt={"Photo of "+s.name}/>:<span className="sr-avatar">{s.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("")}</span>}
    <div><h2>{s.name}</h2><p>{s.code} · {s.className}{s.dateOfBirth?" · Born "+new Date(s.dateOfBirth).toLocaleDateString("en-GB"):""}</p></div>
    <div className="sr-verdict">{allGood?<><Icon name="check"/> Everything is complete</>:<><Icon name="alert"/> {[s.done<s.total?(s.total-s.done)+" checklist item"+(s.total-s.done===1?"":"s")+" missing":null,f&&f.balance>0?rwf(f.balance)+" fees owed":null].filter(Boolean).join(" · ")}</>}</div>
   </section>
