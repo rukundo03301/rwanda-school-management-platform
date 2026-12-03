@@ -1,6 +1,6 @@
 /* School website, version 2: photo hero of Rwandan landmarks, facts strip, richer cards. */
 .site-v2{--ink:#0f2236}
-.site-v2>.site-header{background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px)}
+.site-v2>.site-header{background:#fff}
 .site-v2 .site-header nav a{font-weight:600}
 .site-v2 .site-portal-link{background:var(--school-color);color:#fff!important;border-radius:999px;padding:10px 18px!important}
 .v2-hero{position:relative;overflow:hidden;min-height:min(88vh,820px);background:#0b1b2c;isolation:isolate}
@@ -13,7 +13,7 @@
  linear-gradient(100deg,rgba(6,18,32,.88) 0%,rgba(6,18,32,.62) 45%,rgba(6,18,32,.15) 100%),
  linear-gradient(0deg,rgba(6,18,32,.55),transparent 40%)}
 .v2-hero-content{position:relative;max-width:760px}
-.v2-hero-logo{width:92px;height:92px;object-fit:contain;background:#fff;border-radius:22px;padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.28);margin-bottom:8px}
+.v2-hero-logo{display:block;width:92px;height:92px;object-fit:contain;background:#fff;border-radius:22px;padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.28);margin-bottom:8px}
 .v2-eyebrow{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);padding:7px 14px;border-radius:999px;color:#fff}
 .v2-hero h1{text-shadow:0 4px 24px rgba(0,0,0,.35)}
 .v2-hero p{font-size:clamp(17px,2vw,21px)!important}
@@ -45,3 +45,7 @@
 .v2-credits a{color:#c9d6e6}
 @media(max-width:760px){.v2-hero{min-height:620px}.v2-facts{margin-top:-36px}.v2-facts>div{border-left:0;border-top:1px solid #e8eef5}.v2-band{background-attachment:scroll;padding:80px 22px}}
 @media(prefers-reduced-motion:reduce){.v2-slide{animation:none}.v2-slide:first-child{opacity:1}}
+.v2-place{opacity:0;animation:v2label calc(var(--slides) * 7s) infinite}
+@keyframes v2label{0%,6%{opacity:0}9%,17%{opacity:1}20%,100%{opacity:0}}
+.v2-cap{text-transform:capitalize}
+@media(prefers-reduced-motion:reduce){.v2-place{animation:none;opacity:0}}

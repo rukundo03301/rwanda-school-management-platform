@@ -104,7 +104,7 @@ export default async function SchoolHome({params}) {
     <section className="site-hero v2-hero" aria-label={"Welcome to "+school.name}>
       <div className="v2-slides" aria-hidden="true">
         {slides.map((sl,i)=><div key={i} className="v2-slide" style={{backgroundImage:"url("+JSON.stringify(sl.url)+")",animationDelay:(i*7)+"s"}}>
-          {sl.place&&<span className="v2-place">{sl.place}, Rwanda</span>}
+          {sl.place&&<span className="v2-place" style={{animationDelay:(i*7)+"s"}}>{sl.place}, Rwanda</span>}
         </div>)}
       </div>
       <div className="v2-shade" aria-hidden="true"/>
@@ -121,7 +121,7 @@ export default async function SchoolHome({params}) {
     </section>
     <section className="v2-facts" aria-label="Quick facts">
       {levels.length>0&&<div><small>We teach</small><strong>{levels.map(l=>LEVEL_LABELS[l]).join(" · ")}</strong></div>}
-      {where&&<div><small>Where we are</small><strong>{where}</strong></div>}
+      {where&&<div><small>Where we are</small><strong className="v2-cap">{where}</strong></div>}
       <div><small>Families</small><strong><a href={"/s/"+code+"/login"}>Parent &amp; student portal</a></strong></div>
     </section>
     <section id="about" className="site-section"><span className="site-eyebrow">Our school</span><h2>About {school.name}</h2>
