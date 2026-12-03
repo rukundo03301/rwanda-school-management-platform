@@ -8,6 +8,8 @@ import {validSchoolCodeConfirmation,removeTenantStorage,TENANT_DELETE_PHRASE} fr
 import {tenantSetup} from "../../../lib/tenant-setup.mjs";
 import {createViewAsPass} from "../../../lib/view-as.mjs";
 import {importStudentPhotos} from "../../../lib/student-photos.mjs";
+import {familyLogins} from "../../../lib/family-logins.mjs";
+import {LANDMARKS,landmarkPath} from "../../../lib/rwanda-landmarks.mjs";
 import {validSubdomain,suggestSubdomain,schoolAddress} from "../../../lib/school-host.mjs";
 import {registerSchoolDomain,verifySchoolDomain,removeSchoolDomain} from "../../../lib/school-domains.mjs";
 import {schoolWorkspacePath,validSchoolRole} from "../../../lib/school-roles.mjs";
@@ -388,6 +390,45 @@ export async function POST(request) {
       const items=await importStudentPhotos(db,schoolId,body.items);
       await audit(db,actor,"tenant.student_photos",schoolId,{saved:items.filter(i=>i.status==="saved").length,total:items.length});
       result={items};
+    } else if (action === "tenant.familyLogins") {
+      requireOwner(actor);
+      const schoolId=validateUuid(body.schoolId,"school");
+      result=await familyLogins(db,actor,{schoolId,kind:String(body.kind||""),offset:body.offset,limit:body.limit});
+      await audit(db,actor,"tenant.family_logins_"+(body.kind==="parents"?"parents":"students"),schoolId,{issued:result.issued.length,offset:Number(body.offset)||0});
+    } else if (action === "tenant.removeMember") {
+      // Removes a platform-made preview or test account from a school completely.
+      requireOwner(actor);
+      const schoolId=validateUuid(body.schoolId,"school");
+      const userId=validateUuid(body.userId,"person");
+      const {data:found}=await db.auth.admin.getUserById(userId);
+      const u=found?.user;
+      if(!u)throw new ApiError(404,"Account not found");
+      const school=await checked(db.from("platform_schools").select("school_code").eq("id",schoolId).single());
+      if(String(u.user_metadata?.imported_by_school||"")!==school.school_code||!/^platform preview/i.test(String(u.user_metadata?.display_name||"")))
+        throw new ApiError(409,"Only platform preview accounts can be removed this way");
+      await db.from("school_teacher_assignments").delete().eq("school_id",schoolId).eq("teacher_id",userId);
+      await db.from("school_admin_permissions").delete().eq("school_id",schoolId).eq("auth_user_id",userId);
+      await db.from("school_memberships").delete().eq("school_id",schoolId).eq("auth_user_id",userId);
+      const {error}=await db.auth.admin.deleteUser(userId);
+      if(error)await db.auth.admin.updateUserById(userId,{ban_duration:"876000h"});
+      await audit(db,actor,"tenant.preview_removed",schoolId,{userId,deleted:!error});
+      result={removed:true,deleted:!error};
+    } else if (action === "platform.landmarks") {
+      // Copies the Rwanda landmark photos into platform storage once, so sites never hotlink.
+      requireOwner(actor);
+      const done=[];
+      for(const l of LANDMARKS){
+        try{
+          const r=await fetch("https://commons.wikimedia.org/wiki/Special:FilePath/"+encodeURIComponent(l.file.replace(/ /g,"_"))+"?width=2000",
+            {headers:{"User-Agent":"RwandaEducationPlatform/1.0 (schools@mail.sfkgsn.com)"},redirect:"follow"});
+          if(!r.ok||!(r.headers.get("content-type")||"").startsWith("image/")){done.push({key:l.key,ok:false,status:r.status});continue;}
+          const img=await sharp(Buffer.from(await r.arrayBuffer()),{limitInputPixels:60000000}).rotate()
+            .resize({width:2000,height:1200,fit:"cover",position:"attention"}).webp({quality:78,effort:4}).toBuffer();
+          const {error}=await db.storage.from("school-branding").upload(landmarkPath(l.key),img,{contentType:"image/webp",cacheControl:"604800",upsert:true});
+          done.push({key:l.key,ok:!error,bytes:img.length});
+        }catch(e){done.push({key:l.key,ok:false,error:String(e?.message||e).slice(0,80)});}
+      }
+      result={landmarks:done};
     } else if (action === "school.inviteOwner") {
       requireOwner(actor);
       const schoolId=validateUuid(body.schoolId,"school");
