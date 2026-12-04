@@ -34,7 +34,7 @@ function asForm(p={},s={}){
     admissionsInstructions:s.admissions_instructions||"",
     admissionsContact:s.admissions_contact||"",
     gallery:Array.isArray(s.gallery)?s.gallery.filter(g=>g&&g.url).map(g=>({url:g.url,caption:g.caption||""})):[],
-   advertisements:[0,1,2].map(i=>({title:s.advertisements?.[i]?.title||"",description:s.advertisements?.[i]?.description||"",imageUrl:s.advertisements?.[i]?.imageUrl||"",enabled:Boolean(s.advertisements?.[i]?.enabled)}))
+   advertisements:[0,1,2].map(i=>({title:s.advertisements?.[i]?.title||"",description:s.advertisements?.[i]?.description||"",enabled:Boolean(s.advertisements?.[i]?.enabled)}))
  };
 }
 function FormField({label,children}){return <label className="field">{label}{children}</label>;}
@@ -56,7 +56,7 @@ function SchoolPreview({school,form}){
         {form.visionStatement&&<p><b>Vision:</b> {form.visionStatement}</p>}
       </div>}
       {form.leaderName&&<p><b>School leadership:</b> {form.leaderName}{form.leaderTitle?" · "+form.leaderTitle:""}</p>}
-      {form.advertisements?.filter(a=>a.enabled&&a.title).map((ad,i)=><div className="school-mini-ad" key={i}>{ad.imageUrl&&<img src={ad.imageUrl} alt="" width="110" height="80" style={{objectFit:"cover",borderRadius:8}}/>}<b>{ad.title}</b><p>{ad.description}</p></div>)}
+      {form.advertisements?.filter(a=>a.enabled&&a.title).map((ad,i)=><div className="school-mini-ad" key={i}><b>{ad.title}</b><p>{ad.description}</p></div>)}
       <small>{form.contactEmail||form.contactPhone||"School contact information"}</small></div>
  </div>;
 }
@@ -138,7 +138,7 @@ export default function SchoolSetup({code}){
    }catch(e){setError(e.message);return false;}
    finally{setBusy(false);}
  }
- async function upload(file,kind,adIndex=null){
+ async function upload(file,kind){
    if(!file)return;
    setUploading(true);setError("");
    try{
@@ -147,9 +147,7 @@ export default function SchoolSetup({code}){
      const result=await call(data,true);
      setForm(prev=>kind==="gallery"
         ?{...prev,gallery:[...prev.gallery,{url:result.url,caption:""}].slice(0,12)}
-        :kind==="advertisement"&&Number.isInteger(adIndex)&&adIndex>=0&&adIndex<prev.advertisements.length
-         ?{...prev,advertisements:prev.advertisements.map((a,j)=>j===adIndex?{...a,imageUrl:result.url}:a)}
-         :{...prev,[kind==="logo"?"logoUrl":kind==="leader"?"leaderPhotoUrl":"heroUrl"]:result.url});
+        :{...prev,[kind==="logo"?"logoUrl":kind==="leader"?"leaderPhotoUrl":"heroUrl"]:result.url});
      setMessage("Photo uploaded. Select Continue or Save & Exit to save it to your school profile.");
    }catch(e){setError(e.message);}
    finally{setUploading(false);}
@@ -256,9 +254,6 @@ export default function SchoolSetup({code}){
                <label className="row" style={{fontWeight:700}}><input type="checkbox" checked={ad.enabled} onChange={e=>set("advertisements",form.advertisements.map((x,j)=>j===i?{...x,enabled:e.target.checked}:x))}/> Show announcement {i+1} on school homepage</label>
                <FormField label="Title"><input className="input" maxLength={100} value={ad.title} onChange={e=>set("advertisements",form.advertisements.map((x,j)=>j===i?{...x,title:e.target.value}:x))} placeholder="e.g. Open Day / Admissions"/></FormField>
                <FormField label="Description"><textarea className="input" maxLength={400} value={ad.description} onChange={e=>set("advertisements",form.advertisements.map((x,j)=>j===i?{...x,description:e.target.value}:x))} placeholder="What should visitors know?"/></FormField>
-               <FormField label="Optional promotion image (your own approved school media)"><input className="input" type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={e=>{upload(e.target.files?.[0],"advertisement",i);e.target.value="";}}/></FormField>
-               {ad.imageUrl&&<div className="school-ad-image-preview"><img src={ad.imageUrl} alt={"Advertisement "+(i+1)+" preview"} width="220" height="118" style={{width:"220px",maxWidth:"100%",objectFit:"cover",borderRadius:12}}/><button type="button" className="button secondary small" onClick={()=>set("advertisements",form.advertisements.map((a,j)=>j===i?{...a,imageUrl:""}:a))}>Remove image</button></div>}
-
              </div>)}
            </div>
 <div className="school-editor-section">

@@ -19,7 +19,7 @@ test("exactly six supported role types; school login does not ask users to selec
   assert.throws(()=>schoolPortalPath("RW-SCH-000002","platform_owner"),/Invalid/);
   assert.equal(schoolPortalPath("RW-SCH-000002","teacher"),"/s/RW-SCH-000002/portal?role=teacher");
   assert.doesNotMatch(schoolLogin,/SCHOOL_ROLES\.map|Choose your school role before signing in/);
-  assert.match(schoolLogin,/Your school manages account permissions/);
+  assert.match(schoolLogin,/Your school administrator assigns and manages roles/);
   assert.match(schoolLogin,/window\.location\.assign/);
   assert.doesNotMatch(schoolLogin,/window\.location\.assign\("\/s\/"\+code\+"\/setup"\)/);
 });

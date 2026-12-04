@@ -11,7 +11,7 @@ export async function POST(request,{params}){
   const form=await request.formData();
   const kind=String(form.get("kind")||"");
   // Gallery photographs use the same school-scoped folder and validation.
-    if(!["logo","hero","leader","gallery","advertisement"].includes(kind))throw new ApiError(400,"Choose school logo, campus photo, leader portrait or gallery photograph");
+    if(!["logo","hero","leader","gallery"].includes(kind))throw new ApiError(400,"Choose school logo, campus photo, leader portrait or gallery photograph");
   const file=form.get("image");
   if(!(file instanceof File)||file.size===0||file.size>5*1024*1024||
     !["image/jpeg","image/png","image/webp"].includes(file.type)){
@@ -22,8 +22,8 @@ export async function POST(request,{params}){
     const processor=sharp(Buffer.from(await file.arrayBuffer()),{limitInputPixels:20000000,animated:false});
     const meta=await processor.metadata();
     if(!["jpeg","png","webp"].includes(meta.format))throw Error("Bad image format");
-    bytes=await processor.rotate().resize({width:kind==="logo"?750:kind==="leader"?900:["gallery","advertisement"].includes(kind)?1600:2200,
-      height:kind==="logo"?750:kind==="leader"?1100:["gallery","advertisement"].includes(kind)?1200:1350,fit:"inside",withoutEnlargement:true})
+    bytes=await processor.rotate().resize({width:kind==="logo"?750:kind==="leader"?900:kind==="gallery"?1600:2200,
+      height:kind==="logo"?750:kind==="leader"?1100:kind==="gallery"?1200:1350,fit:"inside",withoutEnlargement:true})
       .webp({quality:83}).toBuffer();
   }catch{throw new ApiError(400,"Image cannot be processed");}
   const path=school.id+"/"+kind+"-"+crypto.randomUUID()+".webp";
