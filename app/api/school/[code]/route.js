@@ -89,8 +89,8 @@ export async function POST(request,{params}){
       if(!/^#[0-9a-fA-F]{6}$/.test(color))throw new ApiError(400,"Invalid theme color");
       // A school may always keep an image it already has (for example a logo set up by the platform);
       // any new image must come from this school's own upload folder.
-      const current=await checked(db.from("school_site_drafts").select("logo_url,hero_url,leader_photo_url,gallery").eq("school_id",school.id).maybeSingle());
-      const kept=new Set([current?.logo_url,current?.hero_url,current?.leader_photo_url,...(Array.isArray(current?.gallery)?current.gallery.map(g=>g?.url):[])].filter(Boolean));
+      const current=await checked(db.from("school_site_drafts").select("logo_url,hero_url,leader_photo_url,gallery,advertisements").eq("school_id",school.id).maybeSingle());
+      const kept=new Set([current?.logo_url,current?.hero_url,current?.leader_photo_url,...(Array.isArray(current?.gallery)?current.gallery.map(g=>g?.url):[]),...(Array.isArray(current?.advertisements)?current.advertisements.map(a=>a?.imageUrl):[])].filter(Boolean));
       const image=(url)=>{
         if(!url)return null;
         if(typeof url==="string"&&kept.has(url))return url;
@@ -123,7 +123,8 @@ export async function POST(request,{params}){
             return {
               title:schoolText(ad.title||"",100),
               description:schoolText(ad.description||"",400),
-              enabled:ad.enabled===true
+              enabled:ad.enabled===true,
+              imageUrl:image(ad.imageUrl)
             };
           });
         })(),

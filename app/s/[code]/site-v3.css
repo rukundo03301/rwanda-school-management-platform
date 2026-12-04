@@ -1,0 +1,128 @@
+/* School public website v3 — shared by every published tenant homepage and /login.
+   Brand colours, crest and pictures are always provided by the individual school. */
+.site-v3{--ink:#0e294e;background:#f5f8ff;color:#173559;font-family:Manrope,"DM Sans",system-ui,sans-serif;overflow-x:clip}
+.site-v3>.site-header{position:sticky;top:0;z-index:35;background:rgba(255,255,255,.97);backdrop-filter:blur(16px);box-shadow:0 4px 25px rgba(16,52,94,.07);max-width:none;padding:13px clamp(17px,4.5vw,78px);gap:14px;clip-path:none;border-bottom:1px solid #e2ebf8}
+.site-v3 .site-brand{font-size:16px;min-width:0;flex:1}
+.site-v3 .site-brand img{width:61px;height:61px;object-fit:contain;flex:none;border-radius:14px;padding:3px;background:#fff;border:1px solid #e2eafa}
+.site-v3 .site-brand strong{font-size:clamp(13px,1.3vw,18px);line-height:1.18;color:#17395f;overflow-wrap:anywhere}
+.site-v3 .site-brand small{color:#68819f;font-size:11px}
+.site-v3 .site-header nav a{font-size:12px;font-weight:800;color:#285076;white-space:nowrap;border:none;padding:11px 14px;border-radius:999px;text-decoration:none}
+.site-v3 .site-header nav a:hover,.site-v3 .site-header nav a:focus-visible{background:#eef6ff;color:#1c60ac}
+.site-v3 .site-header nav .site-portal-link{border:1px solid rgba(255,255,255,.35);background:var(--school-color);color:#fff!important;padding:11px 20px!important;box-shadow:0 9px 22px rgba(25,70,136,.20)}
+.site-v3 .site-header nav .site-portal-link:hover{filter:brightness(1.07)}
+.site-v3 .site-menu-button{border-radius:14px}
+.site-v3 .site-announcement{padding:10px 24px;font-size:13px;background:#fff2d7;border-bottom:1px solid #f3d9a4}
+.site-modern-hero{position:relative;background:linear-gradient(127deg,#123969,#215eab 56%,#7dbdff);min-height:630px;padding:0!important;isolation:isolate;overflow:hidden;display:block}
+.site-modern-hero.with-login{min-height:725px}
+.site-modern-hero .site-carousel,.site-modern-hero .site-carousel-empty{position:absolute;inset:0;z-index:0}
+.site-modern-hero .site-carousel-image{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;opacity:0;transition:opacity .9s ease-in-out}
+.site-modern-hero .site-carousel-image.active{opacity:1}
+.site-modern-hero .site-carousel-empty{background:radial-gradient(circle at 84% 12%,rgba(171,227,255,.32),transparent 28%),radial-gradient(circle at 20% 88%,rgba(105,176,255,.28),transparent 34%),linear-gradient(115deg,#0d2b57 0%,color-mix(in srgb,var(--school-color) 79%,#164a9a) 58%,#3e8ed8 100%)}
+.site-deco-orb{position:absolute;display:block;width:clamp(260px,33vw,550px);height:clamp(260px,33vw,550px);border:1px solid rgba(255,255,255,.18);border-radius:45%;transform:rotate(32deg);background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.005));box-shadow:0 18px 120px rgba(255,255,255,.04)}
+.site-deco-orb.one{right:-5%;top:-34%;animation:siteOrbits 18s ease-in-out infinite alternate}
+.site-deco-orb.two{left:31%;bottom:-64%;transform:rotate(-20deg);animation:siteOrbits 22s ease-in-out infinite alternate-reverse}
+.site-deco-grid{position:absolute;inset:0;opacity:.22;background-image:linear-gradient(rgba(255,255,255,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.12) 1px,transparent 1px);background-size:45px 45px;mask-image:linear-gradient(110deg,transparent,black)}
+.site-deco-ring{position:absolute;right:4%;bottom:-27%;width:310px;height:310px;border:40px solid rgba(255,255,255,.07);border-radius:50%}
+@keyframes siteOrbits{from{translate:0 0}to{translate:-12px 18px}}
+.site-modern-hero .v2-shade{z-index:1;inset:0;background:linear-gradient(97deg,rgba(5,23,49,.82) 0%,rgba(7,37,79,.55) 54%,rgba(8,42,91,.24)),linear-gradient(0deg,rgba(7,23,51,.28),transparent 38%)}
+.site-modern-hero .site-hero-grid{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr);gap:35px;align-items:center;max-width:1440px;margin:0 auto;min-height:630px;width:100%;padding:75px clamp(18px,6vw,95px) 85px}
+.site-modern-hero.with-login .site-hero-grid{min-height:725px;grid-template-columns:minmax(0,1.35fr) minmax(350px,.95fr);gap:clamp(26px,4vw,72px)}
+.site-modern-hero .site-hero-content{max-width:820px;min-width:0}
+.site-modern-hero .v2-hero-logo{width:86px;height:86px;border-radius:22px;padding:9px;margin-bottom:21px}
+.site-modern-hero .v2-eyebrow{font-size:11px;letter-spacing:.13em;background:rgba(255,255,255,.13);padding:9px 15px;backdrop-filter:blur(10px)}
+.site-modern-hero h1{font-size:clamp(37px,5vw,70px);line-height:1.055;color:#fff;font-weight:900;text-shadow:0 3px 12px #071e4740;max-width:900px;margin:18px 0;overflow-wrap:anywhere}
+.site-modern-hero p{font-size:clamp(15px,1.55vw,20px)!important;line-height:1.62!important;color:#e3efff;max-width:620px}
+.site-modern-hero .site-cta{border-radius:999px!important;color:#14509b;background:white!important;font-size:13px;padding:15px 24px!important;margin-top:0;box-shadow:0 9px 28px rgba(1,20,43,.18)}
+.site-modern-hero .v2-cta-ghost{border-radius:999px;font-size:13px;background:rgba(255,255,255,.05);padding:13px 20px}
+.site-hero-chips{display:flex;gap:9px;flex-wrap:wrap;margin-top:26px}
+.site-hero-chips span{color:#eef8ff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.24);font-size:11px;font-weight:750;padding:8px 13px;border-radius:999px}
+.site-carousel-controls{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:8px;z-index:3;background:rgba(5,26,59,.38);border-radius:30px;padding:9px 14px}
+.site-carousel-controls button{cursor:pointer;border-radius:99px;width:10px;height:10px;border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.45);padding:0}
+.site-carousel-controls button.active{width:25px;background:white}
+.site-carousel-controls button:focus-visible{outline:3px solid #ffcd4a;outline-offset:3px}
+.site-login-slot{display:flex;justify-content:flex-end;align-items:center;min-width:0}
+.site-login-integrated{width:min(100%,480px);scroll-margin-top:110px}
+.site-login-integrated .school-auth-panel{display:block;background:transparent;padding:0;margin:0;min-width:0}
+.site-login-integrated .school-auth-card{width:100%;max-width:none;background:rgba(255,255,255,.985);border:1px solid rgba(255,255,255,.8);border-radius:28px;padding:30px;box-shadow:0 30px 75px rgba(3,19,51,.38);color:#1b3659;backdrop-filter:blur(17px)}
+.site-login-integrated .school-auth-card .row>div{min-width:0;overflow-wrap:anywhere}
+.site-login-integrated .school-auth-card h2{font-weight:900;font-size:clamp(21px,2.2vw,27px);color:#183c66}
+.site-login-integrated .school-auth-card .field{font-size:12px;font-weight:850;color:#325778}
+.site-login-integrated .school-auth-card .input{min-height:48px;border:1px solid #cadbf1;border-radius:12px;background:#fbfdff}
+.site-login-integrated .school-auth-card .button{border-radius:12px;min-height:44px}
+.site-login-integrated .school-auth-card .button:not(.secondary):not(.flat){background:var(--school-color);color:white}
+.site-v3 .v2-facts{max-width:1280px;width:calc(100% - 36px);border:1px solid #e1e9f8;border-radius:22px;overflow:hidden;box-shadow:0 18px 45px rgba(16,47,86,.12);margin-top:-35px}
+.site-v3 .v2-facts>div{padding:19px 24px}
+.site-v3 .v2-facts strong{font-size:15px}
+.site-modern-highlights{max-width:1320px;margin:0 auto;padding:55px clamp(18px,4vw,65px) 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:19px}
+.site-highlight{display:flex;flex-direction:column;gap:12px;min-width:0;padding:27px 24px;border-radius:25px;background:#fff;border:1px solid #dce8f8;box-shadow:0 10px 30px rgba(23,57,103,.065);text-decoration:none;color:#20466e;transition:transform .2s,box-shadow .2s}
+.site-highlight:hover,.site-highlight:focus-visible{transform:translateY(-5px);box-shadow:0 20px 42px rgba(23,57,103,.12)}
+.site-highlight-symbol{background:linear-gradient(145deg,#e0efff,#f6faff);color:var(--school-color);display:grid;place-items:center;width:51px;height:51px;border-radius:16px;font-size:29px;font-weight:900}
+.site-highlight strong{font-size:18px;letter-spacing:-.025em;color:#183a64}
+.site-highlight p{font-size:12px;color:#6b819d;line-height:1.6;margin:0;flex:1}
+.site-highlight-arrow{font-size:12px;color:var(--school-color);font-weight:850}
+.site-v3 .site-section{max-width:1320px;margin:0 auto;padding:70px clamp(18px,4vw,65px);min-height:auto;scroll-margin-top:94px}
+.site-v3 .site-section h2{font-size:clamp(24px,3.5vw,42px);letter-spacing:-.04em;color:#122f56}
+.site-v3 .site-section p{font-size:clamp(13px,1.5vw,16px);line-height:1.7;color:#536e8a}
+.site-v3 .site-alt{max-width:none;background:linear-gradient(180deg,#eef5ff,#f7faff)}
+.site-v3 .site-alt>*:not(.site-eyebrow){max-width:1180px}
+.site-v3 .site-level-card{background:#fff;border:1px solid #d9e7f8;border-left:5px solid var(--school-color);border-radius:20px;padding:22px;box-shadow:0 12px 28px rgba(29,66,116,.075);font-size:15px}
+.site-v3 .site-info-card{background:#fff;border:1px solid #d6e5f8;border-radius:23px;border-top:5px solid var(--school-color);box-shadow:0 14px 30px rgba(22,58,102,.085)}
+.site-v3 .site-info-card h3{color:#193c68;font-size:18px}
+.site-v3 .site-info-card p{font-size:14px}
+.site-v3 .site-gallery figure{border-radius:20px;box-shadow:0 9px 24px rgba(21,58,92,.11);overflow:hidden}
+.site-v3 .site-events li{border-radius:15px;background:#fff;padding:13px 18px;margin-bottom:10px}
+.site-modern-motto{background:linear-gradient(125deg,#103264,var(--school-color));padding:76px 22px;text-align:center;color:white}
+.site-modern-motto .site-eyebrow{color:#dceeff;opacity:.9}
+.site-modern-motto h2{color:#fff;font-size:clamp(24px,3.9vw,41px);max-width:900px;margin:12px auto 25px;line-height:1.23;overflow-wrap:anywhere}
+.site-modern-motto a{display:inline-block;background:#fff;color:#19477e;padding:13px 24px;text-decoration:none;font-size:13px;font-weight:850;border-radius:99px}
+.site-v3 .site-footer{background:#0d2647;color:#dce8fa;padding:35px clamp(20px,4vw,70px)}
+@media(min-width:1000px){
+ .site-v3>.site-header .site-menu-button{display:none}
+ .site-v3>.site-header nav{display:flex!important;flex:0 1 auto;flex-basis:auto;flex-wrap:wrap;flex-direction:row;align-items:center;gap:2px}
+ .site-v3>.site-header nav a{border-top:0}
+}
+@media(max-width:999px){
+ .site-v3>.site-header{align-items:center;flex-direction:row}
+ .site-v3>.site-header nav{display:none;flex-basis:100%;align-items:stretch;flex-direction:column;gap:0}
+ .site-v3>.site-header .site-menu-toggle:checked ~ nav{display:flex}
+ .site-v3>.site-header nav a{border-top:1px solid #edf2f9;border-radius:8px}
+ .site-v3 .site-brand{flex:1;min-width:0}
+ .site-modern-hero.with-login .site-hero-grid{grid-template-columns:minmax(0,1.1fr) minmax(320px,.9fr);gap:20px;padding-left:28px;padding-right:28px}
+}
+@media(max-width:760px){
+ .site-modern-hero{min-height:580px}
+ .site-modern-hero .site-hero-grid{padding:65px 25px 70px;min-height:580px}
+ .site-modern-hero.with-login .site-hero-grid{grid-template-columns:minmax(0,1fr);padding:45px 20px 75px;gap:22px}
+ .site-modern-hero.with-login .site-hero-content{text-align:left}
+ .site-modern-hero.with-login .site-hero-content h1{font-size:clamp(31px,7vw,47px)}
+ .site-modern-hero.with-login .site-hero-content .v2-hero-logo{width:68px;height:68px;margin-bottom:11px}
+ .site-modern-hero.with-login .site-hero-chips{margin-top:12px}
+ .site-login-slot{justify-content:center}
+ .site-login-integrated{width:min(100%,520px)}
+ .site-modern-highlights{grid-template-columns:minmax(0,1fr);padding-top:27px;gap:10px}
+ .site-highlight{padding:19px 20px;gap:8px}
+ .site-v3 .v2-facts{margin-top:-22px}
+ .site-v3 .site-section{padding:50px 20px}
+}
+@media(max-width:450px){
+ .site-v3>.site-header{padding:12px 15px}
+ .site-v3 .site-brand img{width:45px;height:45px}
+ .site-v3 .site-brand strong{font-size:13px}
+ .site-v3 .site-brand small{font-size:10px}
+ .site-modern-hero .site-hero-grid{padding:52px 18px 65px}
+ .site-modern-hero.with-login .site-hero-grid{padding:35px 13px 67px}
+ .site-modern-hero .v2-hero-logo{width:66px;height:66px}
+ .site-modern-hero h1{font-size:35px}
+ .site-modern-hero .v2-actions{gap:8px}
+ .site-modern-hero .v2-actions a{font-size:11px;padding:11px 13px!important}
+ .site-login-integrated .school-auth-card{padding:20px 16px;border-radius:20px}
+ .site-hero-chips span{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){.site-deco-orb{animation:none}.site-modern-hero .site-carousel-image{transition:none}.site-highlight{transition:none}}
+
+/* Optional tenant-uploaded promotion media; no shared mock school pictures. */
+.site-v3 .site-promo-card{padding:0;overflow:hidden;border-top:0}
+.site-v3 .site-promo-image{display:block;width:100%;aspect-ratio:2/1;max-height:220px;object-fit:cover}
+.site-v3 .site-promo-body{padding:23px}
+.site-v3 .site-promo-body a{display:inline-flex;margin-top:8px}
+.school-ad-image-preview{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}

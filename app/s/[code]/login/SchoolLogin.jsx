@@ -3,7 +3,7 @@ import {useEffect,useState} from "react";
 import {browserSupabase} from "../../../../lib/client.js";
 import {studentLoginEmail} from "../../../../lib/school-roles.mjs";
 
-export default function SchoolLogin({code,name,logo,color,unavailable}) {
+export default function SchoolLogin({code,name,logo,color,unavailable,embedded=false}) {
  const [client,setClient]=useState(null);
  const [email,setEmail]=useState("");
  const [password,setPassword]=useState("");
@@ -54,13 +54,7 @@ window.location.assign("/s/"+code+(signed?.user?.user_metadata?.must_change_pass
    });
    if(error){setError(error.message);setBusy(false);}
  }
- return <main className="school-auth" style={{"--school-color":/^#[0-9a-f]{6}$/i.test(color||"")?color:"#204a78"}}>
-   <section className="school-auth-side"><div className="school-auth-hero">
-     <span className="site-eyebrow">Your school. Your community.</span>
-     <h1>{name}</h1><p>A private school workspace built around your institution's identity.</p>
-     <a href={"/s/"+code}>Visit school website</a>
-   </div></section>
-   <section className="school-auth-panel"><div className="school-auth-card">
+ const loginPanel=<section className="school-auth-panel"><div className="school-auth-card">
      <div className="row" style={{marginBottom:20}}>
        {logo?<img src={logo} alt={name+" official logo"} width="62" height="62" style={{objectFit:"contain"}}/>:<div className="site-icon">✦</div>}
        <div><strong>{name}</strong><div className="micro">Secure School Portal</div></div>
@@ -89,6 +83,14 @@ window.location.assign("/s/"+code+(signed?.user?.user_metadata?.must_change_pass
        <button className="button flat" onClick={()=>{setMode(mode==="login"?"forgot":"login");setError("");setMessage("");}}>{mode==="login"?"Forgot password?":"Back to sign in"}</button>
      </div>
      <p className="micro" style={{marginTop:18}}>Your school administrator assigns and manages roles. A role cannot be selected or granted from this login page.</p>
+   </div></section>;
+ if(embedded)return <aside className="site-login-integrated" aria-label={"Sign in to "+name}>{loginPanel}</aside>;
+ return <main className="school-auth" style={{"--school-color":/^#[0-9a-f]{6}$/i.test(color||"")?color:"#204a78"}}>
+ <section className="school-auth-side"><div className="school-auth-hero">
+     <span className="site-eyebrow">Your school. Your community.</span>
+     <h1>{name}</h1><p>A private school workspace built around your institution's identity.</p>
+     <a href={"/s/"+code}>Explore the school homepage</a>
    </div></section>
+ {loginPanel}
  </main>;
 }
