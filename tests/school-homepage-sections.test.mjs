@@ -39,7 +39,7 @@ test("admissions section is informational and shows no application button",()=>{
 });
 
 test("gallery photographs are school-scoped on upload, save and display",()=>{
-  assert.match(uploadApi,/\["logo","hero","leader","gallery"\]\.includes\(kind\)/);
+  assert.match(uploadApi,/\["logo","hero","leader","gallery","advertisement"\]\.includes\(kind\)/);
   assert.match(uploadApi,/schoolContext\(request,code\)/);
   assert.match(uploadApi,/const path=school\.id\+"\/"\+kind/);
   assert.match(schoolApi,/body\.gallery\.length>12/);
