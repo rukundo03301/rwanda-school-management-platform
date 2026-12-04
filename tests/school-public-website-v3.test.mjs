@@ -14,7 +14,7 @@ test("all active published school subdomains display the shared full public home
  assert.match(homepage,/site-hero-grid/);
  assert.match(homepage,/site-login-slot/);
  assert.match(homepage,/SchoolLogin[\s\S]*embedded/);
- assert.match(homepage,/site\.is_published===true/);
+ assert.match(homepage,/site\?\.is_published===true/);
  assert.match(homepage,/school\.status==="active"/);
  assert.match(homepage,/site\.logo_url/);
  assert.match(homepage,/school\.name/);
@@ -39,7 +39,7 @@ test("school /login shows full school site and embeds existing functional auth",
 test("carousel uses tenant-approved school media and graceful image-free fallback",()=>{
  const page=read("app/s/[code]/page.jsx");
  const carousel=read("app/s/[code]/SchoolSiteCarousel.jsx");
- assert.match(page,/gallery\.filter/); // gallery access is school-scoped
+ assert.match(page,/\.filter\(g=>typeof g\?\.url/); // gallery access is school-scoped
  assert.match(page,/const ownMedia=/);
  assert.match(page,/g\.url\.startsWith\("https:\/\/"\)&&g\.url\.includes\(ownMedia\)/);
  assert.match(page,/new Set\(\[site\.hero_url,\.\.\.gallery\.map\(g=>g\.url\)\]/);
