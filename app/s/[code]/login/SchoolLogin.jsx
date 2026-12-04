@@ -60,8 +60,8 @@ window.location.assign("/s/"+code+(signed?.user?.user_metadata?.must_change_pass
        <div><strong>{name}</strong><div className="micro">Secure School Portal</div></div>
      </div>
      <h2>{mode==="login"?"Sign in to your school":"Reset your password"}</h2>
-     {mode==="login"&&<p className="muted">Sign in with the account approved by your school. Your teacher, parent, student or administrative workspace is selected automatically from your verified membership.</p>}
-     <p className="muted">Only people verified and invited by this school can access its private workspace.</p>
+     {mode==="login"&&<p className="muted">Use your school-issued account to access your student, parent or staff workspace.</p>}
+     <p className="muted">Access is restricted to approved school members.</p>
      {unavailable&&<div className="notice error">This school is currently unavailable. Contact its administrator.</div>}
      {error&&<div className="notice error">{error}</div>}
      {message&&<div className="notice ok">{message}</div>}
@@ -82,7 +82,7 @@ window.location.assign("/s/"+code+(signed?.user?.user_metadata?.must_change_pass
      <div className="auth-links">
        <button className="button flat" onClick={()=>{setMode(mode==="login"?"forgot":"login");setError("");setMessage("");}}>{mode==="login"?"Forgot password?":"Back to sign in"}</button>
      </div>
-     <p className="micro" style={{marginTop:18}}>Your school administrator assigns and manages roles. A role cannot be selected or granted from this login page.</p>
+     <p className="micro" style={{marginTop:18}}>Your school manages account permissions.</p>
    </div></section>;
  if(embedded)return <aside className="site-login-integrated" aria-label={"Sign in to "+name}>{loginPanel}</aside>;
  return <main className="school-auth" style={{"--school-color":/^#[0-9a-f]{6}$/i.test(color||"")?color:"#204a78"}}>

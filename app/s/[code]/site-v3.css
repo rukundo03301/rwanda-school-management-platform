@@ -126,3 +126,11 @@
 .site-v3 .site-promo-body{padding:23px}
 .site-v3 .site-promo-body a{display:inline-flex;margin-top:8px}
 .school-ad-image-preview{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
+
+/* Compact sign-in card: show the school's homepage first, not a wall of form text. */
+.site-login-integrated .school-auth-card{padding:26px 27px}
+.site-login-integrated .school-auth-card .muted{font-size:12px;line-height:1.5;margin:9px 0 12px}
+.site-login-integrated .school-auth-card .micro{font-size:10px;line-height:1.45;margin-bottom:0}
+.site-login-integrated .school-auth-card .auth-divider{margin:11px 0}
+.site-login-integrated .school-auth-card .row{margin-bottom:14px!important}
+@media(max-width:450px){.site-login-integrated .school-auth-card{padding:19px 16px}}
