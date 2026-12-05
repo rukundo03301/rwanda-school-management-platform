@@ -67,7 +67,7 @@ export default function PublishedReportCard({code}){
      {data.reports.map(r=><option key={r.id} value={r.id}>
        {r.report_data?.student_name||"Student"} · Term {r.report_data?.term||"?"} · {r.report_data?.academic_year||"School year"}
      </option>)}</select></label>}
-    {nursery&&((data.role==="parent"&&!nursery.parent_signature)||(data.role==="student"&&!nursery.student_signature&&nursery.template!=="nursery"))&&
+    {nursery&&data.role==="parent"&&!nursery.parent_signature&&
      <button className="button" onClick={()=>setSigning(true)}>Sign this report</button>}
     <button className="button" disabled={!canPrint} onClick={()=>window.print()}>Print / Save as PDF</button>
    </div>
@@ -117,7 +117,6 @@ export default function PublishedReportCard({code}){
     <SignatureLine sig={nursery.teacher_signature} role="Class teacher" emptyText="Not signed"/>
     <SignatureLine sig={nursery.headteacher_signature} role="Headteacher" emptyText="Not signed"/>
     <SignatureLine sig={nursery.parent_signature} role="Parent / Guardian" emptyText="Not signed yet"/>
-    {nursery.template!=="nursery"&&<SignatureLine sig={nursery.student_signature} role="Student" emptyText="Not signed yet"/>}
    </div>
    <footer className="rep-disclaimer">
     <strong>School-issued {nursery.template==="nursery"?"early years record":"term report"}</strong>
