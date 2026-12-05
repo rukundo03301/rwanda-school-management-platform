@@ -7,6 +7,7 @@ const number=(v)=>typeof v==="number"?Number(v).toLocaleString("en-RW",{maximumF
 const FIELD=(label,value)=><div className="rep-field"><small>{label}</small><strong>{value||"Not provided"}</strong></div>;
 import {TEMPLATE_LABEL} from "../../../../lib/report-templates.mjs";
 import TermReportView from "../../../ui/TermReportView.jsx";
+import {SignatureLine} from "../../../ui/SignaturePad.jsx";
 export default function PublishedReportCard({code}){
  const [client,setClient]=useState(null),[ready,setReady]=useState(false),[session,setSession]=useState(null);
  const [loading,setLoading]=useState(true),[data,setData]=useState(null),[error,setError]=useState("");
@@ -101,6 +102,10 @@ export default function PublishedReportCard({code}){
      {nursery.reviewer_comment&&<><h3>Reviewer</h3><p>{nursery.reviewer_comment}</p></>}</section>
     <section className="rep-section"><h3>Headteacher</h3><p>{nursery.headteacher_comment||"No headteacher comment."}</p>
      <div className="rep-sign"><span>Approved and published by the school</span><span>{new Date(nursery.published_at).toLocaleDateString("en-RW",{timeZone:"Africa/Kigali",year:"numeric",month:"long",day:"numeric"})}</span></div></section>
+   </div>
+   <div className="sig-grid">
+    <SignatureLine sig={nursery.teacher_signature} role="Class teacher" emptyText="Not signed"/>
+    <SignatureLine sig={nursery.headteacher_signature} role="Headteacher" emptyText="Not signed"/>
    </div>
    <footer className="rep-disclaimer">
     <strong>School-issued {nursery.template==="nursery"?"early years record":"term report"}</strong>
