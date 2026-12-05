@@ -7,11 +7,12 @@ const number=(v)=>typeof v==="number"?Number(v).toLocaleString("en-RW",{maximumF
 const FIELD=(label,value)=><div className="rep-field"><small>{label}</small><strong>{value||"Not provided"}</strong></div>;
 import {TEMPLATE_LABEL} from "../../../../lib/report-templates.mjs";
 import TermReportView from "../../../ui/TermReportView.jsx";
-import {SignatureLine} from "../../../ui/SignaturePad.jsx";
+import SignaturePad,{SignatureLine} from "../../../ui/SignaturePad.jsx";
 export default function PublishedReportCard({code}){
  const [client,setClient]=useState(null),[ready,setReady]=useState(false),[session,setSession]=useState(null);
  const [loading,setLoading]=useState(true),[data,setData]=useState(null),[error,setError]=useState("");
  const [selected,setSelected]=useState("");
+ const [signing,setSigning]=useState(false);
  // ?report= (from a notification) chooses which report opens first.
  const wanted=useSearchParams().get("report")||"",seen=useRef(new Set());
  useEffect(()=>{
@@ -66,9 +67,18 @@ export default function PublishedReportCard({code}){
      {data.reports.map(r=><option key={r.id} value={r.id}>
        {r.report_data?.student_name||"Student"} · Term {r.report_data?.term||"?"} · {r.report_data?.academic_year||"School year"}
      </option>)}</select></label>}
+    {nursery&&((data.role==="parent"&&!nursery.parent_signature)||(data.role==="student"&&!nursery.student_signature&&nursery.template!=="nursery"))&&
+     <button className="button" onClick={()=>setSigning(true)}>Sign this report</button>}
     <button className="button" disabled={!canPrint} onClick={()=>window.print()}>Print / Save as PDF</button>
    </div>
   </header>
+  {signing&&nursery&&<SignaturePad code={code} heading="Sign this report"
+   help={data.role==="parent"?"Sign to confirm you have received and read "+nursery.student_name+"'s report. Your signature is printed on the report.":"Sign to confirm you have read your report. Your signature is printed on the report."}
+   defaultName={data.role==="student"?nursery.student_name:""}
+   onClose={()=>setSigning(false)} onSaved={()=>{setSigning(false);load();}}
+   onSubmit={async(p)=>{const {data:{session:s}}=await client.auth.getSession();
+    const r=await fetch("/api/school/"+code+"/published-reports",{method:"POST",headers:{Authorization:"Bearer "+s.access_token,"Content-Type":"application/json"},
+     body:JSON.stringify({action:"sign",reportId:nursery.id,as:data.role,...p})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Could not sign");}}/>}
   {data.role==="unlinked"&&<section className="rep-empty">
    <h2>No verified student or guardian link</h2><p>School reports are not accessible merely by selecting Parent or Student at login.</p>
   </section>}
@@ -106,6 +116,8 @@ export default function PublishedReportCard({code}){
    <div className="sig-grid">
     <SignatureLine sig={nursery.teacher_signature} role="Class teacher" emptyText="Not signed"/>
     <SignatureLine sig={nursery.headteacher_signature} role="Headteacher" emptyText="Not signed"/>
+    <SignatureLine sig={nursery.parent_signature} role="Parent / Guardian" emptyText="Not signed yet"/>
+    {nursery.template!=="nursery"&&<SignatureLine sig={nursery.student_signature} role="Student" emptyText="Not signed yet"/>}
    </div>
    <footer className="rep-disclaimer">
     <strong>School-issued {nursery.template==="nursery"?"early years record":"term report"}</strong>
