@@ -1,14 +1,18 @@
 import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,SCALE_TEXT} from "../../lib/report-templates.mjs";
 import SecondaryReportTemplate from "./SecondaryReportTemplate.jsx";
+import TvetReportTemplate from "./TvetReportTemplate.jsx";
 const label=(list,v)=>(list.find(([k])=>k===v)||[,v||"Not recorded"])[1];
 const cell={padding:"6px 8px",borderBottom:"1px solid #e3e9f2",textAlign:"left",verticalAlign:"top",whiteSpace:"normal",overflowWrap:"break-word"};
 
 // The printed term report for any level. Used by staff while reviewing and by families once published.
-export default function TermReportView({report,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,bare}){
+export default function TermReportView({report,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,bare,photo,tagline}){
  const t=report.template,c=report.content||{};
  if(t==="secondary")return <SecondaryReportTemplate report={report} student={student}
   studentCode={studentCode} className={className} schoolName={schoolName}
-  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName}/>;
+  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo}/>;
+ if(t==="tvet"&&!bare)return <TvetReportTemplate report={report} student={student}
+  studentCode={studentCode} className={className} schoolName={schoolName}
+  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} tagline={tagline}/>;
  const att=c.attendance&&c.attendance.total?c.attendance.present+" of "+c.attendance.total+" days":null;
  return <article className="term-report" style={bare?{}:{background:"#fff",border:"1px solid #dbe4f0",borderRadius:12,padding:20}}>
   {!bare&&<header style={{marginBottom:12}}>

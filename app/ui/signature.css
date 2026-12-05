@@ -1,0 +1,38 @@
+.sig-modal{position:fixed;inset:0;z-index:80;background:rgba(10,25,55,.45);display:grid;place-items:center;padding:16px}
+.sig-card{background:#fff;border-radius:14px;max-width:720px;width:100%;max-height:92vh;overflow:auto;padding:20px 22px;box-shadow:0 18px 50px rgba(10,30,70,.3)}
+.sig-card header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sig-card h2{margin:0;font-size:20px;color:#13265c}
+.sig-help{color:#5b6b88;font-size:14px;margin:8px 0 12px}
+.sig-current{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#f5f7fb;border:1px solid #e1e7f1;border-radius:10px;padding:8px 12px;margin-bottom:12px}
+.sig-current span{font-size:12px;font-weight:700;color:#6b7a96;letter-spacing:.06em;text-transform:uppercase}
+.sig-current img{height:46px;max-width:220px;object-fit:contain}
+.sig-current small{color:#5b6b88}
+.sig-tabs{display:inline-flex;border:1px solid #d5deec;border-radius:999px;padding:3px;margin-bottom:10px}
+.sig-tabs button{border:0;background:transparent;padding:6px 16px;border-radius:999px;font-weight:700;color:#4a5b7a;cursor:pointer}
+.sig-tabs button.on{background:#13265c;color:#fff}
+.sig-box{position:relative;border:1.5px dashed #9fb0cc;border-radius:10px;background:#fbfcfe;margin-bottom:8px}
+.sig-box canvas{display:block;width:100%;height:auto;aspect-ratio:640/200;position:relative;z-index:1}
+.sig-baseline{position:absolute;left:5%;right:5%;bottom:24%;border-bottom:1px solid #c5d1e4;z-index:0}
+.sig-baseline span{position:absolute;left:-2px;bottom:2px;color:#9fb0cc;font-size:14px}
+.sig-row{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;margin-top:12px}
+.sig-field{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:#33425f}
+.sig-msg{background:#eef4ff;border:1px solid #c9dafc;border-radius:8px;padding:8px 10px;font-size:14px;color:#1f3c78}
+.sig-actions{display:flex;justify-content:flex-end;margin-top:12px}
+@media(max-width:560px){.sig-row{grid-template-columns:1fr}}
+
+.sig-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #dbe4f0;border-radius:12px;padding:10px 14px;margin:10px 0;background:#fff}
+.sig-panel.missing{border-color:#f0c36d;background:#fff8e8}
+.sig-panel div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sig-panel img{height:38px;max-width:180px;object-fit:contain}
+.sig-panel strong{color:#13265c}
+.sig-panel small{color:#5b6b88}
+
+/* Printed signature lines on reports */
+.sig-line{position:relative;border:1px solid #e1e7f1;border-radius:8px;padding:8px 10px 9px;min-height:104px;display:flex;flex-direction:column;justify-content:flex-end;background:#fff}
+.sig-line img{display:block;max-height:52px;max-width:92%;object-fit:contain;object-position:left bottom;margin:0 0 2px 2px}
+.sig-ok{position:absolute;top:7px;right:8px;font-size:9px;font-weight:800;letter-spacing:.04em;color:#0f7a43;background:#e7f6ee;border-radius:999px;padding:2px 7px;text-transform:uppercase}
+.sig-wait{color:#8b97ad;font-size:11px;font-style:italic;margin-bottom:14px}
+.sig-rule{border-top:1px solid #13265c;padding-top:5px}
+.sig-rule strong{display:block;font-size:12px;color:#14213d}
+.sig-rule small{display:block;font-size:10px;color:#5b6b88;margin-top:1px}
+@media print{.sig-line{break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}.sig-modal,.sig-panel{display:none!important}}
