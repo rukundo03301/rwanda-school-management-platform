@@ -275,7 +275,7 @@ export async function POST(request) {
         p_payment_id:id,p_reason:reason,p_actor:actor.id
       }));
     } else if (action === "tenant.brandKit") {
-      // Applies a school's brand kit (crest logo, app icon, colour, motto) without touching
+      // Applies a school's brand kit (crest logo, colour, motto) without touching
       // any other website content. Saved to the published site and the draft alike.
       requirePermission(actor,"tenants.brand");
       const schoolId=validateUuid(body.schoolId,"school");
@@ -285,8 +285,7 @@ export async function POST(request) {
       const logo=asset(body.logoUrl);if(logo)patch.logo_url=logo;
       if(body.primaryColor!=null&&body.primaryColor!==""){if(!/^#[0-9a-f]{6}$/i.test(String(body.primaryColor)))throw new ApiError(400,"Invalid school colour");patch.primary_color=String(body.primaryColor);}
       if(typeof body.tagline==="string"&&body.tagline.trim())patch.tagline=body.tagline.trim().slice(0,160);
-      const icons={};for(const n of ["512","180","32"]){const u=asset(body.icons?.[n]);if(u)icons[n]=u;}
-      if(!Object.keys(patch).length&&!Object.keys(icons).length)throw new ApiError(400,"Nothing to update");
+      if(!Object.keys(patch).length)throw new ApiError(400,"Nothing to update");
       if(Object.keys(patch).length){
         const now=new Date().toISOString();
         const site=await checked(db.from("platform_school_sites").select("school_id").eq("school_id",schoolId).maybeSingle());
@@ -296,13 +295,8 @@ export async function POST(request) {
         const draftPatch={...(patch.logo_url?{logo_url:patch.logo_url}:{}),...(patch.primary_color?{primary_color:patch.primary_color}:{}),...(patch.tagline?{tagline:patch.tagline}:{})};
         if(draft&&Object.keys(draftPatch).length)await checked(db.from("school_site_drafts").update(draftPatch).eq("school_id",schoolId).select("school_id"));
       }
-      if(Object.keys(icons).length){
-        const {error}=await db.storage.from("school-branding").upload(schoolId+"/brand.json",
-          Buffer.from(JSON.stringify({icons,updatedAt:new Date().toISOString()})),{contentType:"application/json",cacheControl:"300",upsert:true});
-        if(error)throw new ApiError(500,"Unable to save the app icon settings");
-      }
-      await audit(db,actor,"tenant.brand_kit",schoolId,{fields:Object.keys(patch),icons:Object.keys(icons).length>0});
-      result={updated:Object.keys(patch),icons:Object.keys(icons)};
+      await audit(db,actor,"tenant.brand_kit",schoolId,{fields:Object.keys(patch)});
+      result={updated:Object.keys(patch)};
     } else if (action === "tenant.brand") {
       requirePermission(actor,"tenants.brand");
       const schoolId=validateUuid(body.schoolId,"school");
@@ -329,16 +323,6 @@ export async function POST(request) {
         updated_at:new Date().toISOString()
       };
       result=await checked(db.from("platform_school_sites").upsert(record,{onConflict:"school_id"}).select("school_id").single());
-      // App icon (browser tab and phone home screen), uploaded as kind "icon".
-      if(body.icons&&typeof body.icons==="object"){
-        const own="https://stgqhkhfpnqmsiyrvvhe.supabase.co/storage/v1/object/public/school-branding/"+schoolId+"/";
-        const icons={};for(const n of ["512","180","32"]){const u=body.icons[n];if(typeof u==="string"&&u.startsWith(own)&&u.length<1000)icons[n]=u;}
-        if(icons["512"]){
-          const {error}=await db.storage.from("school-branding").upload(schoolId+"/brand.json",
-            Buffer.from(JSON.stringify({icons,updatedAt:new Date().toISOString()})),{contentType:"application/json",cacheControl:"300",upsert:true});
-          if(error)throw new ApiError(500,"Website saved, but the app icon could not be saved");
-        }
-      }
       await audit(db,actor,"tenant.brand_updated",schoolId,{published:record.is_published});
     } else if (action === "tenant.people") {
       requireOwner(actor);
