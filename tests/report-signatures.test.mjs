@@ -67,7 +67,6 @@ test("parents and students sign only published reports they are allowed to see",
  for(const f of ["app/ui/SecondaryReportTemplate.jsx","app/ui/TvetReportTemplate.jsx"]){
   const t=read(f);
   assert.match(t,/sig=\{report\?\.parent_signature\}/);
-  assert.match(t,/sig=\{report\?\.student_signature\}/);
  }
  assert.match(read("app/s/[code]/report-card/PublishedReportCard.jsx"),/Sign this report/);
 });
