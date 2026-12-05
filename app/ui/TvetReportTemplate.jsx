@@ -4,7 +4,7 @@ import {SignatureLine} from "./SignaturePad.jsx";
 import "./tvet-report.css";
 
 const shown=v=>v===null||v===undefined||v===""?"—":String(v);
-const level=name=>{const m=/\bL\s*([1-7])\b|LEVEL\s*([1-7])/i.exec(String(name||""));return m?"RTQF LEVEL "+(m[1]||m[2]):"TVET";};
+const level=name=>{const m=/(?:^|\s)L\s*([1-7])(?![0-9])|LEVEL\s*([1-7])/i.exec(String(name||""));return m?"RTQF LEVEL "+(m[1]||m[2]):"TVET";};
 const day=v=>{if(!v)return "";const d=new Date(v);return Number.isNaN(d.getTime())?"":d.toLocaleDateString("en-RW",{timeZone:"Africa/Kigali",year:"numeric",month:"short",day:"numeric"});};
 
 // Tenant-branded TVET competence report: logo, learner photo, module results and e-signatures.
