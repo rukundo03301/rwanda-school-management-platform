@@ -54,3 +54,20 @@ test("staff manage only their own signature and reports print the signed snapsho
  assert.match(pub,/withSignatures\(db,/);
  assert.match(pub,/studentPhotoUrls\(db,school\.id/);
 });
+
+test("parents and students sign only published reports they are allowed to see",()=>{
+ const pub=read("app/api/school/[code]/published-reports/route.js");
+ assert.match(pub,/body\.action==="sign"/);
+ assert.match(pub,/Only the student or a verified parent can sign this report/);
+ assert.match(pub,/eq\("status","published"\)\.in\("student_id",studentIds\)/);
+ assert.match(pub,/Only the student can sign as student/);
+ const lib=read("lib/signatures.mjs");
+ assert.match(lib,/This report is already signed/);
+ assert.match(lib,/parent_signature:view\(signatures\?\.parent\)/);
+ for(const f of ["app/ui/SecondaryReportTemplate.jsx","app/ui/TvetReportTemplate.jsx"]){
+  const t=read(f);
+  assert.match(t,/sig=\{report\?\.parent_signature\}/);
+  assert.match(t,/sig=\{report\?\.student_signature\}/);
+ }
+ assert.match(read("app/s/[code]/report-card/PublishedReportCard.jsx"),/Sign this report/);
+});
