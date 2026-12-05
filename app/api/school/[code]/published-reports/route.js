@@ -1,5 +1,7 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {checked,jsonError} from "../../../../../lib/platform-server.js";
+import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
+import {withSignatures} from "../../../../../lib/signatures.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 // Students this account may see: the parent's verified children, or the student themself.
@@ -56,10 +58,10 @@ export async function GET(request,{params}){
   // Term reports for every level: same verified-link scope, published only, never drafts.
   let nurseryReports=[];
   if(studentIds.length){
-    const rows=await checked(db.from("school_term_reports")
+    const rows=await withSignatures(db,await checked(db.from("school_term_reports")
       .select("id,student_id,class_id,academic_year_id,term_number,template,content,teacher_comment,reviewer_comment,headteacher_comment,published_at")
       .eq("school_id",school.id).eq("status","published")
-      .in("student_id",studentIds).order("published_at",{ascending:false}).limit(100));
+      .in("student_id",studentIds).order("published_at",{ascending:false}).limit(100)));
     if(rows.length){
       const uniq=a=>[...new Set(a)];
       const [kids,classes,years]=await Promise.all([
@@ -68,26 +70,29 @@ export async function GET(request,{params}){
         checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).in("id",uniq(rows.map(r=>r.academic_year_id))))
       ]);
       const k=new Map(kids.map(x=>[x.id,x])),c=new Map(classes.map(x=>[x.id,x])),y=new Map(years.map(x=>[x.id,x]));
+      const photos=await studentPhotoUrls(db,school.id,uniq(rows.map(r=>r.student_id)));
       nurseryReports=rows.map(r=>({id:r.id,term:r.term_number,published_at:r.published_at,
         student_name:[k.get(r.student_id)?.first_name,k.get(r.student_id)?.last_name].filter(Boolean).join(" "),
         student_code:k.get(r.student_id)?.student_code||"",
         class_name:c.get(r.class_id)?.name||"",academic_year:y.get(r.academic_year_id)?.name||"",
         template:r.template,content:r.content||{},teacher_comment:r.teacher_comment||"",
-        reviewer_comment:r.reviewer_comment||"",headteacher_comment:r.headteacher_comment||""}));
+        reviewer_comment:r.reviewer_comment||"",headteacher_comment:r.headteacher_comment||"",
+        teacher_signature:r.teacher_signature||null,headteacher_signature:r.headteacher_signature||null,
+        photo:photos.get(r.student_id)||null,status:"published"}));
     }
   }
   // Branding comes from the published website only. A private draft logo or
     // colour is never returned here, because this endpoint answers any signed-in
     // user of an active school (with an empty report list when they are unlinked).
     const branding=await checked(db.from("platform_school_sites")
-      .select("logo_url,primary_color,is_published").eq("school_id",school.id).maybeSingle());
+      .select("logo_url,primary_color,is_published,tagline").eq("school_id",school.id).maybeSingle());
     const live=branding?.is_published===true?branding:null;
   // All results are already filtered by verified parent-child link or
   // the student's unique school-issued identity.
   return Response.json({
     school:{name:school.name,code:school.school_code,
       logoUrl:live?.logo_url||null,
-      primaryColor:live?.primary_color||"#204a78"},
+      primaryColor:live?.primary_color||"#204a78",tagline:live?.tagline||""},
     reports,nurseryReports,role:isParent?"parent":isStudent?"student":"unlinked"
   },{headers:{"Cache-Control":"private, no-store"}});
  }catch(e){return jsonError(e)}
