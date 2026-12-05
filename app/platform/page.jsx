@@ -265,7 +265,7 @@ async function action(body,endpoint="/api/platform"){
       });
       const body=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(body.error||"Upload failed");
-      setForm(current=>({...current,[kind==="logo"?"logoUrl":"heroUrl"]:body.url}));
+      setForm(current=>kind==="icon"?{...current,icons:body.icons}:({...current,[kind==="logo"?"logoUrl":"heroUrl"]:body.url}));
       setNotice("Image uploaded. Save the school site details to publish changes.");
     }catch(e){setError(e.message);}
     finally{setUploading(false);}
@@ -502,11 +502,13 @@ async function action(body,endpoint="/api/platform"){
       {modal==="brand"&&<form onSubmit={e=>{e.preventDefault();action({
           action:"tenant.brand",schoolId:form.tenant.id,tagline:form.tagline,aboutText:form.aboutText,announcement:form.announcement,
           logoUrl:form.logoUrl,heroUrl:form.heroUrl,primaryColor:form.primaryColor,contactEmail:form.contactEmail,
-          contactPhone:form.contactPhone,isPublished:form.isPublished
+          contactPhone:form.contactPhone,isPublished:form.isPublished,icons:form.icons||undefined
         });}}>
         <p className="muted">The school will have its own logo, photographs and welcome page. Preview the school site before publishing.</p>
         <Field label="School logo"><input className="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>uploadBrandImage(e.target.files?.[0],"logo")}/></Field>
         {form.logoUrl&&<img src={form.logoUrl} alt="Uploaded school logo preview" style={{height:90,width:90,objectFit:"contain"}}/>}
+        <Field label="App icon (browser tab and phone home screen, square PNG)"><input className="input" type="file" accept="image/png,image/webp,image/jpeg" onChange={e=>uploadBrandImage(e.target.files?.[0],"icon")}/></Field>
+        {form.icons?.["512"]&&<img src={form.icons["512"]} alt="Uploaded app icon preview" style={{height:64,width:64,objectFit:"contain"}}/>}
         <Field label="Homepage hero/campus photo"><input className="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>uploadBrandImage(e.target.files?.[0],"hero")}/></Field>
         {form.heroUrl&&<img src={form.heroUrl} alt="Uploaded campus photo preview" style={{height:110,width:"100%",objectFit:"cover",borderRadius:8}}/>}
         <Field label="School tagline"><input className="input" maxLength={160} value={form.tagline||""} onChange={e=>setForm({...form,tagline:e.target.value})}/></Field>
