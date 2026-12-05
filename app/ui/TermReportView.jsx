@@ -1,6 +1,7 @@
 import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,SCALE_TEXT} from "../../lib/report-templates.mjs";
 import SecondaryReportTemplate from "./SecondaryReportTemplate.jsx";
 import TvetReportTemplate from "./TvetReportTemplate.jsx";
+import {SignatureLine} from "./SignaturePad.jsx";
 const label=(list,v)=>(list.find(([k])=>k===v)||[,v||"Not recorded"])[1];
 const cell={padding:"6px 8px",borderBottom:"1px solid #e3e9f2",textAlign:"left",verticalAlign:"top",whiteSpace:"normal",overflowWrap:"break-word"};
 
@@ -38,6 +39,10 @@ export default function TermReportView({report,student,studentCode,className,sch
   {!bare&&report.teacher_comment&&<p><strong>Teacher comment:</strong> {report.teacher_comment}</p>}
   {!bare&&report.reviewer_comment&&<p><strong>Reviewer comment:</strong> {report.reviewer_comment}</p>}
   {!bare&&report.headteacher_comment&&<p><strong>Headteacher comment:</strong> {report.headteacher_comment}</p>}
+  {!bare&&<div className="sig-grid">
+   <SignatureLine sig={report.teacher_signature} role="Class teacher" emptyText="Signed when the teacher submits"/>
+   <SignatureLine sig={report.headteacher_signature} role="Headteacher" emptyText="Signed when the report is approved"/>
+  </div>}
   {!bare&&report.published_at&&<p style={{fontSize:12,color:"#637690"}}>Published {new Date(report.published_at).toLocaleDateString()}</p>}
  </article>;
 }
