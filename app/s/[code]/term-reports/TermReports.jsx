@@ -4,6 +4,8 @@ import {useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
 import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,cleanContent,contentProblems} from "../../../../lib/report-templates.mjs";
 import TermReportView from "../../../ui/TermReportView.jsx";
+import SignaturePad from "../../../ui/SignaturePad.jsx";
+import "../../../ui/signature.css";
 const LEVEL={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
 const STATUS={draft:"Draft",submitted:"Waiting for review",reviewed:"Reviewed, waiting for approval",approved:"Approved, ready to publish",published:"Published to family",returned:"Returned to teacher"};
 const PERM_LABEL={"reports.review":"Review","reports.approve":"Approve","reports.publish":"Publish"};
@@ -13,7 +15,7 @@ function blankContent(level,subjects){
  if(level==="nursery")return {areas:Object.fromEntries(NURSERY_AREAS.map(([k])=>[k,{descriptor:"",summary:""}])),attendance:{}};
  if(level==="primary")return {subjects:subjects.map(name=>({name,continuous:"",exam:"",comment:""})),conduct:"",attendance:{}};
  if(level==="secondary")return {assessmentScheme:"nesa_25_25_50",subjects:subjects.map(name=>({name,unit:"",project:"",end_term:"",comment:""})),conduct:"",attendance:{}};
- if(level==="tvet")return {modules:subjects.map(name=>({name,competence:"",hours:"",comment:""})),attendance:{}};
+ if(level==="tvet")return {modules:subjects.map(name=>({code:"",name,formative:"",summative:"",competence:"",hours:"",comment:""})),conduct:"",classPosition:"",attendance:{}};
  return {courses:subjects.map(name=>({code:"",name,credits:"",mark:""})),attendance:{}};
 }
 
@@ -46,8 +48,12 @@ function ReportForm({level,content,setContent}){
     cols={[{k:"name",l:"Subject"},{k:"continuous",l:"Continuous %",num:1,max:100},
      {k:"exam",l:"Exam %",num:1,max:100},{k:"comment",l:"Comment"}]}/>}
   <label>Conduct<input {...inp} maxLength={300} value={c.conduct||""} onChange={e=>setContent({...c,conduct:e.target.value})}/></label></>;
- if(level==="tvet")return <Rows list={c.modules} onChange={v=>setContent({...c,modules:v})} addLabel="+ Add module" blank={{name:"",competence:"",hours:"",comment:""}}
-   cols={[{k:"name",l:"Module"},{k:"competence",l:"Result",opts:COMPETENCE},{k:"hours",l:"Practical hours",num:1,max:2000},{k:"comment",l:"Comment"}]}/>;
+ if(level==="tvet")return <>
+  <p className="rem-resource-banner">TVET report: marks are optional (Formative /50 + Summative /50 = Total /100). The competence decision is always yours to choose.</p>
+  <Rows list={c.modules} onChange={v=>setContent({...c,modules:v})} addLabel="+ Add module" blank={{code:"",name:"",formative:"",summative:"",competence:"",hours:"",comment:""}}
+   cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"formative",l:"Formative /50",num:1,max:50},{k:"summative",l:"Summative /50",num:1,max:50},{k:"competence",l:"Decision",opts:COMPETENCE},{k:"hours",l:"Hours",num:1,max:2000},{k:"comment",l:"Comment"}]}/>
+  <div className="rem-resource-toolbar"><label>Conduct<input {...inp} maxLength={300} value={c.conduct||""} onChange={e=>setContent({...c,conduct:e.target.value})}/></label>
+   <label>Class position<input {...inp} maxLength={20} placeholder="e.g. 4 / 32" value={c.classPosition||""} onChange={e=>setContent({...c,classPosition:e.target.value})}/></label></div></>;
  return <Rows list={c.courses} onChange={v=>setContent({...c,courses:v})} addLabel="+ Add course" blank={{code:"",name:"",credits:"",mark:""}}
    cols={[{k:"code",l:"Code"},{k:"name",l:"Course"},{k:"credits",l:"Credits",num:1,max:60},{k:"mark",l:"Mark %",num:1,max:100}]}/>;
 }
@@ -60,6 +66,7 @@ export default function TermReports({code}){
  if(seen.current!==qs){seen.current=qs;deep.current=Object.fromEntries(new URLSearchParams(qs));}
  const [tab,setTab]=useState(""),[classId,setClassId]=useState(deep.current.class||""),[term,setTerm]=useState(()=>[1,2,3].includes(Number(deep.current.term))?Number(deep.current.term):1),[open,setOpen]=useState(null);
  const [content,setContent]=useState(null),[comment,setComment]=useState(""),[filter,setFilter]=useState("submitted"),[stepText,setStepText]=useState({});
+ const [sigOpen,setSigOpen]=useState(()=>deep.current.sig==="1");
  const call=useCallback(async(body,query="")=>{
   const c=browserSupabase();const {data:{session}}=await c.auth.getSession();
   if(!session)throw Error("Please sign in to your school first.");
@@ -96,6 +103,11 @@ export default function TermReports({code}){
  return <main className="rem-resources">
   <header><h1>Term Reports</h1><p>Teachers draft reports for their classes. The report template follows each class's education level. The people the school owner chooses review, approve and publish them to families.</p></header>
   <div className="rem-resource-toolbar">{tabs.map(([k,l])=><button key={k} type="button" className={"button"+(tab===k?"":" secondary")} onClick={()=>{setTab(k);setNote("");}}>{l}</button>)}</div>
+  {(data.me.teacher||data.me.perms.includes("reports.approve"))&&<div className={"sig-panel"+(data.me.hasSignature?"":" missing")}>
+   <div><strong>My e-signature</strong><small>{data.me.hasSignature?"Saved. It is applied when you "+(data.me.teacher?"submit":"approve")+" a report.":"Not set up yet. You need it to "+(data.me.teacher?"submit":"approve")+" reports."}</small></div>
+   <button type="button" className={"button small"+(data.me.hasSignature?" secondary":"")} onClick={()=>setSigOpen(true)}>{data.me.hasSignature?"View or change":"Set up my e-signature"}</button>
+  </div>}
+  {sigOpen&&<SignaturePad code={code} onClose={()=>setSigOpen(false)} onSaved={load}/>}
   {note&&<p className="rem-resource-banner" role="status" style={{position:"fixed",right:24,bottom:24,zIndex:50,maxWidth:420,margin:0,display:"flex",gap:12,alignItems:"flex-start",boxShadow:"0 8px 24px rgba(20,40,80,.2)"}}><span style={{flex:1}}>{note}</span><button type="button" className="button small secondary" aria-label="Dismiss message" onClick={()=>setNote("")}>Close</button></p>}
 
   {tab==="write"&&<section>
@@ -120,18 +132,18 @@ export default function TermReports({code}){
        {(()=>{const p=contentProblems(level,content);return p.length?<div className="rem-resource-banner" role="alert" style={{borderColor:"#dc2626",color:"#991b1b"}}><strong>Please correct before saving:</strong><ul style={{margin:"6px 0 0 18px"}}>{p.map(x=><li key={x}>{x}</li>)}</ul></div>:null;})()}
        <div className="rem-resource-links">
         <button type="button" className="button secondary" disabled={busy||contentProblems(level,content).length>0} onClick={()=>act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment},"Draft saved.")}>Save draft</button>
-        <button type="button" className="button" disabled={busy||contentProblems(level,content).length>0} onClick={async()=>{if(await act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment,submit:true},"Report submitted for review."))setOpen(null);}}>Submit for review</button>
+        <button type="button" className="button" disabled={busy||contentProblems(level,content).length>0} onClick={async()=>{if(!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then submit.");return;}if(await act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment,submit:true},"Report signed and submitted for review."))setOpen(null);}}>Sign and submit for review</button>
         <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button>
        </div>
-       <h3>Preview</h3>{level==="secondary"&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print draft / Save PDF</button>}<TermReportView
+       <h3>Preview</h3>{["secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print draft / Save PDF</button>}<TermReportView
         report={{template:level,content:cleanContent(level,content,[]),teacher_comment:comment,term_number:term,status:"draft"}}
         student={s.name} studentCode={s.code} className={cv?.name||data.classes.find(x=>x.id===classId)?.name||""}
         yearName={data.year?.name} schoolName={data.school?.name} schoolCode={data.school?.code}
-        logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor}/>
+        logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo}/>
       </>:<><TermReportView report={{...r,term_number:term}} student={s.name} studentCode={s.code}
         className={data.classes.find(x=>x.id===classId)?.name||""} yearName={data.year?.name}
         schoolName={data.school?.name} schoolCode={data.school?.code} logoUrl={data.school?.logoUrl}
-        brandColor={data.school?.primaryColor}/><button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
+        brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo}/>{["secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print / Save PDF</button>} <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
      </section>;})()}
    </>}
   </section>}
@@ -142,15 +154,15 @@ export default function TermReports({code}){
    {!queue.length&&<p className="ds-empty">No reports in this list.</p>}
    {queue.map(q=><details key={q.id} id={"rep-"+q.id} open={q.id===deep.current.report||undefined} ref={el=>{if(el&&q.id===deep.current.report&&!deep.current.scrolled){deep.current.scrolled=true;setTimeout(()=>el.scrollIntoView({behavior:"smooth",block:"start"}),100);}}} className="rem-resource-card" style={{marginBottom:10,scrollMarginTop:80,...(q.id===deep.current.report?{outline:"3px solid #f5b400"}:{})}}>
     <summary><strong>{q.student}</strong> · {q.className} · Term {q.term_number} · {LEVEL[q.template]} · {STATUS[q.status]}</summary>
-    {q.template==="secondary"&&<button type="button" className="button small secondary" onClick={()=>window.print()}>Print report preview / Save PDF</button>}
+    {["secondary","tvet"].includes(q.template)&&<button type="button" className="button small secondary" onClick={()=>window.print()}>Print report preview / Save PDF</button>}
     <TermReportView report={q} student={q.student} studentCode={q.studentCode}
      className={q.className} yearName={data.year?.name} schoolName={data.school?.name}
-     schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor}/>
+     schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={q.photo}/>
     {q.return_reason&&q.status==="returned"&&<p>Returned: {q.return_reason}</p>}
     <label>Comment or reason<textarea {...inp} maxLength={1500} value={stepText[q.id]||""} onChange={e=>setStepText({...stepText,[q.id]:e.target.value})}/></label>
     <div className="rem-resource-links">
      {q.status==="submitted"&&can("reports.review")&&<button type="button" className="button" disabled={busy} onClick={()=>act({action:"advance",reportId:q.id,step:"review",comment:stepText[q.id]||""},"Report reviewed.")}>Mark reviewed</button>}
-     {["submitted","reviewed"].includes(q.status)&&can("reports.approve")&&<button type="button" className="button" disabled={busy} onClick={()=>act({action:"advance",reportId:q.id,step:"approve",comment:stepText[q.id]||""},"Report approved. The comment is printed as the headteacher comment.")}>Approve</button>}
+     {["submitted","reviewed"].includes(q.status)&&can("reports.approve")&&<button type="button" className="button" disabled={busy} onClick={()=>{if(!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then approve.");return;}act({action:"advance",reportId:q.id,step:"approve",comment:stepText[q.id]||""},"Report signed and approved. The comment is printed as the headteacher comment.");}}>Sign and approve</button>}
      {q.status==="approved"&&can("reports.publish")&&<button type="button" className="button" disabled={busy} onClick={()=>act({action:"advance",reportId:q.id,step:"publish"},"Report published. The family can now read it.")}>Publish to family</button>}
      {["submitted","reviewed","approved"].includes(q.status)&&(can("reports.review")||can("reports.approve"))&&<button type="button" className="button secondary" disabled={busy} onClick={()=>act({action:"advance",reportId:q.id,step:"return",comment:stepText[q.id]||""},"Report returned to the teacher.")}>Return to teacher</button>}
      {q.status==="published"&&can("reports.publish")&&<button type="button" className="button secondary" disabled={busy} onClick={()=>act({action:"advance",reportId:q.id,step:"withdraw",comment:stepText[q.id]||""},"Report withdrawn and returned to the teacher.")}>Withdraw</button>}
