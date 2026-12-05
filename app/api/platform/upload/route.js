@@ -10,7 +10,7 @@ export async function POST(request) {
     const form=await request.formData();
     const schoolId=validateUuid(form.get("schoolId"),"school");
     const kind=String(form.get("kind")||"");
-    if(!["logo","hero"].includes(kind))throw new ApiError(400,"Choose logo or hero image.");
+    if(!["logo","hero","icon"].includes(kind))throw new ApiError(400,"Choose logo, hero or app icon image.");
     const image=form.get("image");
     if(!(image instanceof File)||!["image/jpeg","image/png","image/webp"].includes(image.type)||image.size>5*1024*1024||image.size===0)
       throw new ApiError(400,"Choose a JPEG, PNG or WebP photo under 5 MB.");
@@ -19,6 +19,26 @@ export async function POST(request) {
     if(!["active","onboarding"].includes(school.status))
       throw new ApiError(409,"School uploads are blocked while this tenant is paused or being deleted.");
     // Decode and rewrite to strip file metadata, unusual encodings and embedded scripts.
+    // App icon: kept as transparent PNG in three sizes (browser tab, phone home screen, app).
+    if(kind==="icon"){
+      let sizes;
+      try{
+        const raw=Buffer.from(await image.arrayBuffer());
+        const meta=await sharp(raw,{limitInputPixels:20000000,animated:false}).metadata();
+        if(!["jpeg","png","webp"].includes(meta.format))throw new Error("Unsupported image format");
+        const square=(n,bg)=>sharp(raw,{limitInputPixels:20000000}).rotate().resize(n,n,{fit:"contain",background:bg}).png({compressionLevel:9}).toBuffer();
+        const clear={r:0,g:0,b:0,alpha:0};
+        sizes={"512":await square(512,clear),"180":await square(180,{r:255,g:255,b:255,alpha:1}),"32":await square(32,clear)};
+      }catch{throw new ApiError(400,"Unable to process this icon. Try a square PNG.");}
+      const id=crypto.randomUUID(),urls={};
+      for(const [n,buf] of Object.entries(sizes)){
+        const path=schoolId+"/icon-"+id+"-"+n+".png";
+        const {error}=await db.storage.from("school-branding").upload(path,buf,{contentType:"image/png",cacheControl:"604800",upsert:false});
+        if(error)throw new ApiError(500,"Unable to store the app icon.");
+        urls[n]=db.storage.from("school-branding").getPublicUrl(path).data.publicUrl;
+      }
+      return Response.json({url:urls["512"],icons:urls,kind},{headers:{"Cache-Control":"no-store"}});
+    }
     let processed;
     try{
       const raw=Buffer.from(await image.arrayBuffer());
