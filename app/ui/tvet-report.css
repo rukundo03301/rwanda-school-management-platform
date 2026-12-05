@@ -31,6 +31,9 @@
 .tvr-table th{background:var(--tvr-navy);color:#fff;font-size:10px;letter-spacing:.06em;padding:8px;text-align:center}
 .tvr-table th:nth-child(-n+2){text-align:left}
 .tvr-table td{padding:7px 8px;border-bottom:1px solid #e6ebf3;text-align:center}
+.tvr .tvr-table th,.tvr .tvr-table td{white-space:normal;overflow-wrap:normal;word-break:normal}
+.tvr .tvr-table td:nth-child(2){overflow-wrap:anywhere}
+.tvr .tvr-table td:first-child{white-space:nowrap}
 .tvr-table td:first-child{color:#6b7a96;font-size:11px;text-align:left;white-space:nowrap}
 .tvr-table td:nth-child(2){text-align:left;font-weight:600}
 .tvr-table td small{display:block;font-weight:400;color:#5b6b88;font-size:11px;margin-top:2px}
