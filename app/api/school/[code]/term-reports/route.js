@@ -1,6 +1,8 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
 import {cleanContent,missingForSubmit} from "../../../../../lib/report-templates.mjs";
+import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
+import {getStaffSignature,signTermReport,clearSignature,withSignatures} from "../../../../../lib/signatures.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store"};
@@ -25,12 +27,14 @@ async function context(request,code){
  return {...base,owner,perms:granted,teachClasses};
 }
 const nameOf=s=>s?(s.first_name+" "+s.last_name):"";
+const hasSignature=async(db,school,user)=>!!(await getStaffSignature(db,school.id,user.id));
+const sign=(db,school,report,as,user)=>signTermReport(db,school,report,as,user);
 
 export async function GET(request,{params}){
  try{
   const {code}=await params;
   const ctx=await context(request,code);
-  const {db,school,owner,perms,teachClasses}=ctx;
+  const {db,school,owner,perms,teachClasses,user}=ctx;
   const url=new URL(request.url);
   const year=await checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).eq("status","current").maybeSingle());
   const allClasses=await checked(db.from("school_classes").select("id,name,section,level_band,academic_year_id").eq("school_id",school.id)
@@ -39,11 +43,11 @@ export async function GET(request,{params}){
   // Read school-specific branding from the tenant record, not a shared default logo.
   // Only published school branding is used in printable institutional reports.
   const site=await checked(db.from("platform_school_sites")
-   .select("logo_url,primary_color,is_published").eq("school_id",school.id).maybeSingle());
+   .select("logo_url,primary_color,is_published,tagline").eq("school_id",school.id).maybeSingle());
   const publishedBrand=site?.is_published===true?site:null;
-  const out={me:{owner,perms,teacher:teachClasses.length>0},year,
+  const out={me:{owner,perms,teacher:teachClasses.length>0,hasSignature:await hasSignature(db,school,user)},year,
    school:{name:school.name,code:school.school_code,logoUrl:publishedBrand?.logo_url||null,
-    primaryColor:publishedBrand?.primary_color||"#1E3A8A"},
+    primaryColor:publishedBrand?.primary_color||"#1E3A8A",tagline:publishedBrand?.tagline||""},
    classes:classes.map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:c.level_band}))};
   const term=Number(url.searchParams.get("term")||1);
   const classId=url.searchParams.get("classId");
@@ -55,15 +59,16 @@ export async function GET(request,{params}){
     checked(db.from("school_student_enrollments").select("student_id").eq("school_id",school.id).eq("class_id",cid)
      .eq("academic_year_id",year.id).eq("status","active").limit(200)),
     checked(db.from("school_class_subjects").select("subject_id").eq("school_id",school.id).eq("class_id",cid).limit(50)),
-    checked(db.from("school_term_reports").select("id,student_id,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,template")
+    checked(db.from("school_term_reports").select("id,student_id,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,template,published_at")
      .eq("school_id",school.id).eq("class_id",cid).eq("academic_year_id",year.id).eq("term_number",term).limit(200))
    ]);
    const ids=enr.map(e=>e.student_id);
    const students=ids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",ids)):[];
    const subjectRows=subjects.length?await checked(db.from("school_subjects").select("id,name").eq("school_id",school.id).in("id",subjects.map(s=>s.subject_id))):[];
-   const byStudent=new Map(reports.map(r=>[r.student_id,r]));
+   const byStudent=new Map((await withSignatures(db,reports)).map(r=>[r.student_id,r]));
+   const photos=await studentPhotoUrls(db,school.id,students.map(s=>s.id));
    out.classView={id:cid,level:cls?.level_band,term,subjects:subjectRows.map(s=>s.name).sort(),
-    students:students.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>({id:s.id,name:nameOf(s),code:s.student_code,report:byStudent.get(s.id)||null}))};
+    students:students.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>({id:s.id,name:nameOf(s),code:s.student_code,photo:photos.get(s.id)||null,report:byStudent.get(s.id)||null}))};
   }
   if(perms.length&&year){
    const queue=await checked(db.from("school_term_reports").select("id,student_id,class_id,term_number,template,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,drafted_by,updated_at,published_at")
@@ -72,7 +77,8 @@ export async function GET(request,{params}){
    const sids=[...new Set(queue.map(q=>q.student_id))];
    const students=sids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",sids)):[];
    const sm=new Map(students.map(s=>[s.id,nameOf(s)])),studentCodes=new Map(students.map(s=>[s.id,s.student_code])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
-   out.queue=queue.map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||""}));
+   const photos=await studentPhotoUrls(db,school.id,sids);
+   out.queue=(await withSignatures(db,queue)).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null}));
   }
   if(owner){
    const members=await checked(db.from("school_memberships").select("auth_user_id,role").eq("school_id",school.id).eq("active",true)
@@ -112,15 +118,31 @@ export async function POST(request,{params}){
     if(missing.length)throw new ApiError(400,"Complete before submitting: "+missing.slice(0,6).join(", "));
     if(comment.length<5)throw new ApiError(400,"Write the teacher comment before submitting");
    }
+   if(body.submit===true&&!(await hasSignature(db,school,user)))throw new ApiError(400,"Add your e-signature before submitting. Open My e-signature at the top of this page.");
    result=await checked(db.rpc("school_term_report_save",{p_school:school.id,p_class:classId,p_student:studentId,
     p_term:term,p_content:content,p_teacher_comment:comment,p_actor:user.id}));
-   if(body.submit===true)result=await checked(db.rpc("school_term_report_advance",{p_school:school.id,p_report:result.id,
-    p_action:"submit",p_comment:"",p_actor:user.id}));
+   // Saving rewrites the content without signatures, so the teacher always signs the final version.
+   if(body.submit===true){
+    result=await checked(db.rpc("school_term_report_advance",{p_school:school.id,p_report:result.id,
+     p_action:"submit",p_comment:"",p_actor:user.id}));
+    await sign(db,school,result.id,"teacher",user);
+   }
   }else if(body.action==="advance"){
    const action=["review","approve","publish","return","withdraw"].includes(body.step)?body.step:null;
    if(!action)throw new ApiError(400,"Unknown report step");
-   result=await checked(db.rpc("school_term_report_advance",{p_school:school.id,p_report:validateUuid(body.reportId,"report"),
+   const reportId=validateUuid(body.reportId,"report");
+   // Approving applies the approver's e-signature as the headteacher signature.
+   if(action==="approve"){
+    if(!(await hasSignature(db,school,user)))throw new ApiError(400,"Add your e-signature before approving. Open My e-signature at the top of this page.");
+    await sign(db,school,reportId,"headteacher",user);
+   }
+   result=await checked(db.rpc("school_term_report_advance",{p_school:school.id,p_report:reportId,
     p_action:action,p_comment:typeof body.comment==="string"?body.comment.slice(0,1500):"",p_actor:user.id}));
+   if(action==="return"||action==="withdraw")
+    await clearSignature(db,school,reportId,"headteacher");
+  }else if(body.action==="sign"){
+   const as=body.as==="headteacher"?"headteacher":"teacher";
+   result=await sign(db,school,validateUuid(body.reportId,"report"),as,user);
   }else if(body.action==="roles"){
    const perms=Array.isArray(body.permissions)?[...new Set(body.permissions)].filter(p=>PERMS.includes(p)):[];
    result=await checked(db.rpc("school_set_report_roles",{p_school:school.id,p_target:validateUuid(body.userId,"member"),
