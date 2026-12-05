@@ -1,7 +1,7 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {checked,jsonError} from "../../../../../lib/platform-server.js";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
-import {withSignatures} from "../../../../../lib/signatures.mjs";
+import {withSignatures,cleanSignature,signPublishedReport} from "../../../../../lib/signatures.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 // Students this account may see: the parent's verified children, or the student themself.
@@ -31,6 +31,24 @@ export async function POST(request,{params}){
   const {code}=await params;
   const {db,school,user}=await schoolVerifiedContext(request,code);
   const body=await request.json().catch(()=>({}));
+  // A parent or the student signs a published report to confirm they have read it.
+  if(body.action==="sign"){
+   if(!/^[0-9a-f-]{36}$/i.test(String(body.reportId||"")))return Response.json({error:"Report not found"},{status:404});
+   const {isParent,isStudent,studentIds}=await permitted(db,school,user);
+   const as=body.as==="student"?"student":"parent";
+   if((as==="parent"&&!isParent)||(as==="student"&&!isStudent))return Response.json({error:"Only the student or a verified parent can sign this report"},{status:403});
+   const row=studentIds.length?await checked(db.from("school_term_reports").select("id,student_id").eq("school_id",school.id)
+     .eq("id",body.reportId).eq("status","published").in("student_id",studentIds).maybeSingle()):null;
+   if(!row)return Response.json({error:"Report not found"},{status:404});
+   if(as==="student"){
+    const own=await checked(db.from("school_student_accounts").select("student_id").eq("school_id",school.id).eq("auth_user_id",user.id).eq("active",true).maybeSingle());
+    if(own?.student_id!==row.student_id)return Response.json({error:"Only the student can sign as student"},{status:403});
+   }
+   const clean=cleanSignature(body);
+   if(clean.error)return Response.json({error:clean.error},{status:400});
+   const result=await signPublishedReport(db,school,row.id,as,user,clean.value);
+   return Response.json({ok:true,result},{headers:{"Cache-Control":"private, no-store"}});
+  }
   if(body.action!=="viewed"||!/^[0-9a-f-]{36}$/i.test(String(body.reportId||"")))return Response.json({error:"Unknown action"},{status:400});
   const {studentIds}=await permitted(db,school,user);
   const row=studentIds.length?await checked(db.from("school_term_reports").select("id").eq("school_id",school.id)
@@ -78,6 +96,7 @@ export async function GET(request,{params}){
         template:r.template,content:r.content||{},teacher_comment:r.teacher_comment||"",
         reviewer_comment:r.reviewer_comment||"",headteacher_comment:r.headteacher_comment||"",
         teacher_signature:r.teacher_signature||null,headteacher_signature:r.headteacher_signature||null,
+        parent_signature:r.parent_signature||null,student_signature:r.student_signature||null,
         photo:photos.get(r.student_id)||null,status:"published"}));
     }
   }
