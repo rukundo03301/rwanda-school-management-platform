@@ -73,7 +73,7 @@ export default function PublishedReportCard({code}){
   </section>}
   {data.role!=="unlinked"&&!report&&!nursery&&<section className="rep-empty"><h2>No published reports yet</h2>
    <p>Your school must complete curriculum-linked assessments and approve publication. Draft marks are not shown here.</p></section>}
-  {nursery&&nursery.template!=="secondary"&&<article className="rep-paper" style={{"--report-brand":/^#[a-f0-9]{6}$/i.test(school.primaryColor||"")?school.primaryColor:"#204a78"}}>
+  {nursery&&!["secondary","tvet"].includes(nursery.template)&&<article className="rep-paper" style={{"--report-brand":/^#[a-f0-9]{6}$/i.test(school.primaryColor||"")?school.primaryColor:"#204a78"}}>
    <div className="rep-print-header">
     <div className="rep-identity">
      {school.logoUrl?<img src={school.logoUrl} alt={school.name+" official school logo"} width="68" height="68"/>:
@@ -108,12 +108,12 @@ export default function PublishedReportCard({code}){
     <p>Report reference: {nursery.id.toUpperCase()} · School ID {school.code}</p>
    </footer>
   </article>}
-  {nursery?.template==="secondary"&&<TermReportView
-   report={{...nursery,template:"secondary",term_number:nursery.term,status:"published"}}
+  {["secondary","tvet"].includes(nursery?.template)&&<TermReportView
+   report={{...nursery,term_number:nursery.term,status:"published"}} photo={nursery.photo}
    student={nursery.student_name} studentCode={nursery.student_code}
    className={nursery.class_name} yearName={nursery.academic_year}
    schoolName={school.name} schoolCode={school.code}
-   logoUrl={school.logoUrl} brandColor={school.primaryColor}/>}
+   logoUrl={school.logoUrl} brandColor={school.primaryColor} tagline={school.tagline}/>}
   {report&&<article className="rep-paper" style={{"--report-brand":/^#[a-f0-9]{6}$/i.test(school.primaryColor||"")?school.primaryColor:"#204a78"}}>
    <div className="rep-print-header">
     <div className="rep-identity">
