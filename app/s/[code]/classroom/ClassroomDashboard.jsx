@@ -6,6 +6,7 @@ import {readViewAs} from "../../../../lib/view-as-client.js";
 import {initialTab} from "../../../../lib/portal-nav.mjs";
 import useTabParam from "../../../ui/useTabParam.js";
 import {DashboardShell,Stat,Ring,Card,Icon,Item,greeting,todayLabel} from "../../../ui/DashboardShell.jsx";
+import SignatureReminder from "../../../ui/SignatureReminder.jsx";
 import HomeworkComposer from "./HomeworkComposer.jsx";
 import MaterialFiles from "./MaterialFiles.jsx";
 import CurriculumLibrary from "./CurriculumLibrary.jsx";
@@ -157,6 +158,7 @@ export default function ClassroomDashboard({code}){
     </div>}
     {notice&&<div className="notice ok" role="status">{notice}</div>}
     {error&&<div className="notice error" role="alert">{error}</div>}
+    {tab==="overview"&&actor.teacher&&!readViewAs(code)&&<SignatureReminder code={code}/>}
     {tab==="overview"&&actor.teacher&&<>
      <section className="ds-banner"><div><h2>{greeting()}, Teacher!</h2>
       <p>{toGrade.length?"You have "+toGrade.length+" submitted "+(toGrade.length===1?"task":"tasks")+" waiting for your grade.":"No submissions are waiting for your grade."} Manage your classes at {school.name}.</p></div>
