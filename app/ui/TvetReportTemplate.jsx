@@ -61,11 +61,12 @@ export default function TvetReportTemplate({report,student,studentCode,className
     <div><b>CLASS TEACHER</b><p>{report?.teacher_comment||"No comment yet."}</p></div>
     <div><b>HEADTEACHER</b><p>{report?.headteacher_comment||report?.reviewer_comment||"No comment yet."}</p></div>
    </div>
-   <h3>SIGNATURES<small>Applied from each signer's saved e-signature</small></h3>
+   <h3>SIGNATURES<small>Signed electronically on the school platform</small></h3>
    <div className="tvr-sigs">
     <SignatureLine sig={report?.teacher_signature} role="Class teacher" emptyText="Signed when the teacher submits"/>
     <SignatureLine sig={report?.headteacher_signature} role="Headteacher" emptyText="Signed when the report is approved"/>
-    <SignatureLine role="Parent / Guardian" emptyText="Parent signs on paper or confirms in the parent portal"/>
+    <SignatureLine sig={report?.parent_signature} role="Parent / Guardian" emptyText="Parent signs in the parent portal"/>
+    <SignatureLine sig={report?.student_signature} role="Student" emptyText="Student signs in the student portal"/>
    </div>
   </div>
   <footer className="tvr-foot">

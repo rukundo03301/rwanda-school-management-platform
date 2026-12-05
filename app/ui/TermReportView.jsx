@@ -42,6 +42,8 @@ export default function TermReportView({report,student,studentCode,className,sch
   {!bare&&<div className="sig-grid">
    <SignatureLine sig={report.teacher_signature} role="Class teacher" emptyText="Signed when the teacher submits"/>
    <SignatureLine sig={report.headteacher_signature} role="Headteacher" emptyText="Signed when the report is approved"/>
+   <SignatureLine sig={report.parent_signature} role="Parent / Guardian" emptyText="Parent signs in the parent portal"/>
+   <SignatureLine sig={report.student_signature} role="Student" emptyText="Student signs in the student portal"/>
   </div>}
   {!bare&&report.published_at&&<p style={{fontSize:12,color:"#637690"}}>Published {new Date(report.published_at).toLocaleDateString()}</p>}
  </article>;

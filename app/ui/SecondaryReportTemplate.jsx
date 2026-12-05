@@ -77,7 +77,8 @@ export default function SecondaryReportTemplate({
    <section className="ssr-signatures" aria-label="Signatures">
     <SignatureLine sig={report?.teacher_signature} role="Class teacher" emptyText="Signed when the teacher submits"/>
     <SignatureLine sig={report?.headteacher_signature} role="Headteacher" emptyText="Signed when the report is approved"/>
-    <SignatureLine role="Parent / Guardian" emptyText="Parent signs on paper or confirms in the parent portal"/>
+    <SignatureLine sig={report?.parent_signature} role="Parent / Guardian" emptyText="Parent signs in the parent portal"/>
+    <SignatureLine sig={report?.student_signature} role="Student" emptyText="Student signs in the student portal"/>
    </section>
    <footer className="ssr-footer">
     <div><strong>{isPublished?"SCHOOL-ISSUED REPORT":"DRAFT — NOT PUBLISHED"}</strong>

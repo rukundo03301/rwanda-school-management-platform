@@ -62,7 +62,7 @@
 .ssr-comments{display:grid;gap:14px}
 .ssr-comments>div{min-width:0}.ssr-comments h3{font-size:11px;font-weight:900;color:var(--ssr-accent);margin:0 0 5px;letter-spacing:.02em}
 .ssr-comments p{margin:0;font-size:12px;line-height:1.5;color:#263c5d;overflow-wrap:anywhere}
-.ssr-signatures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
+.ssr-signatures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:24px}
 .ssr-footer{border-top:1px solid #d4e1f3;margin-top:24px;padding-top:11px;display:flex;justify-content:space-between;gap:10px;align-items:flex-end;color:#667c9d;font-size:10px}
 .ssr-footer>div{min-width:0}.ssr-footer strong{color:#274c7e;font-size:10px}.ssr-footer p{font-size:9px;line-height:1.4;margin:4px 0 0}.ssr-footer>span{white-space:nowrap}
 .ssr-watermark{position:absolute;top:49%;left:50%;transform:translate(-50%,-50%) rotate(-29deg);font-size:clamp(80px,14vw,160px);font-weight:900;color:rgba(42,96,180,.045);pointer-events:none;z-index:-1}
@@ -86,7 +86,7 @@
  .ssr-metrics div{padding:8px}
  .ssr-metrics strong{font-size:11px}
  .ssr-metrics span{font-size:8px}
- .ssr-signatures{gap:9px;margin-top:20px;grid-template-columns:1fr}
+ .ssr-signatures{gap:9px;margin-top:20px;grid-template-columns:1fr 1fr}
  .ssr-student-block.with-photo{grid-template-columns:80px 1fr}
  .ssr-photo{width:80px;height:98px}
  .ssr-footer{flex-wrap:wrap}

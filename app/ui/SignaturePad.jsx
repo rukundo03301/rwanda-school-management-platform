@@ -7,7 +7,9 @@ const W=640,H=200,INK="#1b3a8f";
 
 // Lets a staff member draw (finger, pen or mouse) or type their signature and save it for this school.
 // Reports they submit or approve are then signed with it automatically.
-export default function SignaturePad({code,onClose,onSaved}){
+// With onSubmit (parents and students signing one report) nothing is stored as a reusable signature.
+export default function SignaturePad({code,onClose,onSaved,onSubmit,heading,help,defaultName}){
+ const once=typeof onSubmit==="function";
  const canvas=useRef(null),drawing=useRef(false),last=useRef(null),drawn=useRef(false);
  const [mode,setMode]=useState("draw"),[name,setName]=useState(""),[title,setTitle]=useState(""),[typed,setTyped]=useState("");
  const [current,setCurrent]=useState(null),[busy,setBusy]=useState(false),[msg,setMsg]=useState(""),[fontReady,setFontReady]=useState(false);
@@ -18,8 +20,8 @@ export default function SignaturePad({code,onClose,onSaved}){
    headers:{Authorization:"Bearer "+session.access_token,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined});
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Request failed");return d;
  },[code]);
- useEffect(()=>{call("GET").then(d=>{setCurrent(d.signature);setName(d.signature?.name||d.suggestedName||"");
-  setTitle(d.signature?.title||d.suggestedTitle||"");setTyped(d.signature?.name||d.suggestedName||"");}).catch(e=>setMsg(e.message));},[call]);
+ useEffect(()=>{if(once){setName(defaultName||"");setTyped(defaultName||"");return;}call("GET").then(d=>{setCurrent(d.signature);setName(d.signature?.name||d.suggestedName||"");
+  setTitle(d.signature?.title||d.suggestedTitle||"");setTyped(d.signature?.name||d.suggestedName||"");}).catch(e=>setMsg(e.message));},[call,once,defaultName]);
  useEffect(()=>{try{const f=new FontFace("UmurageSignature","url(/fonts/signature-great-vibes.woff2)");
   f.load().then(x=>{document.fonts.add(x);setFontReady(true);}).catch(()=>setFontReady(true));}catch{setFontReady(true);}},[]);
  const ctx=()=>{const c=canvas.current;const x=c.getContext("2d");x.lineCap="round";x.lineJoin="round";x.strokeStyle=INK;x.fillStyle=INK;return x;};
@@ -50,13 +52,14 @@ export default function SignaturePad({code,onClose,onSaved}){
  const save=async()=>{
   setMsg("");if(!drawn.current){setMsg(mode==="draw"?"Sign in the box first.":"Type your name first.");return;}
   const image=exportPng();if(!image){setMsg("Sign in the box first.");return;}
-  setBusy(true);try{await call("POST",{image,name,title,method:mode});setCurrent({image,name,title});onSaved&&onSaved();setMsg("Saved. Reports you submit or approve will carry this signature.");}
+  setBusy(true);try{if(once){await onSubmit({image,name,method:mode});setMsg("Signed. Thank you.");onSaved&&onSaved();return;}
+   await call("POST",{image,name,title,method:mode});setCurrent({image,name,title});onSaved&&onSaved();setMsg("Saved. Reports you submit or approve will carry this signature.");}
   catch(e){setMsg(e.message);}finally{setBusy(false);}
  };
- return <div className="sig-modal" role="dialog" aria-modal="true" aria-label="My e-signature">
+ return <div className="sig-modal" role="dialog" aria-modal="true" aria-label={heading||"My e-signature"}>
   <div className="sig-card">
-   <header><h2>My e-signature</h2><button type="button" className="button small secondary" onClick={onClose}>Close</button></header>
-   <p className="sig-help">Your signature is printed on every term report you submit (as class teacher) or approve (as headteacher). Each report keeps the signature it was signed with.</p>
+   <header><h2>{heading||"My e-signature"}</h2><button type="button" className="button small secondary" onClick={onClose}>Close</button></header>
+   <p className="sig-help">{help||"Your signature is printed on every term report you submit (as class teacher) or approve (as headteacher). Each report keeps the signature it was signed with."}</p>
    {current&&<div className="sig-current"><span>Saved signature</span><img src={current.image} alt={"Saved signature of "+current.name}/><small>{current.name}{current.title?" · "+current.title:""}</small></div>}
    <div className="sig-tabs" role="tablist">
     <button type="button" role="tab" aria-selected={mode==="draw"} className={mode==="draw"?"on":""} onClick={()=>setMode("draw")}>Draw</button>
@@ -71,10 +74,10 @@ export default function SignaturePad({code,onClose,onSaved}){
    {mode==="draw"&&<button type="button" className="button small secondary" onClick={clear}>Clear and sign again</button>}
    <div className="sig-row">
     <label className="sig-field">Name printed under the signature<input className="input" maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></label>
-    <label className="sig-field">Title<input className="input" maxLength={80} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Class teacher"/></label>
+    {!once&&<label className="sig-field">Title<input className="input" maxLength={80} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Class teacher"/></label>}
    </div>
    {msg&&<p className="sig-msg" role="status">{msg}</p>}
-   <div className="sig-actions"><button type="button" className="button" disabled={busy} onClick={save}>{busy?"Saving…":"Save my signature"}</button></div>
+   <div className="sig-actions"><button type="button" className="button" disabled={busy} onClick={save}>{busy?"Saving…":once?"Sign the report":"Save my signature"}</button></div>
   </div>
  </div>;
 }

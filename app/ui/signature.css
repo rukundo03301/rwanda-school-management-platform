@@ -28,7 +28,7 @@
 .sig-panel small{color:#5b6b88}
 
 /* Printed signature lines on reports */
-.sig-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.sig-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-top:14px}
 @media(max-width:560px){.sig-grid{grid-template-columns:1fr}}
 .sig-line{position:relative;border:1px solid #e1e7f1;border-radius:8px;padding:8px 10px 9px;min-height:104px;display:flex;flex-direction:column;justify-content:flex-end;background:#fff}
 .sig-line img{display:block;max-height:52px;max-width:92%;object-fit:contain;object-position:left bottom;margin:0 0 2px 2px}

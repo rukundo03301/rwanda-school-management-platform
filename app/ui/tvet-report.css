@@ -51,7 +51,7 @@
 .tvr-cm div{border-left:3px solid var(--tvr-gold);background:#fbf8f1;padding:9px 13px;border-radius:0 8px 8px 0}
 .tvr-cm b{font-size:10px;letter-spacing:.1em;color:#7a5617}
 .tvr-cm p{margin:4px 0 0;font-size:13px;line-height:1.45}
-.tvr-sigs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.tvr-sigs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .tvr-foot{margin:18px 30px 0;border-top:1px solid #e1e7f1;padding:10px 0 18px;display:flex;justify-content:space-between;gap:20px;font-size:10px;color:#6b7a96}
 .tvr-foot b{color:var(--tvr-navy)}
 .tvr-foot>div:last-child{text-align:right;white-space:nowrap}
@@ -65,7 +65,7 @@
  .tvr-top{padding:14px;gap:10px}.tvr-logo{width:52px;height:64px}.tvr-school{padding-left:10px}.tvr-school p{letter-spacing:.08em;font-size:9px}.tvr-term{padding:6px 9px}.tvr-term strong{font-size:13px}
  .tvr-body{padding:14px 14px 0}.tvr-foot{margin:14px 14px 0;flex-direction:column}
  .tvr-learner{grid-template-columns:80px 1fr}.tvr-photo{width:80px;height:100px}
- .tvr-sum{grid-template-columns:repeat(2,1fr)}.tvr-cm,.tvr-sigs{grid-template-columns:1fr}
+ .tvr-sum{grid-template-columns:repeat(2,1fr)}.tvr-cm{grid-template-columns:1fr}.tvr-sigs{grid-template-columns:1fr 1fr}
 }
 @media print{
  body:has(.tvr) *{visibility:hidden!important}
