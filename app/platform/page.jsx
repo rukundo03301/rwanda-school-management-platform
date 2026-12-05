@@ -502,7 +502,7 @@ async function action(body,endpoint="/api/platform"){
       {modal==="brand"&&<form onSubmit={e=>{e.preventDefault();action({
           action:"tenant.brand",schoolId:form.tenant.id,tagline:form.tagline,aboutText:form.aboutText,announcement:form.announcement,
           logoUrl:form.logoUrl,heroUrl:form.heroUrl,primaryColor:form.primaryColor,contactEmail:form.contactEmail,
-          contactPhone:form.contactPhone,isPublished:form.isPublished,icons:form.icons||undefined
+          contactPhone:form.contactPhone,isPublished:form.isPublished
         });}}>
         <p className="muted">The school will have its own logo, photographs and welcome page. Preview the school site before publishing.</p>
         <Field label="School logo"><input className="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>uploadBrandImage(e.target.files?.[0],"logo")}/></Field>
