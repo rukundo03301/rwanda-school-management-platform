@@ -2,6 +2,7 @@ import {cache} from "react";
 import {notFound} from "next/navigation";
 import {clients} from "../../../lib/platform-server.js";
 import {LANDMARKS,landmarkUrl,landmarkSourcePage} from "../../../lib/rwanda-landmarks.mjs";
+import {schoolIconMetadata} from "../../../lib/school-brand.mjs";
 import "./site.css";
 
 export const dynamic="force-dynamic";
@@ -54,7 +55,7 @@ export async function generateMetadata({params}){
     return {
       title:school.name+" · Official school website",description,
       robots:{index:true,follow:true},
-      ...(site.logo_url?{icons:{icon:site.logo_url}}:{}),
+      ...(await schoolIconMetadata(code)),
       openGraph:{title:school.name,description,...(site.hero_url?{images:[site.hero_url]}:{})}
     };
   }catch{return NEUTRAL;}
