@@ -143,29 +143,49 @@ export async function POST(request,{params}){
     window:termRow?{from:termRow.begins_on,to:termRow.ends_on}:null,homework:subs.length,assessments:marks.length};
    return Response.json({ok:true,result},{headers});
   }
-  if(body.action==="save"){
-   const classId=validateUuid(body.classId,"class"),studentId=validateUuid(body.studentId,"student");
-   const term=Number(body.term);
+  // Saves one learner's report; with submit the teacher signs and sends it for review.
+  const saveOne=async(item,submit)=>{
+   let result;
+   const classId=validateUuid(item.classId,"class"),studentId=validateUuid(item.studentId,"student");
+   const term=Number(item.term);
    if(![1,2,3].includes(term))throw new ApiError(400,"Choose term 1, 2 or 3");
    const cls=await checked(db.from("school_classes").select("level_band").eq("school_id",school.id).eq("id",classId).maybeSingle());
    if(!cls?.level_band)throw new ApiError(400,"Set this class's education level before drafting reports");
    let content;
-   try{content=cleanContent(cls.level_band,body.content);}catch(e){throw new ApiError(400,e.message);}
-   const comment=typeof body.teacherComment==="string"?body.teacherComment.trim().slice(0,1500):"";
-   if(body.submit===true){
+   try{content=cleanContent(cls.level_band,item.content);}catch(e){throw new ApiError(400,e.message);}
+   const comment=typeof item.teacherComment==="string"?item.teacherComment.trim().slice(0,1500):"";
+   if(submit){
     const missing=missingForSubmit(cls.level_band,content);
     if(missing.length)throw new ApiError(400,"Complete before submitting: "+missing.slice(0,6).join(", "));
     if(comment.length<5)throw new ApiError(400,"Write the teacher comment before submitting");
    }
-   if(body.submit===true&&!(await hasSignature(db,school,user)))throw new ApiError(400,"Add your e-signature before submitting. Open My e-signature at the top of this page.");
+   if(submit&&!(await hasSignature(db,school,user)))throw new ApiError(400,"Add your e-signature before submitting. Open My e-signature at the top of this page.");
    result=await checked(db.rpc("school_term_report_save",{p_school:school.id,p_class:classId,p_student:studentId,
     p_term:term,p_content:content,p_teacher_comment:comment,p_actor:user.id}));
    // Saving rewrites the content without signatures, so the teacher always signs the final version.
-   if(body.submit===true){
+   if(submit){
     result=await checked(db.rpc("school_term_report_advance",{p_school:school.id,p_report:result.id,
      p_action:"submit",p_comment:"",p_actor:user.id}));
     await sign(db,school,result.id,"teacher",user);
    }
+   return result;
+  };
+  if(body.action==="save"){
+   result=await saveOne(body,body.submit===true);
+  }else if(body.action==="saveMany"){
+   // Report Studio: a whole class at once. Each learner is saved on its own, so one bad row
+   // never blocks the others; the page shows which rows need fixing.
+   const items=Array.isArray(body.items)?body.items.slice(0,80):[];
+   if(!items.length)throw new ApiError(400,"Choose at least one student");
+   const submit=body.submit===true;
+   if(submit&&!(await hasSignature(db,school,user)))throw new ApiError(400,"Add your e-signature before submitting. Open My e-signature at the top of this page.");
+   const results=[];
+   for(const it of items){
+    try{const r=await saveOne({classId:body.classId,term:body.term,studentId:it.studentId,content:it.content,teacherComment:it.teacherComment},submit);
+     results.push({studentId:it.studentId,ok:true,id:r?.id||null,status:r?.status||null});}
+    catch(e){results.push({studentId:it.studentId,ok:false,error:e?.message||"Could not save"});}
+   }
+   result={results,saved:results.filter(r=>r.ok).length,failed:results.filter(r=>!r.ok).length};
   }else if(body.action==="advance"){
    const action=["review","approve","publish","return","withdraw"].includes(body.step)?body.step:null;
    if(!action)throw new ApiError(400,"Unknown report step");
