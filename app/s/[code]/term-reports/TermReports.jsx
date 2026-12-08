@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
-import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,cleanContent,contentProblems} from "../../../../lib/report-templates.mjs";
+import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,TVET_CATEGORIES,DELIBERATION,categoryFor,cleanContent,contentProblems} from "../../../../lib/report-templates.mjs";
 import TermReportView from "../../../ui/TermReportView.jsx";
 import SignaturePad from "../../../ui/SignaturePad.jsx";
 import "../../../ui/signature.css";
@@ -15,7 +15,7 @@ function blankContent(level,subjects){
  if(level==="nursery")return {areas:Object.fromEntries(NURSERY_AREAS.map(([k])=>[k,{descriptor:"",summary:""}])),attendance:{}};
  if(level==="primary")return {subjects:subjects.map(name=>({name,continuous:"",exam:"",comment:""})),conduct:"",attendance:{}};
  if(level==="secondary")return {assessmentScheme:"nesa_25_25_50",subjects:subjects.map(name=>({name,unit:"",project:"",end_term:"",comment:""})),conduct:"",attendance:{}};
- if(level==="tvet")return {modules:subjects.map(name=>({code:"",name,formative:"",summative:"",competence:"",hours:"",comment:""})),conduct:"",classPosition:"",attendance:{}};
+ if(level==="tvet")return {modules:subjects.map(x=>{const name=typeof x==="string"?x:x.name,code=typeof x==="string"?"":(x.code||"");return {code,name,category:categoryFor(code),max:100,fa:"",ia:"",ca:"",competence:"",comment:""};}),conduct:"",conductMarks:"",classPosition:"",annualPosition:"",deliberation:"",attendance:{}};
  return {courses:subjects.map(name=>({code:"",name,credits:"",mark:""})),attendance:{}};
 }
 
@@ -49,11 +49,15 @@ function ReportForm({level,content,setContent}){
      {k:"exam",l:"Exam %",num:1,max:100},{k:"comment",l:"Comment"}]}/>}
   <label>Conduct<input {...inp} maxLength={300} value={c.conduct||""} onChange={e=>setContent({...c,conduct:e.target.value})}/></label></>;
  if(level==="tvet")return <>
-  <p className="rem-resource-banner">TVET report: marks are optional (Formative /50 + Summative /50 = Total /100). The competence decision is always yours to choose.</p>
-  <Rows list={c.modules} onChange={v=>setContent({...c,modules:v})} addLabel="+ Add module" blank={{code:"",name:"",formative:"",summative:"",competence:"",hours:"",comment:""}}
-   cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"formative",l:"Formative /50",num:1,max:50},{k:"summative",l:"Summative /50",num:1,max:50},{k:"competence",l:"Decision",opts:COMPETENCE},{k:"hours",l:"Hours",num:1,max:2000},{k:"comment",l:"Comment"}]}/>
-  <div className="rem-resource-toolbar"><label>Conduct<input {...inp} maxLength={300} value={c.conduct||""} onChange={e=>setContent({...c,conduct:e.target.value})}/></label>
-   <label>Class position<input {...inp} maxLength={20} placeholder="e.g. 4 / 32" value={c.classPosition||""} onChange={e=>setContent({...c,classPosition:e.target.value})}/></label></div></>;
+  <p className="rem-resource-banner">Learner's assessment report (RTB layout): enter FA, IA and CA marks out of each module's maximum. TO is their total. Your earlier terms print next to this one automatically. The decision C or NYC is yours to choose.</p>
+  <div className="table-wrap"><Rows list={c.modules} onChange={v=>setContent({...c,modules:v})} addLabel="+ Add module" blank={{code:"",name:"",category:"specific",max:100,fa:"",ia:"",ca:"",competence:"",comment:""}}
+   cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"category",l:"Group",opts:TVET_CATEGORIES},{k:"max",l:"Max",num:1,max:1000},{k:"fa",l:"FA",num:1,max:1000},{k:"ia",l:"IA",num:1,max:1000},{k:"ca",l:"CA",num:1,max:1000},{k:"competence",l:"Decision",opts:COMPETENCE},{k:"comment",l:"Comment"}]}/></div>
+  <div className="rem-resource-toolbar">
+   <label>Conduct marks (out of 40)<input {...inp} type="number" min={0} max={40} step="any" value={c.conductMarks??""} onChange={e=>setContent({...c,conductMarks:e.target.value})}/></label>
+   <label>Position this term<input {...inp} maxLength={30} placeholder="e.g. 4 out of 32" value={c.classPosition||""} onChange={e=>setContent({...c,classPosition:e.target.value})}/></label>
+   <label>Annual position (Term 3)<input {...inp} maxLength={30} placeholder="e.g. 5 out of 32" value={c.annualPosition||""} onChange={e=>setContent({...c,annualPosition:e.target.value})}/></label>
+   <label>Decision (Term 3)<select {...inp} value={c.deliberation||""} onChange={e=>setContent({...c,deliberation:e.target.value})}><option value="">Not decided</option>{DELIBERATION.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+  </div></>;
  return <Rows list={c.courses} onChange={v=>setContent({...c,courses:v})} addLabel="+ Add course" blank={{code:"",name:"",credits:"",mark:""}}
    cols={[{k:"code",l:"Code"},{k:"name",l:"Course"},{k:"credits",l:"Credits",num:1,max:60},{k:"mark",l:"Mark %",num:1,max:100}]}/>;
 }
@@ -95,7 +99,7 @@ export default function TermReports({code}){
  if(deep.current.student&&cv&&cv.id===classId&&!deep.current.opened){const s=cv.students.find(x=>x.id===deep.current.student);deep.current.opened=true;
   if(s)setTimeout(()=>openStudent(s),0);}
  const openStudent=s=>{setOpen(s.id);setNote("");const r=s.report;setComment(r?.teacher_comment||"");
-  const base=blankContent(level,cv.subjects);setContent(r?{...base,...r.content}:base);};
+  const base=blankContent(level,level==="tvet"&&cv.modules?.length?cv.modules:cv.subjects);setContent(r?{...base,...r.content}:base);};
  const editable=r=>!r||r.status==="draft"||r.status==="returned";
  const queue=(data.queue||[]).filter(q=>filter==="all"||q.status===filter);
  const can=p=>data.me.perms.includes(p);
@@ -139,11 +143,12 @@ export default function TermReports({code}){
         report={{template:level,content:cleanContent(level,content,[]),teacher_comment:comment,term_number:term,status:"draft"}}
         student={s.name} studentCode={s.code} className={cv?.name||data.classes.find(x=>x.id===classId)?.name||""}
         yearName={data.year?.name} schoolName={data.school?.name} schoolCode={data.school?.code}
-        logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo}/>
+        logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo}
+        yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone}/>
       </>:<><TermReportView report={{...r,term_number:term}} student={s.name} studentCode={s.code}
         className={data.classes.find(x=>x.id===classId)?.name||""} yearName={data.year?.name}
         schoolName={data.school?.name} schoolCode={data.school?.code} logoUrl={data.school?.logoUrl}
-        brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo}/>{["secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print / Save PDF</button>} <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
+        brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone}/>{["secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print / Save PDF</button>} <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
      </section>;})()}
    </>}
   </section>}
@@ -157,7 +162,7 @@ export default function TermReports({code}){
     {["secondary","tvet"].includes(q.template)&&<button type="button" className="button small secondary" onClick={()=>window.print()}>Print report preview / Save PDF</button>}
     <TermReportView report={q} student={q.student} studentCode={q.studentCode}
      className={q.className} yearName={data.year?.name} schoolName={data.school?.name}
-     schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={q.photo}/>
+     schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={q.photo} yearTerms={q.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone}/>
     {q.return_reason&&q.status==="returned"&&<p>Returned: {q.return_reason}</p>}
     <label>Comment or reason<textarea {...inp} maxLength={1500} value={stepText[q.id]||""} onChange={e=>setStepText({...stepText,[q.id]:e.target.value})}/></label>
     <div className="rem-resource-links">
