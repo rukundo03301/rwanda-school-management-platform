@@ -5,6 +5,8 @@ import {browserSupabase} from "../../../../lib/client.js";
 import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,TVET_CATEGORIES,DELIBERATION,categoryFor,cleanContent,contentProblems} from "../../../../lib/report-templates.mjs";
 import TermReportView from "../../../ui/TermReportView.jsx";
 import {applyMarkSources} from "../../../../lib/report-mark-sources.mjs";
+import ReportStudio from "./ReportStudio.jsx";
+import {studioLevels} from "../../../../lib/report-studio.mjs";
 import SignaturePad from "../../../ui/SignaturePad.jsx";
 import "../../../ui/signature.css";
 const LEVEL={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
@@ -72,6 +74,7 @@ export default function TermReports({code}){
  const [tab,setTab]=useState(""),[classId,setClassId]=useState(deep.current.class||""),[term,setTerm]=useState(()=>[1,2,3].includes(Number(deep.current.term))?Number(deep.current.term):1),[open,setOpen]=useState(null);
  const [content,setContent]=useState(null),[comment,setComment]=useState(""),[filter,setFilter]=useState("submitted"),[stepText,setStepText]=useState({});
  const [sigOpen,setSigOpen]=useState(()=>deep.current.sig==="1");
+ const [mode,setMode]=useState(()=>deep.current.student?"single":"studio"),[picked,setPicked]=useState([]);
  const call=useCallback(async(body,query="")=>{
   const c=browserSupabase();const {data:{session}}=await c.auth.getSession();
   if(!session)throw Error("Please sign in to your school first.");
@@ -126,7 +129,12 @@ export default function TermReports({code}){
     <label>Term<select value={term} onChange={e=>{setTerm(Number(e.target.value));setOpen(null);}}>{[1,2,3].map(t=><option key={t} value={t}>Term {t}</option>)}</select></label>
    </div>
    {cv&&!level&&<p className="rem-resource-banner">This class has no education level yet. Ask the school administrator to set it under Administration, Academic Setup.</p>}
-   {cv&&level&&<><p><strong>Template:</strong> {TEMPLATE_LABEL[level]}</p>
+   {cv&&level&&studioLevels.includes(level)&&<div className="rem-resource-toolbar">
+    <button type="button" className={"button small"+(mode==="studio"?"":" secondary")} onClick={()=>{setMode("studio");setOpen(null);}}>Whole class (Report Studio)</button>
+    <button type="button" className={"button small"+(mode==="single"?"":" secondary")} onClick={()=>setMode("single")}>One student at a time</button></div>}
+   {cv&&level&&studioLevels.includes(level)&&mode==="studio"&&<ReportStudio key={classId+"-"+term} data={data} cv={cv} classId={classId} term={term} level={level} call={call} reload={load}
+     setNote={setNote} needSignature={()=>{setSigOpen(true);setNote("Add your e-signature first, then generate.");}} blankContent={blankContent}/>}
+   {cv&&level&&(!studioLevels.includes(level)||mode==="single")&&<><p><strong>Template:</strong> {TEMPLATE_LABEL[level]}</p>
     <div className="table-wrap"><table><thead><tr><th>Student</th><th>Status</th><th/></tr></thead><tbody>{cv.students.map(s=><tr key={s.id}>
      <td>{s.name}</td><td>{s.report?STATUS[s.report.status]:"Not started"}</td>
      <td><button type="button" className="button small" onClick={()=>openStudent(s)}>{editable(s.report)?(s.report?"Continue":"Write report"):"View"}</button></td></tr>)}</tbody></table></div>
@@ -165,8 +173,20 @@ export default function TermReports({code}){
    <div className="rem-resource-toolbar"><label>Show<select value={filter} onChange={e=>setFilter(e.target.value)}>
     {["submitted","reviewed","approved","returned","published","all"].map(s=><option key={s} value={s}>{s==="all"?"All":STATUS[s]} ({(data.queue||[]).filter(q=>s==="all"||q.status===s).length})</option>)}</select></label></div>
    {!queue.length&&<p className="ds-empty">No reports in this list.</p>}
+   {queue.length>1&&(()=>{const sel=queue.filter(q=>picked.includes(q.id));const run=async(step,ok,label)=>{
+     if(step==="approve"&&!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then approve.");return;}
+     const todo=sel.filter(ok);if(!todo.length){setNote("None of the selected reports can be "+label+" from here.");return;}
+     setBusy(true);let done=0;const failed=[];for(const q of todo){try{await call({action:"advance",reportId:q.id,step,comment:stepText[q.id]||""});done++;}catch(e){failed.push(q.student+": "+e.message);}}
+     setBusy(false);setPicked([]);await load();setNote(done+" reports "+label+"."+(failed.length?" Not done: "+failed.slice(0,3).join("; "):""));};
+    return <div className="rem-resource-toolbar" style={{position:"sticky",top:0,zIndex:5,background:"#fff",padding:"8px 0"}}>
+     <label><input type="checkbox" checked={sel.length===queue.length} onChange={e=>setPicked(e.target.checked?queue.map(q=>q.id):[])}/> Select all {queue.length}</label>
+     <span>{sel.length} selected</span>
+     {can("reports.review")&&<button type="button" className="button small secondary" disabled={busy||!sel.length} onClick={()=>run("review",q=>q.status==="submitted","reviewed")}>Mark selected reviewed</button>}
+     {can("reports.approve")&&<button type="button" className="button small" disabled={busy||!sel.length} onClick={()=>run("approve",q=>["submitted","reviewed"].includes(q.status),"signed and approved")}>Sign and approve selected</button>}
+     {can("reports.publish")&&<button type="button" className="button small secondary" disabled={busy||!sel.length} onClick={()=>run("publish",q=>q.status==="approved","published to families")}>Publish selected</button>}
+     <small>Open each report below to read it before you sign.</small></div>;})()}
    {queue.map(q=><details key={q.id} id={"rep-"+q.id} open={q.id===deep.current.report||undefined} ref={el=>{if(el&&q.id===deep.current.report&&!deep.current.scrolled){deep.current.scrolled=true;setTimeout(()=>el.scrollIntoView({behavior:"smooth",block:"start"}),100);}}} className="rem-resource-card" style={{marginBottom:10,scrollMarginTop:80,...(q.id===deep.current.report?{outline:"3px solid #f5b400"}:{})}}>
-    <summary><strong>{q.student}</strong> · {q.className} · Term {q.term_number} · {LEVEL[q.template]} · {STATUS[q.status]}</summary>
+    <summary><input type="checkbox" aria-label={"Select report for "+q.student} checked={picked.includes(q.id)} onClick={e=>e.stopPropagation()} onChange={e=>setPicked(e.target.checked?[...picked,q.id]:picked.filter(x=>x!==q.id))}/> <strong>{q.student}</strong> · {q.className} · Term {q.term_number} · {LEVEL[q.template]} · {STATUS[q.status]}</summary>
     {["secondary","tvet"].includes(q.template)&&<button type="button" className="button small secondary" onClick={()=>window.print()}>Print report preview / Save PDF</button>}
     <TermReportView report={q} student={q.student} studentCode={q.studentCode}
      className={q.className} yearName={data.year?.name} schoolName={data.school?.name}
