@@ -1,0 +1,83 @@
+# Copies the platform's keys from this repository's GitHub secrets into a Vercel project,
+# so a new Vercel project can be connected without anyone copying keys by hand.
+# Run it from the Actions tab: "Sync keys to Vercel" > Run workflow.
+name: Sync keys to Vercel
+on:
+  workflow_dispatch:
+    inputs:
+      vercel_project_id:
+        description: Vercel project ID
+        default: prj_rjPe9ymWsXSKknZ01lEdGU5eUCBJ
+        required: true
+      vercel_team_id:
+        description: Vercel team ID
+        default: team_gyB6uUCaALUBKn2gV9KiytTK
+        required: true
+      supabase_project_ref:
+        description: Supabase project ref
+        default: stgqhkhfpnqmsiyrvvhe
+        required: true
+      owner_email:
+        description: Platform owner email
+        default: betheresidential@gmail.com
+        required: true
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_NEW_TOKEN }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      PID: ${{ inputs.vercel_project_id }}
+      TID: ${{ inputs.vercel_team_id }}
+      REF: ${{ inputs.supabase_project_ref }}
+      OWNER_EMAIL: ${{ inputs.owner_email }}
+    steps:
+      - name: Check secrets
+        run: |
+          missing=""
+          for n in VERCEL_TOKEN SUPABASE_ACCESS_TOKEN SUPABASE_SECRET_KEY; do [ -n "${!n}" ] || missing="$missing $n"; done
+          if [ -n "$missing" ]; then echo "::error::Missing GitHub secrets:$missing (VERCEL_TOKEN is the secret named VERCEL_NEW_TOKEN)"; exit 1; fi
+      - name: Read keys from Supabase
+        run: |
+          set -euo pipefail
+          keys=$(curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF/api-keys")
+          pub=$(echo "$keys" | jq -r '[.[]|select(.type=="publishable")][0].api_key // empty')
+          [ -n "$pub" ] || pub=$(echo "$keys" | jq -r '[.[]|select(.name=="anon")][0].api_key // empty')
+          [ -n "$pub" ] || { echo "::error::No publishable key found for $REF"; exit 1; }
+          echo "::add-mask::$pub"
+          url="https://$REF.supabase.co"
+          users=$(curl -fsS -H "apikey: $SUPABASE_SECRET_KEY" "$url/auth/v1/admin/users?page=1&per_page=1000")
+          owner=$(echo "$users" | jq -r --arg e "$(echo "$OWNER_EMAIL" | tr 'A-Z' 'a-z')" '[.users[]|select((.email//""|ascii_downcase)==$e)][0].id // empty')
+          [ -n "$owner" ] || { echo "::error::Owner $OWNER_EMAIL not found in Supabase Auth"; exit 1; }
+          echo "PUB_KEY=$pub" >> "$GITHUB_ENV"
+          echo "OWNER_ID=$owner" >> "$GITHUB_ENV"
+          echo "SB_URL=$url" >> "$GITHUB_ENV"
+          echo "Found the publishable key and the platform owner."
+      - name: Write keys to Vercel
+        run: |
+          set -euo pipefail
+          put() {
+            body=$(jq -n --arg k "$1" --arg v "$2" --arg t "$3" '{key:$k,value:$v,type:$t,target:["production","preview"]}')
+            code=$(curl -sS -o /tmp/r -w '%{http_code}' -X POST -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
+              "https://api.vercel.com/v10/projects/$PID/env?teamId=$TID&upsert=true" -d "$body")
+            if [ "$code" -ge 300 ]; then echo "::error::$1 failed ($code): $(jq -r '.error.message // empty' /tmp/r)"; exit 1; fi
+            echo "$1 saved"
+          }
+          put NEXT_PUBLIC_SUPABASE_URL "$SB_URL" plain
+          put NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY "$PUB_KEY" plain
+          put PLATFORM_OWNER_USER_ID "$OWNER_ID" plain
+          put SUPABASE_SECRET_KEY "$SUPABASE_SECRET_KEY" encrypted
+          if [ -n "$BREVO_API_KEY" ]; then put BREVO_API_KEY "$BREVO_API_KEY" encrypted; fi
+      - name: Redeploy production
+        run: |
+          set -euo pipefail
+          dep=$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com/v6/deployments?projectId=$PID&teamId=$TID&limit=30" \
+            | jq -r '[.deployments[]|select(.meta.githubCommitRef=="feature/platform-demo-tenant-secure-purge-v1")][0].uid // empty')
+          if [ -z "$dep" ]; then echo "No production deployment yet; push a commit to deploy."; exit 0; fi
+          curl -fsS -o /dev/null -X POST -H "Authorization: Bearer $VERCEL_TOKEN" -H "Content-Type: application/json" \
+            "https://api.vercel.com/v13/deployments?teamId=$TID&forceNew=1" -d "$(jq -n --arg id "$dep" '{name:"rwanda-school-management-platform",deploymentId:$id,target:"production"}')"
+          echo "Redeploy started."
