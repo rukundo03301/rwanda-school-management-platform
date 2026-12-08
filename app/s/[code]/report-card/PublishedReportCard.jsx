@@ -129,7 +129,8 @@ export default function PublishedReportCard({code}){
    student={nursery.student_name} studentCode={nursery.student_code}
    className={nursery.class_name} yearName={nursery.academic_year}
    schoolName={school.name} schoolCode={school.code}
-   logoUrl={school.logoUrl} brandColor={school.primaryColor} tagline={school.tagline}/>}
+   logoUrl={school.logoUrl} brandColor={school.primaryColor} tagline={school.tagline}
+   yearTerms={nursery.yearTerms} district={school.district} email={school.email} phone={school.phone}/>}
   {report&&<article className="rep-paper" style={{"--report-brand":/^#[a-f0-9]{6}$/i.test(school.primaryColor||"")?school.primaryColor:"#204a78"}}>
    <div className="rep-print-header">
     <div className="rep-identity">
