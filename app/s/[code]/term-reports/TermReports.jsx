@@ -4,6 +4,7 @@ import {useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
 import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,TVET_CATEGORIES,DELIBERATION,categoryFor,cleanContent,contentProblems} from "../../../../lib/report-templates.mjs";
 import TermReportView from "../../../ui/TermReportView.jsx";
+import {applyMarkSources} from "../../../../lib/report-mark-sources.mjs";
 import SignaturePad from "../../../ui/SignaturePad.jsx";
 import "../../../ui/signature.css";
 const LEVEL={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
@@ -92,6 +93,11 @@ export default function TermReports({code}){
  useEffect(()=>{if(!note)return;const t=setTimeout(()=>setNote(""),8000);return()=>clearTimeout(t);},[note]);
  useEffect(()=>{if(open)setTimeout(()=>document.getElementById("tr-form")?.scrollIntoView({behavior:"smooth",block:"start"}),50);},[open]);
  // After a step succeeds its comment box is cleared, so the text is never reused for the next step.
+ // Pulls graded homework, quizzes and assessment marks into the empty cells of the open report.
+ const pull=async(studentId)=>{setBusy(true);setNote("");try{const d=await call({action:"marks",classId,studentId,term});const r=d.result;
+  const out=applyMarkSources(level,content,r.subjects,r.summary);setContent(out.content);
+  setNote(out.filled.length?"Filled "+out.filled.length+" cells from "+r.homework+" graded homework or quizzes and "+r.assessments+" assessment marks"+(r.window?" ("+r.window.from+" to "+r.window.to+")":" (no term dates set, so all class homework was used)")+". Check them, then save.":"No graded homework, quizzes or assessment marks were found for the empty cells"+(r.window?" in this term.":"."));}
+  catch(e){setNote(e.message);}finally{setBusy(false);}};
  const act=async(body,done)=>{setBusy(true);setNote("");try{await call(body);setNote(done);if(body.reportId)setStepText(t=>({...t,[body.reportId]:""}));await load();return true;}catch(e){setNote(e.message);return false;}finally{setBusy(false);}};
  if(error)return <main className="rem-resources"><section className="rem-resource-card" role="alert">{error}<p><button type="button" className="button" onClick={()=>{setError("");load();}}>Try again</button></p></section></main>;
  if(!data)return <main className="rem-resources"><p>Opening term reports…</p></main>;
@@ -129,6 +135,8 @@ export default function TermReports({code}){
       <h2>{s.name} · Term {term}</h2>
       {r?.status==="returned"&&<p className="rem-resource-banner">Returned to you: {r.return_reason}</p>}
       {editable(r)?<>
+       {["primary","secondary","tvet"].includes(level)&&<div className="rem-resource-toolbar"><button type="button" className="button secondary" disabled={busy} onClick={()=>pull(s.id)}>Fill marks from homework, quizzes and assessments</button>
+        <small>Only empty cells are filled. You can still type or change any mark.</small></div>}
        <ReportForm level={level} content={content} setContent={setContent}/>
        <div className="rem-resource-toolbar"><label>Days present<input {...inp} type="number" min={0} value={content.attendance?.present??""} onChange={e=>setContent({...content,attendance:{...content.attendance,present:e.target.value}})}/></label>
         <label>School days<input {...inp} type="number" min={0} value={content.attendance?.total??""} onChange={e=>setContent({...content,attendance:{...content.attendance,total:e.target.value}})}/></label></div>
