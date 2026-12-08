@@ -1,6 +1,7 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
 import {cleanContent,missingForSubmit} from "../../../../../lib/report-templates.mjs";
+import {summarizeMarks} from "../../../../../lib/report-mark-sources.mjs";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
 import {attachYearTerms,reportHeaderDetails} from "../../../../../lib/report-year-terms.mjs";
 import {getStaffSignature,signTermReport,clearSignature,withSignatures} from "../../../../../lib/signatures.mjs";
@@ -110,6 +111,38 @@ export async function POST(request,{params}){
   const {db,school,user}=ctx;
   const body=await request.json().catch(()=>({}));
   let result;
+  // Marks the school already holds for one learner: graded homework and quizzes, and the
+  // assessment marks book (unit tests, projects and group work, end-of-term exams).
+  if(body.action==="marks"){
+   const classId=validateUuid(body.classId,"class"),studentId=validateUuid(body.studentId,"student");
+   const term=Number(body.term);
+   if(![1,2,3].includes(term))throw new ApiError(400,"Choose term 1, 2 or 3");
+   if(!ctx.teachClasses.includes(classId))throw new ApiError(403,"You can only draft reports for classes you teach.");
+   const year=await checked(db.from("school_academic_years").select("id").eq("school_id",school.id).eq("status","current").maybeSingle());
+   if(!year)throw new ApiError(400,"Set the current academic year first");
+   const enrolled=await checked(db.from("school_student_enrollments").select("student_id").eq("school_id",school.id).eq("class_id",classId)
+    .eq("academic_year_id",year.id).eq("student_id",studentId).eq("status","active").maybeSingle());
+   if(!enrolled)throw new ApiError(404,"This student is not in the class");
+   const [links,termRow,credits]=await Promise.all([
+    checked(db.from("school_class_subjects").select("subject_id").eq("school_id",school.id).eq("class_id",classId).limit(60)),
+    checked(db.from("school_assessment_terms").select("id,begins_on,ends_on").eq("school_id",school.id).eq("academic_year_id",year.id).eq("term_number",term).maybeSingle()),
+    checked(db.from("school_curriculum_class_subjects").select("subject_id,module_credits").eq("school_id",school.id).eq("class_id",classId).limit(60))]);
+   const sids=links.map(l=>l.subject_id);
+   const subjectRows=sids.length?await checked(db.from("school_subjects").select("id,name,code").eq("school_id",school.id).in("id",sids)):[];
+   const creditBy=new Map(credits.map(c=>[c.subject_id,Number(c.module_credits)||null]));
+   let hq=db.from("school_homework").select("id,subject_id").eq("school_id",school.id).eq("class_id",classId).in("status",["published","closed"]);
+   if(termRow)hq=hq.gte("due_at",termRow.begins_on).lte("due_at",termRow.ends_on+"T23:59:59Z");
+   const hw=await checked(hq.limit(1000));
+   const subjectOf=new Map(hw.map(h=>[h.id,h.subject_id]));
+   const subs=hw.length?await checked(db.from("school_homework_submissions").select("homework_id,score,max_score").eq("school_id",school.id)
+    .eq("student_id",studentId).in("homework_id",hw.map(h=>h.id)).not("score","is",null).limit(1000)):[];
+   const marks=termRow?await checked(db.from("school_assessment_marks").select("subject_id,category,score,maximum_marks").eq("school_id",school.id)
+    .eq("term_id",termRow.id).eq("student_id",studentId).eq("class_id",classId).limit(1000)):[];
+   result={subjects:subjectRows.map(s=>({id:s.id,name:s.name,code:s.code||"",credits:creditBy.get(s.id)||null})),
+    summary:summarizeMarks({homework:subs.map(x=>({subject_id:subjectOf.get(x.homework_id),score:x.score,max_score:x.max_score})),marks}),
+    window:termRow?{from:termRow.begins_on,to:termRow.ends_on}:null,homework:subs.length,assessments:marks.length};
+   return Response.json({ok:true,result},{headers});
+  }
   if(body.action==="save"){
    const classId=validateUuid(body.classId,"class"),studentId=validateUuid(body.studentId,"student");
    const term=Number(body.term);
