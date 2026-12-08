@@ -1,6 +1,7 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {checked,jsonError} from "../../../../../lib/platform-server.js";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
+import {attachYearTerms,reportHeaderDetails} from "../../../../../lib/report-year-terms.mjs";
 import {withSignatures,cleanSignature,signPublishedReport} from "../../../../../lib/signatures.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -76,10 +77,10 @@ export async function GET(request,{params}){
   // Term reports for every level: same verified-link scope, published only, never drafts.
   let nurseryReports=[];
   if(studentIds.length){
-    const rows=await withSignatures(db,await checked(db.from("school_term_reports")
+    const rows=await attachYearTerms(db,school.id,await withSignatures(db,await checked(db.from("school_term_reports")
       .select("id,student_id,class_id,academic_year_id,term_number,template,content,teacher_comment,reviewer_comment,headteacher_comment,published_at")
       .eq("school_id",school.id).eq("status","published")
-      .in("student_id",studentIds).order("published_at",{ascending:false}).limit(100)));
+      .in("student_id",studentIds).order("published_at",{ascending:false}).limit(100))),{publishedOnly:true});
     if(rows.length){
       const uniq=a=>[...new Set(a)];
       const [kids,classes,years]=await Promise.all([
@@ -97,21 +98,22 @@ export async function GET(request,{params}){
         reviewer_comment:r.reviewer_comment||"",headteacher_comment:r.headteacher_comment||"",
         teacher_signature:r.teacher_signature||null,headteacher_signature:r.headteacher_signature||null,
         parent_signature:r.parent_signature||null,student_signature:r.student_signature||null,
-        photo:photos.get(r.student_id)||null,status:"published"}));
+        photo:photos.get(r.student_id)||null,yearTerms:r.year_terms||[],status:"published"}));
     }
   }
   // Branding comes from the published website only. A private draft logo or
     // colour is never returned here, because this endpoint answers any signed-in
     // user of an active school (with an empty report list when they are unlinked).
     const branding=await checked(db.from("platform_school_sites")
-      .select("logo_url,primary_color,is_published,tagline").eq("school_id",school.id).maybeSingle());
+      .select("logo_url,primary_color,is_published,tagline,contact_email,contact_phone").eq("school_id",school.id).maybeSingle());
     const live=branding?.is_published===true?branding:null;
   // All results are already filtered by verified parent-child link or
   // the student's unique school-issued identity.
   return Response.json({
     school:{name:school.name,code:school.school_code,
       logoUrl:live?.logo_url||null,
-      primaryColor:live?.primary_color||"#204a78",tagline:live?.tagline||""},
+      primaryColor:live?.primary_color||"#204a78",tagline:live?.tagline||"",
+      ...(await reportHeaderDetails(db,school.id,live))},
     reports,nurseryReports,role:isParent?"parent":isStudent?"student":"unlinked"
   },{headers:{"Cache-Control":"private, no-store"}});
  }catch(e){return jsonError(e)}
