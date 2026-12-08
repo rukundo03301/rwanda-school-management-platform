@@ -2,6 +2,7 @@ import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
 import {cleanContent,missingForSubmit} from "../../../../../lib/report-templates.mjs";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
+import {attachYearTerms,reportHeaderDetails} from "../../../../../lib/report-year-terms.mjs";
 import {getStaffSignature,signTermReport,clearSignature,withSignatures} from "../../../../../lib/signatures.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -43,11 +44,12 @@ export async function GET(request,{params}){
   // Read school-specific branding from the tenant record, not a shared default logo.
   // Only published school branding is used in printable institutional reports.
   const site=await checked(db.from("platform_school_sites")
-   .select("logo_url,primary_color,is_published,tagline").eq("school_id",school.id).maybeSingle());
+   .select("logo_url,primary_color,is_published,tagline,contact_email,contact_phone").eq("school_id",school.id).maybeSingle());
   const publishedBrand=site?.is_published===true?site:null;
   const out={me:{owner,perms,teacher:teachClasses.length>0,hasSignature:await hasSignature(db,school,user)},year,
    school:{name:school.name,code:school.school_code,logoUrl:publishedBrand?.logo_url||null,
-    primaryColor:publishedBrand?.primary_color||"#1E3A8A",tagline:publishedBrand?.tagline||""},
+    primaryColor:publishedBrand?.primary_color||"#1E3A8A",tagline:publishedBrand?.tagline||"",
+    ...(await reportHeaderDetails(db,school.id,publishedBrand))},
    classes:classes.map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:c.level_band}))};
   const term=Number(url.searchParams.get("term")||1);
   const classId=url.searchParams.get("classId");
@@ -59,26 +61,30 @@ export async function GET(request,{params}){
     checked(db.from("school_student_enrollments").select("student_id").eq("school_id",school.id).eq("class_id",cid)
      .eq("academic_year_id",year.id).eq("status","active").limit(200)),
     checked(db.from("school_class_subjects").select("subject_id").eq("school_id",school.id).eq("class_id",cid).limit(50)),
-    checked(db.from("school_term_reports").select("id,student_id,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,template,published_at")
+    checked(db.from("school_term_reports").select("id,student_id,academic_year_id,term_number,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,template,published_at")
      .eq("school_id",school.id).eq("class_id",cid).eq("academic_year_id",year.id).eq("term_number",term).limit(200))
    ]);
    const ids=enr.map(e=>e.student_id);
    const students=ids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",ids)):[];
-   const subjectRows=subjects.length?await checked(db.from("school_subjects").select("id,name").eq("school_id",school.id).in("id",subjects.map(s=>s.subject_id))):[];
+   const subjectRows=subjects.length?await checked(db.from("school_subjects").select("id,name,code").eq("school_id",school.id).in("id",subjects.map(s=>s.subject_id))):[];
    const byStudent=new Map((await withSignatures(db,reports)).map(r=>[r.student_id,r]));
+   const earlier=cls?.level_band==="tvet"?await attachYearTerms(db,school.id,ids.map(id=>({template:"tvet",student_id:id,academic_year_id:year.id,term_number:term}))):[];
+   const earlierBy=new Map(earlier.map(e=>[e.student_id,e.year_terms||[]]));
    const photos=await studentPhotoUrls(db,school.id,students.map(s=>s.id));
    out.classView={id:cid,level:cls?.level_band,term,subjects:subjectRows.map(s=>s.name).sort(),
-    students:students.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>({id:s.id,name:nameOf(s),code:s.student_code,photo:photos.get(s.id)||null,report:byStudent.get(s.id)||null}))};
+    // TVET modules keep their RTB code so the report can group them (CCM, GEN, specific).
+    modules:subjectRows.map(s=>({name:s.name,code:s.code||""})).sort((a,b)=>(a.code||a.name).localeCompare(b.code||b.name)),
+    students:students.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>({id:s.id,name:nameOf(s),code:s.student_code,photo:photos.get(s.id)||null,yearTerms:earlierBy.get(s.id)||[],report:byStudent.get(s.id)||null}))};
   }
   if(perms.length&&year){
-   const queue=await checked(db.from("school_term_reports").select("id,student_id,class_id,term_number,template,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,drafted_by,updated_at,published_at")
+   const queue=await checked(db.from("school_term_reports").select("id,student_id,class_id,academic_year_id,term_number,template,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,drafted_by,updated_at,published_at")
     .eq("school_id",school.id).eq("academic_year_id",year.id).in("status",["submitted","reviewed","approved","published","returned"])
     .order("updated_at",{ascending:false}).limit(500));
    const sids=[...new Set(queue.map(q=>q.student_id))];
    const students=sids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",sids)):[];
    const sm=new Map(students.map(s=>[s.id,nameOf(s)])),studentCodes=new Map(students.map(s=>[s.id,s.student_code])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
    const photos=await studentPhotoUrls(db,school.id,sids);
-   out.queue=(await withSignatures(db,queue)).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null}));
+   out.queue=(await attachYearTerms(db,school.id,await withSignatures(db,queue))).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null,yearTerms:q.year_terms||[]}));
   }
   if(owner){
    const members=await checked(db.from("school_memberships").select("auth_user_id,role").eq("school_id",school.id).eq("active",true)
