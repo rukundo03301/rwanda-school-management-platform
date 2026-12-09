@@ -192,3 +192,6 @@ li>.ds-item.ds-go{display:flex}
 .ds-web{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.55);color:#fff;font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}
 .ds-web:hover{background:rgba(255,255,255,.14)}
 @media(max-width:760px){.ds-web{display:none}}
+/* Admin shortcuts are links, not buttons: give them the same clickable chip look inside the workspace. */
+.pf-body .school-admin-sidebar a.school-admin-nav-link{display:inline-flex!important;align-items:center;gap:6px;padding:8px 14px!important;border-radius:999px!important;background:#eef3fb!important;color:#243b63!important;font-weight:600;font-size:13px;text-decoration:none;opacity:1!important}
+.pf-body .school-admin-sidebar a.school-admin-nav-link:hover,.pf-body .school-admin-sidebar a.school-admin-nav-link:focus-visible{background:#dfe9fb!important;color:#14305e!important}
