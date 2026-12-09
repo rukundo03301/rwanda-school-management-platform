@@ -74,7 +74,7 @@ test("teacher, school approver and published parent/student views all use the sa
  assert.match(teacher,/schoolName=\{data\.school\?\.name\}/);
  assert.match(teacher,/logoUrl=\{data\.school\?\.logoUrl\}/);
  assert.match(teacher,/Print draft \/ Save PDF/);
- assert.match(family,/\["secondary","tvet"\]\.includes\(nursery\?\.template\)&&<TermReportView/);
+ assert.match(family,/\["primary","secondary","tvet"\]\.includes\(nursery\?\.template\)&&<TermReportView/);
  assert.match(family,/brandColor=\{school\.primaryColor\}/);
  assert.match(api,/from\("platform_school_sites"\)/);
  assert.match(api,/publishedBrand=site\?\.is_published===true\?site:null/);
