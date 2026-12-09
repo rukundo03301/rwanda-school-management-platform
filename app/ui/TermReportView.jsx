@@ -1,6 +1,7 @@
 import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,SCALE_TEXT} from "../../lib/report-templates.mjs";
 import SecondaryReportTemplate from "./SecondaryReportTemplate.jsx";
 import TvetReportTemplate from "./TvetReportTemplate.jsx";
+import PrimaryReportTemplate from "./PrimaryReportTemplate.jsx";
 import {SignatureLine} from "./SignaturePad.jsx";
 const label=(list,v)=>(list.find(([k])=>k===v)||[,v||"Not recorded"])[1];
 const cell={padding:"6px 8px",borderBottom:"1px solid #e3e9f2",textAlign:"left",verticalAlign:"top",whiteSpace:"normal",overflowWrap:"break-word"};
@@ -12,6 +13,10 @@ export default function TermReportView({report,student,studentCode,className,sch
   studentCode={studentCode} className={className} schoolName={schoolName}
   schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo}/>;
  if(t==="tvet"&&!bare)return <TvetReportTemplate report={report} student={student}
+  studentCode={studentCode} className={className} schoolName={schoolName}
+  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} tagline={tagline}
+  yearTerms={yearTerms||report.yearTerms||report.year_terms} district={district} email={email} phone={phone}/>;
+ if(t==="primary"&&!bare)return <PrimaryReportTemplate report={report} student={student}
   studentCode={studentCode} className={className} schoolName={schoolName}
   schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} tagline={tagline}
   yearTerms={yearTerms||report.yearTerms||report.year_terms} district={district} email={email} phone={phone}/>;

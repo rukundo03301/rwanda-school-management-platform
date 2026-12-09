@@ -65,3 +65,7 @@
   box-shadow:none!important;padding:0!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .tvr-grid tr,.tvr-boxes,.tvr-sigs{break-inside:avoid}
 }
+/* Primary report: subject column plus 11 numeric columns (3 terms x CA/Exam/Total, annual avg and grade). */
+.tvr-pgrid col.c-name{width:23%}.tvr-pgrid col.c-n{width:7%}
+.tvr-primary .tvr-grid{font-size:9.4px}.tvr-primary .tvr-grid td{padding:3.5px 2px}
+.tvr-primary .tvr-grid tfoot th{font-size:8px}
