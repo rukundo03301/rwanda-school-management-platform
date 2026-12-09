@@ -2,6 +2,8 @@
 import {useCallback,useEffect,useState} from "react";
 import {browserSupabase} from "../../../../lib/client.js";
 import {SCHOOL_ADMIN_ACTIONS} from "../../../../lib/school-admin-permissions.mjs";
+import {ADMISSIONS_ACTIONS} from "../../../../lib/school-admissions-permissions.mjs";
+import {BASE_ROLES,REPORT_WORKFLOW,roleLabel} from "../../../../lib/school-custom-roles.mjs";
 const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
 
 const SECTIONS=[
@@ -35,6 +37,14 @@ function Permissions({value,onChange,disabled=false}) {
      <span className="switch-track" aria-hidden="true"/>
    </label></td></tr>)}</tbody></table></div>;
 }
+function Checks({items,value,onChange,label}){
+ return <fieldset className="role-checks"><legend>{label}</legend>{items.map(p=><label key={p.id} className="role-check">
+  <input type="checkbox" checked={(value||[]).includes(p.id)} onChange={e=>onChange(e.target.checked?[...(value||[]),p.id]:(value||[]).filter(x=>x!==p.id))}/>
+  <span>{p.title||p.label}</span></label>)}</fieldset>;
+}
+const ADMIN_TITLE=Object.fromEntries([...SCHOOL_ADMIN_ACTIONS.map(a=>[a.id,a.title]),...ADMISSIONS_ACTIONS.map(a=>[a.id,a.label]),...REPORT_WORKFLOW.map(a=>[a.id,a.label])]);
+function roleSummary(r){const all=[...(r.adminPermissions||[]),...(r.admissionsPermissions||[]),...(r.reportPermissions||[])];
+ return all.length?all.map(x=>ADMIN_TITLE[x]||x).join(" · "):"Sign-in and their own workspace only";}
 function Metric({title,value,description}){return <div className="school-admin-metric">
  <small>{title}</small><strong>{value}</strong><span>{description}</span></div>;}
 
@@ -88,7 +98,7 @@ export default function SchoolAdmin({code}){
    try{
      const response=await call(body);
      setModal(null);setForm({});
-     setMessage(body.action==="member.invite"?
+     setMessage(body.action==="role.suggested"?"Suggested roles added. Open any role to change it.":body.action==="role.save"?"Role saved. Everyone holding it has the updated access.":body.action==="member.customRole"?"Job role saved and access applied.":body.action==="member.invite"?
        "Invitation saved. "+(response.result?.mailStatus==="provider_accepted"?
         "The email provider accepted the invitation.":"The recipient can use their school login link; email delivery was not confirmed."):
        "School record updated successfully.");
@@ -194,13 +204,36 @@ export default function SchoolAdmin({code}){
        <div className="school-admin-section-head"><div><h2>School team</h2><p className="muted">Only people approved for this school appear here.</p></div>
          {allowed("people.invite")&&<button className="button" onClick={()=>open("invite",{role:owner?"school_admin":"teacher",permissions:[]})}>+ Invite colleague</button>}
        </div>
-       <section className="panel"><div className="table-wrap"><table>
-         <thead><tr><th>Account</th><th>Role</th><th>Status</th><th>Access</th><th>Actions</th></tr></thead>
-         <tbody>{data.team.map(m=><tr key={m.auth_user_id+"#"+m.role}>
-           <td><strong>{m.email||"Verified school member"}</strong><div className="micro">{m.auth_user_id.slice(0,8)}…</div></td>
-           <td>{m.role.replaceAll("_"," ")}</td><td><span className="school-admin-state">{m.active?"Active":"Revoked"}</span></td>
+       <section className="panel school-roles">
+         <div className="school-admin-section-head"><div><h2>School roles</h2>
+           <p className="muted">Every school has its own jobs. Create a role once (Bursar, Librarian, Deputy Headteacher...), choose what it can do, then give it to people.</p></div>
+           {owner&&data.customRolesReady!==false&&<div className="row">
+             <button className="button secondary" disabled={busy} onClick={()=>act({action:"role.suggested"})}>Add suggested roles</button>
+             <button className="button" onClick={()=>open("role",{baseRole:"staff",adminPermissions:[],admissionsPermissions:[],reportPermissions:[]})}>+ New role</button></div>}
+         </div>
+         {data.customRolesReady===false&&<div className="notice info">Custom roles are being switched on for this school. They will appear here shortly.</div>}
+         <div className="role-grid">
+           {BASE_ROLES.map(([k,l])=><div key={k} className="role-card system"><small>Built-in</small><strong>{l}</strong>
+             <span>{data.team.filter(m=>m.role===k&&m.active).length} people</span></div>)}
+           {(data.customRoles||[]).map(r=><button type="button" key={r.id} className="role-card" disabled={!owner}
+             onClick={()=>open("role",{...r})} title={owner?"Edit this role":""}>
+             <small>{roleLabel(r.baseRole)}</small><strong>{r.name}</strong>
+             <span>{data.team.filter(m=>m.customRoleId===r.id&&m.active).length} people</span>
+             <em>{roleSummary(r)}</em></button>)}
+         </div>
+         {data.customRolesReady!==false&&!(data.customRoles||[]).length&&<p className="muted">No custom roles yet. Use "Add suggested roles" for common school jobs or create your own.</p>}
+       </section>
+       <section className="panel"><div className="table-wrap"><table className="team-table">
+         <thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Access</th><th>Actions</th></tr></thead>
+         <tbody>{data.team.map(m=><tr key={m.auth_user_id+"#"+m.role} className="clickable" tabIndex={0}
+           onClick={e=>{if(e.target.closest("button"))return;open("person",{member:m,customRoleId:m.customRoleId||""});}}
+           onKeyDown={e=>{if(e.key==="Enter")open("person",{member:m,customRoleId:m.customRoleId||""});}}>
+           <td><strong>{m.name||m.email||"School member"}</strong><div className="micro">{m.name?m.email:m.auth_user_id.slice(0,8)+"…"}</div></td>
+           <td>{m.customRole?<><strong>{m.customRole}</strong><div className="micro">{roleLabel(m.role)}</div></>:roleLabel(m.role)}</td>
+           <td><span className="school-admin-state">{m.active?"Active":"Revoked"}</span></td>
            <td>{m.role==="school_admin"?(m.permissions||[]).length+" permissions":m.role==="school_owner"?"School ownership":"Role-scoped"}</td>
            <td><div className="row">
+             {owner&&m.active&&m.role!=="school_owner"&&data.customRolesReady!==false&&<button className="button small" onClick={()=>open("person",{member:m,customRoleId:m.customRoleId||""})}>Set role</button>}
              {owner&&m.role==="school_admin"&&m.active&&<button className="button small secondary" onClick={()=>open("permissions",{member:m,permissions:[...(m.permissions||[])],reason:""})}>Edit switches</button>}
              {allowed("people.manage")&&!owner&&m.role==="school_admin"?null:
                allowed("people.manage")&&m.active&&m.role!=="school_owner"&&m.auth_user_id!==actor.id?
@@ -211,7 +244,7 @@ export default function SchoolAdmin({code}){
        <section className="panel"><h2>Invitation queue</h2>
          <div className="table-wrap"><table><thead><tr><th>Email</th><th>Role</th><th>State</th><th>Expires</th></tr></thead>
          <tbody>{data.invites.map(inv=><tr key={inv.id}>
-           <td>{inv.email}</td><td>{inv.role.replaceAll("_"," ")}</td><td>{inv.status}</td><td>{DATE(inv.expires_at)}</td>
+           <td>{inv.email}</td><td>{inv.customRole?inv.customRole+" ("+roleLabel(inv.role)+")":roleLabel(inv.role)}</td><td>{inv.status}</td><td>{DATE(inv.expires_at)}</td>
          </tr>)}</tbody></table>{!data.invites.length&&<Empty name="No invitations" hint="New approved invitations will appear here."/>}</div>
        </section>
      </>}
@@ -245,17 +278,21 @@ export default function SchoolAdmin({code}){
      </section>}
      <p className="school-admin-footer">School-specific management · No SaaS subscription or private platform billing data.</p>
    </main>
-   {modal&&<Dialog title={({invite:"Invite school colleague",permissions:"Edit administrator permissions",revoke:"Revoke school access",
+   {modal&&<Dialog title={({invite:"Invite school colleague",role:form.id?"Edit role":"New school role",person:form.member?.name||form.member?.email||"School member",permissions:"Edit administrator permissions",revoke:"Revoke school access",
      year:"Create academic year",class:"Create class",subject:"Create subject",assignment:"Assign subject to class"})[modal]} close={()=>{setModal(null);setError("");}}>
      {error&&<div className="notice error" role="alert">{error}</div>}
-     {modal==="invite"&&<form onSubmit={e=>{e.preventDefault();act({action:"member.invite",email:form.email,role:form.role,permissions:form.permissions||[]});}}>
+     {modal==="invite"&&<form onSubmit={e=>{e.preventDefault();act({action:"member.invite",email:form.email,role:form.role,permissions:form.permissions||[],customRoleId:form.customRoleId||null});}}>
        <p className="muted">An invitation is valid for 14 days and can only be claimed by the verified recipient at this school.</p>
        <Field label="Colleague email"><input className="input" required type="email" autoComplete="email" value={form.email||""} onChange={e=>setForm({...form,email:e.target.value})}/></Field>
-       <Field label="School role"><select className="input" value={form.role} onChange={e=>setForm({...form,role:e.target.value,permissions:[]})}>
+       <Field label="School role"><select className="input" value={form.role} onChange={e=>setForm({...form,role:e.target.value,permissions:[],customRoleId:""})}>
          {owner&&<option value="school_admin">School Administrator</option>}
          <option value="teacher">Teacher</option><option value="staff">School Staff</option>
        </select></Field>
-       {form.role==="school_admin"&&<><h3>Administrator permission table</h3>
+       {owner&&(data.customRoles||[]).some(r=>r.baseRole===form.role)&&<Field label="Job role (optional)"><select className="input" value={form.customRoleId||""} onChange={e=>setForm({...form,customRoleId:e.target.value})}>
+         <option value="">None, set it later</option>
+         {(data.customRoles||[]).filter(r=>r.baseRole===form.role).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+       </select></Field>}
+       {form.role==="school_admin"&&!form.customRoleId&&<><h3>Administrator permission table</h3>
          <Permissions value={form.permissions||[]} onChange={(permission,on)=>setForm({
            ...form,permissions:on?[...(form.permissions||[]),permission]:(form.permissions||[]).filter(x=>x!==permission)
          })}/></>}
@@ -272,6 +309,47 @@ export default function SchoolAdmin({code}){
          value={form.reason||""} onChange={e=>setForm({...form,reason:e.target.value})}/></Field>
        <button className="button" disabled={busy} type="submit">Save ON/OFF permissions</button>
      </form>}
+     {modal==="role"&&<form onSubmit={e=>{e.preventDefault();act({action:"role.save",id:form.id||undefined,name:form.name,description:form.description||"",
+       baseRole:form.baseRole,adminPermissions:form.adminPermissions||[],admissionsPermissions:form.admissionsPermissions||[],reportPermissions:form.reportPermissions||[]});}}>
+       <Field label="Role name"><input className="input" required minLength={2} maxLength={60} placeholder="e.g. Bursar, Librarian, Deputy Headteacher" value={form.name||""} onChange={e=>setForm({...form,name:e.target.value})}/></Field>
+       <Field label="What this person does (optional)"><input className="input" maxLength={300} value={form.description||""} onChange={e=>setForm({...form,description:e.target.value})}/></Field>
+       <Field label="Account type"><select className="input" value={form.baseRole} onChange={e=>setForm({...form,baseRole:e.target.value,adminPermissions:[],admissionsPermissions:[]})}>
+         {BASE_ROLES.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></Field>
+       <p className="micro">Administrators can be given management switches. Teachers get their classes. Staff get their own workspace.</p>
+       {form.baseRole==="school_admin"&&<>
+         <Checks label="School management" items={SCHOOL_ADMIN_ACTIONS} value={form.adminPermissions} onChange={v=>setForm({...form,adminPermissions:v})}/>
+         <Checks label="Admissions and families" items={ADMISSIONS_ACTIONS} value={form.admissionsPermissions} onChange={v=>setForm({...form,admissionsPermissions:v})}/></>}
+       <Checks label="Term reports" items={REPORT_WORKFLOW} value={form.reportPermissions} onChange={v=>setForm({...form,reportPermissions:v})}/>
+       <div className="row" style={{justifyContent:"space-between"}}>
+         <button className="button" type="submit" disabled={busy}>{busy?"Saving…":form.id?"Save role":"Create role"}</button>
+         {form.id&&<button className="button secondary danger" type="button" disabled={busy} onClick={()=>{if(window.confirm("Remove the role "+form.name+"? People keep their account and current switches."))act({action:"role.archive",id:form.id});}}>Remove role</button>}
+       </div>
+     </form>}
+     {modal==="person"&&<div className="person-card">
+       <dl className="person-facts">
+         <dt>Name</dt><dd>{form.member.name||"Not given"}</dd>
+         <dt>Sign-in</dt><dd>{form.member.email||"—"}</dd>
+         <dt>Account type</dt><dd>{roleLabel(form.member.role)}</dd>
+         <dt>Job role</dt><dd>{form.member.customRole||"None"}</dd>
+         <dt>Status</dt><dd>{form.member.active?"Active":"Revoked"}</dd>
+         <dt>Joined</dt><dd>{DATE(form.member.joined_at)}</dd>
+         {form.member.role==="school_admin"&&<><dt>Management switches</dt><dd>{(form.member.permissions||[]).map(x=>ADMIN_TITLE[x]||x).join(", ")||"None"}</dd></>}
+       </dl>
+       {owner&&form.member.active&&form.member.role!=="school_owner"&&data.customRolesReady!==false&&<form onSubmit={e=>{e.preventDefault();
+         act({action:"member.customRole",userId:form.member.auth_user_id,customRoleId:form.customRoleId||null});}}>
+         <Field label="Job role"><select className="input" value={form.customRoleId||""} onChange={e=>setForm({...form,customRoleId:e.target.value})}>
+           <option value="">None</option>
+           {(data.customRoles||[]).filter(r=>r.baseRole===form.member.role).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+         </select></Field>
+         {form.customRoleId&&<p className="micro">{roleSummary((data.customRoles||[]).find(r=>r.id===form.customRoleId)||{})}</p>}
+         {!(data.customRoles||[]).some(r=>r.baseRole===form.member.role)&&<p className="micro">No {roleLabel(form.member.role).toLowerCase()} roles yet. <button type="button" className="linklike" onClick={()=>open("role",{baseRole:form.member.role,adminPermissions:[],admissionsPermissions:[],reportPermissions:[]})}>Create one</button></p>}
+         <div className="row">
+           <button className="button" type="submit" disabled={busy}>Save job role</button>
+           {form.member.role==="school_admin"&&<button type="button" className="button secondary" onClick={()=>open("permissions",{member:form.member,permissions:[...(form.member.permissions||[])],reason:""})}>Edit switches</button>}
+           {allowed("people.manage")&&form.member.auth_user_id!==actor.id&&<button type="button" className="button secondary danger" onClick={()=>open("revoke",{member:form.member,reason:""})}>Revoke access</button>}
+         </div>
+       </form>}
+     </div>}
      {modal==="revoke"&&<form onSubmit={e=>{e.preventDefault();act({action:"member.revoke",
        userId:form.member.auth_user_id,role:form.member.role,reason:form.reason});}}>
        <p>Revoke this person's <strong>{form.member.role.replaceAll("_"," ")}</strong> access to <strong>{school.name}</strong>?</p>
