@@ -155,7 +155,7 @@ export default function TermReports({code}){
         <button type="button" className="button" disabled={busy||contentProblems(level,content).length>0} onClick={async()=>{if(!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then submit.");return;}if(await act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment,submit:true},"Report signed and submitted for review."))setOpen(null);}}>Sign and submit for review</button>
         <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button>
        </div>
-       <h3>Preview</h3>{["secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print draft / Save PDF</button>}<TermReportView
+       <h3>Preview</h3>{["primary","secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print draft / Save PDF</button>}<TermReportView
         report={{template:level,content:cleanContent(level,content,[]),teacher_comment:comment,term_number:term,status:"draft"}}
         student={s.name} studentCode={s.code} className={cv?.name||data.classes.find(x=>x.id===classId)?.name||""}
         yearName={data.year?.name} schoolName={data.school?.name} schoolCode={data.school?.code}
@@ -164,7 +164,7 @@ export default function TermReports({code}){
       </>:<><TermReportView report={{...r,term_number:term}} student={s.name} studentCode={s.code}
         className={data.classes.find(x=>x.id===classId)?.name||""} yearName={data.year?.name}
         schoolName={data.school?.name} schoolCode={data.school?.code} logoUrl={data.school?.logoUrl}
-        brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone}/>{["secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print / Save PDF</button>} <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
+        brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone}/>{["primary","secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print / Save PDF</button>} <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
      </section>;})()}
    </>}
   </section>}
