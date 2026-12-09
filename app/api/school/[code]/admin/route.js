@@ -26,10 +26,18 @@ function allowedInvitedRole(role){
 const ROLE_COLS="id,name,description,base_role,admin_permissions,admissions_permissions,report_permissions,active,created_at";
 const roleOut=r=>({id:r.id,name:r.name,description:r.description,baseRole:r.base_role,adminPermissions:r.admin_permissions||[],
  admissionsPermissions:r.admissions_permissions||[],reportPermissions:r.report_permissions||[]});
-const missingTable=e=>/school_(custom_roles|member_custom_roles|invite_custom_roles)/.test(String(e?.message||""))&&/(does not exist|schema cache|Could not find)/i.test(String(e?.message||""));
 const ROLES_NOT_READY="Custom roles are being switched on for this school. Try again in a few minutes.";
+const missingTable=e=>!!e?.notReady;
+// Custom role tables arrive with a database update; until then the page keeps working without them.
+async function rq(promise){
+ const {data,error}=await promise;
+ if(!error)return data;
+ if(/^(42P01|PGRST20[0-9])$/.test(String(error.code||""))||/does not exist|schema cache|Could not find the table/i.test(String(error.message||""))){
+  const e=new ApiError(503,ROLES_NOT_READY);e.notReady=true;throw e;}
+ return checked(Promise.resolve({data,error}));
+}
 async function customRole(db,schoolId,id){
- const row=await checked(db.from("school_custom_roles").select(ROLE_COLS).eq("school_id",schoolId).eq("id",validateUuid(id,"role")).eq("active",true).maybeSingle());
+ const row=await rq(db.from("school_custom_roles").select(ROLE_COLS).eq("school_id",schoolId).eq("id",validateUuid(id,"role")).eq("active",true).maybeSingle());
  if(!row)throw new ApiError(404,"That role no longer exists in this school");
  return row;
 }
@@ -43,7 +51,7 @@ async function applyCustomRole(db,school,actor,target,role,reason){
    p_permissions:role.admissions_permissions||[],p_reason:reason,p_actor:actor.id}));
  }
  await checked(db.rpc("school_set_report_roles",{p_school:school.id,p_target:target,p_permissions:role.report_permissions||[],p_actor:actor.id}));
- await checked(db.from("school_member_custom_roles").upsert({school_id:school.id,auth_user_id:target,custom_role_id:role.id,
+ await rq(db.from("school_member_custom_roles").upsert({school_id:school.id,auth_user_id:target,custom_role_id:role.id,
   assigned_by:actor.id,assigned_at:new Date().toISOString()},{onConflict:"school_id,auth_user_id"}));
 }
 async function assertSchoolRow(db,table,schoolId,id){
@@ -120,9 +128,9 @@ export async function GET(request,{params}){
     data.customRolesReady=true;data.customRoles=[];
     try{
       const [defs,held,inviteRoles]=await Promise.all([
-        checked(db.from("school_custom_roles").select(ROLE_COLS).eq("school_id",school.id).eq("active",true).order("name").limit(200)),
-        checked(db.from("school_member_custom_roles").select("auth_user_id,custom_role_id").eq("school_id",school.id).limit(1000)),
-        checked(db.from("school_invite_custom_roles").select("invite_id,custom_role_id").eq("school_id",school.id).limit(1000))]);
+        rq(db.from("school_custom_roles").select(ROLE_COLS).eq("school_id",school.id).eq("active",true).order("name").limit(200)),
+        rq(db.from("school_member_custom_roles").select("auth_user_id,custom_role_id").eq("school_id",school.id).limit(1000)),
+        rq(db.from("school_invite_custom_roles").select("invite_id,custom_role_id").eq("school_id",school.id).limit(1000))]);
       data.customRoles=defs.map(roleOut);
       const byRole=new Map(defs.map(r=>[r.id,r]));
       const holder=new Map(held.map(h=>[h.auth_user_id,h.custom_role_id]));
@@ -137,7 +145,7 @@ export async function GET(request,{params}){
         data.invites=invites.map(i=>({...i,customRole:byRole.get(invRole.get(i.id))?.name||""}));
       }
       data.team=data.team.map(m=>{const r=byRole.get(holder.get(m.auth_user_id));return {...m,customRoleId:r?.id||null,customRole:r?.name||""};});
-    }catch(e){if(!missingTable(e))throw e;data.customRolesReady=false;}
+    }catch(e){if(!missingTable(e))console.error("custom roles unavailable",e?.message||e);data.customRolesReady=false;}
     const admins=data.team.filter(m=>m.role==="school_admin");
     if(admins.length){
       const grants=await checked(db.from("school_admin_permissions")
@@ -208,7 +216,7 @@ export async function POST(request,{params}){
       mailStatus=mailError?"provider_rejected_or_existing_user":"provider_accepted";
     }
     if(custom){const inviteId=result?.invite_id||result?.id;
-      if(inviteId)await checked(db.from("school_invite_custom_roles").upsert({invite_id:inviteId,school_id:school.id,custom_role_id:custom.id},{onConflict:"invite_id"}));}
+      if(inviteId)await rq(db.from("school_invite_custom_roles").upsert({invite_id:inviteId,school_id:school.id,custom_role_id:custom.id},{onConflict:"invite_id"}));}
     result={...result,email,mailStatus,loginPath};
   }else if(action==="admin.permissions"){
     requireSchoolOwner(actor);
@@ -240,35 +248,35 @@ export async function POST(request,{params}){
       if(body.id){
         const before=await customRole(db,school.id,body.id);
         if(before.base_role!==role.baseRole){
-          const held=await checked(db.from("school_member_custom_roles").select("auth_user_id").eq("school_id",school.id).eq("custom_role_id",before.id).limit(1));
+          const held=await rq(db.from("school_member_custom_roles").select("auth_user_id").eq("school_id",school.id).eq("custom_role_id",before.id).limit(1));
           if(held.length)throw new ApiError(409,"People hold this role, so its account type cannot change. Create a new role instead.");
         }
-        result=await checked(db.from("school_custom_roles").update(row).eq("school_id",school.id).eq("id",before.id).select(ROLE_COLS).single());
+        result=await rq(db.from("school_custom_roles").update(row).eq("school_id",school.id).eq("id",before.id).select(ROLE_COLS).single());
         // Everyone holding the role receives the updated switches.
-        const held=await checked(db.from("school_member_custom_roles").select("auth_user_id").eq("school_id",school.id).eq("custom_role_id",before.id).limit(500));
+        const held=await rq(db.from("school_member_custom_roles").select("auth_user_id").eq("school_id",school.id).eq("custom_role_id",before.id).limit(500));
         for(const h of held)await applyCustomRole(db,school,actor,h.auth_user_id,result,"Custom role "+result.name+" updated");
       }else{
-        result=await checked(db.from("school_custom_roles").insert({...row,created_by:actor.id}).select(ROLE_COLS).single());
+        result=await rq(db.from("school_custom_roles").insert({...row,created_by:actor.id}).select(ROLE_COLS).single());
       }
-    }catch(e){if(missingTable(e))throw new ApiError(503,ROLES_NOT_READY);if(/duplicate|unique/i.test(String(e?.message)))throw new ApiError(409,"A role with this name already exists");throw e;}
+    }catch(e){if(missingTable(e))throw new ApiError(503,ROLES_NOT_READY);if(e?.status===409)throw new ApiError(409,"A role with this name already exists");throw e;}
     await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_saved",{id:result.id,name:result.name});
     result=roleOut(result);
   }else if(action==="role.suggested"){
     requireSchoolOwner(actor);
     try{
-      const have=await checked(db.from("school_custom_roles").select("name").eq("school_id",school.id).eq("active",true).limit(200));
+      const have=await rq(db.from("school_custom_roles").select("name").eq("school_id",school.id).eq("active",true).limit(200));
       const names=new Set(have.map(r=>r.name.toLowerCase()));
       const add=SUGGESTED_ROLES.filter(r=>!names.has(r.name.toLowerCase())).map(r=>({school_id:school.id,name:r.name,description:r.description,base_role:r.baseRole,
         admin_permissions:r.adminPermissions,admissions_permissions:r.admissionsPermissions,report_permissions:r.reportPermissions,created_by:actor.id}));
-      if(add.length)await checked(db.from("school_custom_roles").insert(add));
+      if(add.length)await rq(db.from("school_custom_roles").insert(add));
       result={added:add.length};
     }catch(e){if(missingTable(e))throw new ApiError(503,ROLES_NOT_READY);throw e;}
     await schoolAdminAudit(db,school.id,actor.id,"people.custom_roles_suggested",{added:result.added});
   }else if(action==="role.archive"){
     requireSchoolOwner(actor);
     const role=await customRole(db,school.id,body.id);
-    await checked(db.from("school_member_custom_roles").delete().eq("school_id",school.id).eq("custom_role_id",role.id));
-    await checked(db.from("school_custom_roles").update({active:false,updated_at:new Date().toISOString()}).eq("school_id",school.id).eq("id",role.id));
+    await rq(db.from("school_member_custom_roles").delete().eq("school_id",school.id).eq("custom_role_id",role.id));
+    await rq(db.from("school_custom_roles").update({active:false,updated_at:new Date().toISOString()}).eq("school_id",school.id).eq("id",role.id));
     await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_removed",{id:role.id,name:role.name});
     result={removed:role.id};
   }else if(action==="member.customRole"){
@@ -277,7 +285,7 @@ export async function POST(request,{params}){
     const memberships=await checked(db.from("school_memberships").select("role").eq("school_id",school.id).eq("auth_user_id",target).eq("active",true).in("role",["school_admin","teacher","staff"]));
     if(!memberships.length)throw new ApiError(404,"Choose an active member of this school");
     if(!body.customRoleId){
-      try{await checked(db.from("school_member_custom_roles").delete().eq("school_id",school.id).eq("auth_user_id",target));}
+      try{await rq(db.from("school_member_custom_roles").delete().eq("school_id",school.id).eq("auth_user_id",target));}
       catch(e){if(missingTable(e))throw new ApiError(503,ROLES_NOT_READY);throw e;}
       await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_cleared",{target});
       result={cleared:true};
