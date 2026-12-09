@@ -3,7 +3,7 @@ import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platfo
 import {cleanContent,missingForSubmit} from "../../../../../lib/report-templates.mjs";
 import {summarizeMarks} from "../../../../../lib/report-mark-sources.mjs";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
-import {attachYearTerms,reportHeaderDetails} from "../../../../../lib/report-year-terms.mjs";
+import {attachYearTerms,reportHeaderDetails,YEAR_TEMPLATES} from "../../../../../lib/report-year-terms.mjs";
 import {getStaffSignature,signTermReport,clearSignature,withSignatures} from "../../../../../lib/signatures.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -69,7 +69,7 @@ export async function GET(request,{params}){
    const students=ids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",ids)):[];
    const subjectRows=subjects.length?await checked(db.from("school_subjects").select("id,name,code").eq("school_id",school.id).in("id",subjects.map(s=>s.subject_id))):[];
    const byStudent=new Map((await withSignatures(db,reports)).map(r=>[r.student_id,r]));
-   const earlier=cls?.level_band==="tvet"?await attachYearTerms(db,school.id,ids.map(id=>({template:"tvet",student_id:id,academic_year_id:year.id,term_number:term}))):[];
+   const earlier=YEAR_TEMPLATES.includes(cls?.level_band)?await attachYearTerms(db,school.id,ids.map(id=>({template:cls.level_band,student_id:id,academic_year_id:year.id,term_number:term}))):[];
    const earlierBy=new Map(earlier.map(e=>[e.student_id,e.year_terms||[]]));
    const photos=await studentPhotoUrls(db,school.id,students.map(s=>s.id));
    out.classView={id:cid,level:cls?.level_band,term,subjects:subjectRows.map(s=>s.name).sort(),
