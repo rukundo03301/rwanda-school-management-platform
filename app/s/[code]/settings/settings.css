@@ -71,3 +71,9 @@
 .st-show{display:flex!important;align-items:center;gap:6px}
 @media (max-width:700px){.st-media{grid-template-columns:1fr}.st-ad{grid-template-columns:1fr}}
 .st-form input[type=color]{height:42px;padding:3px 6px;cursor:pointer}
+
+/* Fit a laptop screen: settings tables wrap long text (e.g. a teacher's many
+   subjects) instead of stretching the whole page sideways. */
+.st-main{grid-template-columns:minmax(0,1fr)}
+.st-main .ds-panel{min-width:0;overflow-x:auto}
+.st-table th,.st-table td{white-space:normal}
