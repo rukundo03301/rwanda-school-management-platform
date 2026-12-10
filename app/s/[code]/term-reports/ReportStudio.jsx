@@ -88,7 +88,7 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
   const locked=[];setRows(merge(rows,out.updates,locked));
   const msgs=[...out.problems,...(locked.length?["Already submitted, not changed: "+locked.join(", ")+"."]:[])];
   setProblems(msgs);const n=Object.values(out.updates).reduce((a,u)=>a+Object.keys(u.marks).length+(u.comment?1:0),0);
-  setNote(n?"Added "+n+" values"+(msgs.length?". Some rows need attention, see the list above the grid.":"."):"Nothing was added. Check the list above the grid.");
+  setNote(n?"Added "+n+(n===1?" value":" values")+(msgs.length?". Some rows need attention, see the list above the grid.":"."):"Nothing was added. Check the list above the grid.");
  };
  const onCellPaste=(e,r,c)=>{const text=e.clipboardData.getData("text");if(!/[\t\n]/.test(text.trim()))return;e.preventDefault();applyTable(parseTable(text),{r,c});};
  const setMark=(id,col,v)=>setRows(rs=>({...rs,[id]:{...rs[id],marks:{...rs[id].marks,[col]:v}}}));
@@ -121,8 +121,8 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
    for(const r of res)if(!r.ok)errors[r.studentId]=r.error;
    setRowErrors(errors);await reload();
    const sent=res.filter(r=>r.ok&&r.status==="submitted").length,kept=res.filter(r=>r.ok&&r.status!=="submitted").length;
-   setNote(submit?sent+" reports signed by you and sent to the head of school for review and signature."+(kept?" "+kept+" kept as drafts because marks or comments are missing.":"")+(Object.keys(errors).length?" See the rows marked in red.":"")
-    :kept+" drafts saved."+(Object.keys(errors).length?" Some rows need fixing, marked in red.":""));
+   setNote(submit?sent+(sent===1?" report":" reports")+" signed by you and sent to the head of school for review and signature."+(kept?" "+kept+" kept as drafts because marks or comments are missing.":"")+(Object.keys(errors).length?" See the rows marked in red.":"")
+    :kept+(kept===1?" draft saved.":" drafts saved.")+(Object.keys(errors).length?" Some rows need fixing, marked in red.":""));
   }catch(e){setNote(e.message);}finally{setBusy("");}
  };
 
