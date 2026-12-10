@@ -206,6 +206,19 @@ export default function PlatformPage() {
   function open(mode,payload={}){
     setModal(mode);setForm(payload);setPurgePreview(null);setError("");setNotice("");
   }
+  // Support access: become an owner of the school to help it; end it when done.
+  async function supportAccess(tenant,on){
+    if(!window.confirm(on?"Enter "+tenant.name+" as a school owner?\n\nYou get full owner access to help them. The school sees you as an owner, and it is recorded in the audit log. End it when you are done.":"End your support access to "+tenant.name+"?"))return;
+    setBusy(true);setError("");setNotice("");
+    const w=on?window.open("about:blank","_blank"):null;
+    try{
+      const r=(await api({action:"tenant.supportAccess",schoolId:tenant.id,on})).result;
+      await refresh();
+      if(on){if(w)w.location.href=r.path;else window.location.href=r.path;}
+      setNotice(on?"Support access is on for "+tenant.name+". End it from the same menu when you are done.":"Support access ended for "+tenant.name+".");
+    }catch(e){if(w)w.close();setError(e.message);}
+    finally{setBusy(false);}
+  }
   async function previewPurge(tenant){
     setBusy(true);setError("");setNotice("");
     try{
@@ -311,7 +324,7 @@ async function action(body,endpoint="/api/platform"){
         </div>:null}/>
         <div className="panel">
           <div className="panel-header"><div className="row"><input aria-label="Search tenants" className="input" style={{width:260}} placeholder="Search school, ID or owner" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Tenant status" className="input" style={{width:150}} value={filter} onChange={e=>setFilter(e.target.value)}>{["all",...Object.keys(LIFECYCLE)].map(s=><option key={s} value={s}>{s.replaceAll("_"," ")}</option>)}</select></div><span className="muted">{tenants.length} results</span></div>
-          <TenantTable onProfile={openProfile} stats={data.schoolStats||{}} tenants={tenants} feeTerms={data.feeTerms||[]} canManage={allowed("tenants.lifecycle")} canRecord={allowed("billing.record")} canBrand={allowed("tenants.brand")} canPurge={data.actor.isOwner} onPurge={previewPurge} onViewAs={data.actor.isOwner?(t)=>open("viewAs",{tenant:t}):null} onAddress={data.actor.isOwner?(t)=>open("address",{tenant:t,subdomain:t.subdomain||""}):null} onLogins={data.actor.isOwner?(t)=>open("logins",{tenant:t}):null} onState={(t)=>open("state",{tenant:t})} onPaid={(t)=>open("paid",{tenant:t,paidOn:kigaliDate(),amountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||""})} onTerms={(t)=>open("terms",{tenant:t,monthlyAmountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||"",firstDueOn:data.feeTerms.find(f=>f.school_id===t.id)?.next_due_on||kigaliDate()})} onBrand={(t)=>open("brand",{tenant:t,...siteForm(data.sites.find(x=>x.school_id===t.id))})}/>
+          <TenantTable onProfile={openProfile} stats={data.schoolStats||{}} tenants={tenants} feeTerms={data.feeTerms||[]} canManage={allowed("tenants.lifecycle")} canRecord={allowed("billing.record")} canBrand={allowed("tenants.brand")} canPurge={data.actor.isOwner} onPurge={previewPurge} onViewAs={data.actor.isOwner?(t)=>open("viewAs",{tenant:t}):null} supportSchools={data.supportSchools||[]} onSupport={data.actor.isOwner?supportAccess:null} onAddress={data.actor.isOwner?(t)=>open("address",{tenant:t,subdomain:t.subdomain||""}):null} onLogins={data.actor.isOwner?(t)=>open("logins",{tenant:t}):null} onState={(t)=>open("state",{tenant:t})} onPaid={(t)=>open("paid",{tenant:t,paidOn:kigaliDate(),amountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||""})} onTerms={(t)=>open("terms",{tenant:t,monthlyAmountRwf:data.feeTerms.find(f=>f.school_id===t.id)?.monthly_fee_rwf||"",firstDueOn:data.feeTerms.find(f=>f.school_id===t.id)?.next_due_on||kigaliDate()})} onBrand={(t)=>open("brand",{tenant:t,...siteForm(data.sites.find(x=>x.school_id===t.id))})}/>
           {(data.totals.tenants>=200)&&<p className="micro">Showing latest 200 tenants. Server pagination is required before large-scale production use.</p>}
         </div>
       </>}
@@ -587,7 +600,7 @@ function siteForm(site) {
     contactEmail:site?.contact_email||"",contactPhone:site?.contact_phone||"",isPublished:Boolean(site?.is_published)};
 }
 function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord,canBrand,
-  canInvite,canPurge,onInvite,onPurge,onViewAs,onAddress,onLogins,onState,onPaid,onTerms,onBrand}) {
+  canInvite,canPurge,onInvite,onPurge,onViewAs,onAddress,onLogins,onState,onPaid,onTerms,onBrand,onSupport,supportSchools=[]}) {
   const prov={kigali:"Kigali City",northern:"Northern Province",southern:"Southern Province",eastern:"Eastern Province",western:"Western Province"};
   const lvl={nursery:"Nursery",primary:"Primary",secondary:"Secondary",college:"College / University"};
   return <div className="table-wrap pm-nowrap"><table>
@@ -603,6 +616,9 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
         <td>{terms?.next_due_on?<><PayBadge due={terms.next_due_on}/><div className="micro">{terms.next_due_on}</div></>:<span className="pm-badge none">No fee set</span>}</td>
         <td><div className="row"><a className="button small" href={t.status==="active"&&t.subdomain?"https://"+t.subdomain+".sfkgsn.com":"/s/"+t.school_code} target="_blank" rel="noreferrer" title="Opens the school's public website">Open website</a>
           <RowMenu items={[
+            onSupport&&!supportSchools.includes(t.id)&&{label:"Enter as school owner (support)",onClick:()=>onSupport(t,true)},
+            onSupport&&supportSchools.includes(t.id)&&{label:"Open school as owner",href:"/s/"+t.school_code+(t.status==="onboarding"?"/setup":"/home")},
+            onSupport&&supportSchools.includes(t.id)&&{label:"End support access",onClick:()=>onSupport(t,false)},
             onViewAs&&{label:"View as a member",onClick:()=>onViewAs(t)},
             onLogins&&{label:"Issue logins",onClick:()=>onLogins(t)},
             onAddress&&{label:"School web address",onClick:()=>onAddress(t)},
