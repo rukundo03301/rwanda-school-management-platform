@@ -71,3 +71,24 @@ test("an uploaded workbook imports into the Report Studio grid by Student ID", a
   assert.equal(updates.s1?.comment, "Good work");
   assert.ok(problems.some((p) => /STU-00000002/.test(p)), "unknown student is reported, not silently added");
 });
+
+test("uses the marks sheet even when an instructions sheet comes first", async () => {
+  const wb = `<workbook xmlns:r="r"><sheets><sheet name="How to use" sheetId="2" r:id="rId2"/><sheet name="Marks" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const rels = `<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>`;
+  const help = `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>1. Fill in the marks</t></is></c></row></sheetData></worksheet>`;
+  const rows = await xlsxToRows(makeZip({"xl/workbook.xml": wb, "xl/_rels/workbook.xml.rels": rels,
+    "xl/sharedStrings.xml": SHARED, "xl/worksheets/sheet1.xml": SHEET, "xl/worksheets/sheet2.xml": help}));
+  assert.equal(rows[0][0], "Student ID");
+  assert.equal(rows[1][2], "27");
+});
+
+test("a title row above the headings is skipped and row numbers still match Excel", () => {
+  const columns = studioColumns("tvet", [{id: "m1", name: "Maths", code: "MAT101"}], {});
+  const gridRows = [{studentId: "s1", code: "STU-00000001", name: "Uwase Aline", marks: {}, comment: ""}];
+  const matrix = [["L3 Term 1 marks", "", "", ""], ["", "", "", ""],
+    ["Student ID", "Student name", "Maths (MAT101) FA /100", "Teacher comment"],
+    ["STU-00000001", "Uwase Aline", "27", "Good"], ["STU-00000009", "Nobody", "5", ""]];
+  const {updates, problems} = importTable(matrix, columns, gridRows);
+  assert.equal(String(Object.values(updates.s1.marks)[0]), "27");
+  assert.ok(problems.some((p) => p.startsWith("Row 5:")), problems.join(" | "));
+});
