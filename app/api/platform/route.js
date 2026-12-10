@@ -90,6 +90,12 @@ export async function GET(request) {
         .select("school_id,tagline,about_text,announcement,logo_url,hero_url,primary_color,contact_email,contact_phone,is_published")
         .limit(200));
     }
+    if (actor.isOwner) {
+      // Schools where the platform owner has switched on support access (an owner membership of their own).
+      const mine = await checked(db.from("school_memberships").select("school_id")
+        .eq("auth_user_id", actor.id).eq("role", "school_owner").eq("active", true));
+      data.supportSchools = (mine || []).map((m) => m.school_id);
+    }
     if (can("tenants.read")) {
       data.onboardingReviews = await checked(db.from("school_onboarding").select("school_id,review_requested_at,current_step")
         .not("review_requested_at","is",null)
@@ -368,6 +374,29 @@ export async function POST(request) {
       const pass=createViewAsPass({ownerId:actor.id,userId,schoolCode:school.school_code,role,name});
       await audit(db,actor,"tenant.view_as",schoolId,{userId,role});
       result={...pass,code:school.school_code,role,name,path:school.status==="active"?schoolWorkspacePath(school.school_code,role):"/s/"+school.school_code+"/setup"};
+    } else if (action === "tenant.supportAccess") {
+      // Support access: the platform owner becomes an owner of this school (a real, visible, audited
+      // membership) to help it, and removes it again when done. Works from the console or the school sign-in.
+      requireOwner(actor);
+      const q=db.from("platform_schools").select("id,school_code,name,status,owner_email");
+      const school=body.schoolId?await checked(q.eq("id",validateUuid(body.schoolId,"school")).maybeSingle())
+        :/^RW-SCH-\d{6,16}$/.test(String(body.schoolCode||""))?await checked(q.eq("school_code",body.schoolCode).maybeSingle()):null;
+      if(!school)throw new ApiError(404,"School not found");
+      const on=body.on!==false;
+      if(on){
+        if(!["onboarding","active"].includes(school.status))throw new ApiError(403,"This school is not open right now");
+        await checked(db.from("school_memberships").upsert({school_id:school.id,auth_user_id:actor.id,role:"school_owner",active:true},{onConflict:"school_id,auth_user_id,role"}));
+      }else{
+        if(String(school.owner_email||"").toLowerCase()===String(actor.email||"").toLowerCase())
+          throw new ApiError(409,"You are this school's registered owner, so your owner access stays.");
+        const {error}=await db.from("school_memberships").delete().eq("school_id",school.id).eq("auth_user_id",actor.id).eq("role","school_owner");
+        // Rows made while helping may still point at the membership: then it is switched off instead.
+        if(error)await checked(db.from("school_memberships").update({active:false}).eq("school_id",school.id).eq("auth_user_id",actor.id).eq("role","school_owner"));
+      }
+      await checked(db.from("school_admin_audit").insert({school_id:school.id,actor_id:actor.id,
+        event:on?"platform.support_access_on":"platform.support_access_off",metadata:{by:"platform_owner"}}));
+      await audit(db,actor,on?"tenant.support_access_on":"tenant.support_access_off",school.id,{});
+      result={code:school.school_code,on,path:on?"/s/"+school.school_code+(school.status==="onboarding"?"/setup":"/home"):null};
     } else if (action === "school.subdomain") {
       requireOwner(actor);
       const schoolId=validateUuid(body.schoolId,"school");
