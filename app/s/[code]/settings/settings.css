@@ -77,3 +77,8 @@
 .st-main{grid-template-columns:minmax(0,1fr)}
 .st-main .ds-panel{min-width:0;overflow-x:auto}
 .st-table th,.st-table td{white-space:normal}
+.st-table th,.st-table td{overflow-wrap:normal;word-break:normal}
+.st-table td small{overflow-wrap:anywhere}
+.st-table .button{white-space:nowrap}
+.st-teachers th:first-child,.st-teachers td:first-child{width:220px;min-width:180px}
+.st-teachers th:last-child,.st-teachers td:last-child{width:190px;min-width:170px}
