@@ -243,7 +243,7 @@ export default function SchoolAdmin({code}){
            onClick={e=>{if(e.target.closest("button"))return;open("person",{member:m,customRoleId:m.customRoleId||""});}}
            onKeyDown={e=>{if(e.key==="Enter")open("person",{member:m,customRoleId:m.customRoleId||""});}}>
            <td><strong>{m.name||m.email||"School member"}</strong><div className="micro">{m.name?m.email:m.auth_user_id.slice(0,8)+"…"}</div></td>
-           <td>{m.customRole?<><strong>{m.customRole}</strong><div className="micro">{roleLabel(m.role)}</div></>:roleLabel(m.role)}</td>
+           <td>{m.customRole?<><strong>{m.customRole}</strong><div className="micro">{roleLabel(m.role)}</div></>:roleLabel(m.role)}{m.platformSupport&&<div className="micro">Platform support</div>}</td>
            <td><span className="school-admin-state">{m.active?"Active":"Off"}</span></td>
            <td>{m.role==="school_admin"?(m.permissions||[]).length+" permissions":m.role==="school_owner"?"School ownership":"Role-scoped"}</td>
            <td><div className="row">
