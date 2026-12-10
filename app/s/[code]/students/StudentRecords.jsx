@@ -4,6 +4,8 @@ import {useRouter,useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
 import {Icon} from "../../../ui/DashboardShell.jsx";
 import "./students.css";
+// Date-only values (birthdays, due dates) are read as text: new Date() shifts them a day west of UTC.
+const dmy=v=>{const [y,m,d]=String(v||"").slice(0,10).split("-");return y&&m&&d?d+"/"+m+"/"+y:"";};
 
 // Student Records: every pupil's school fees and the school checklist (uniform, card, exam papers...)
 // on one page. The list shows who is complete; opening a pupil shows everything about them.
@@ -122,7 +124,7 @@ function Portfolio({code,d,s,act,busy,back}){
   <button className="sr-back" onClick={back}><Icon name="down" size={16}/> All students</button>
   <section className={"sr-hero "+(allGood?"good":"todo")}>
    {s.photo?<img className="sr-avatar sr-photo" src={s.photo} alt={"Photo of "+s.name}/>:<span className="sr-avatar">{s.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("")}</span>}
-   <div><h2>{s.name}</h2><p>{s.code} · {s.className}{s.dateOfBirth?" · Born "+new Date(s.dateOfBirth).toLocaleDateString("en-GB"):""}</p></div>
+   <div><h2>{s.name}</h2><p>{s.code} · {s.className}{s.dateOfBirth?" · Born "+dmy(s.dateOfBirth):""}</p></div>
    <div className="sr-verdict">{allGood?<><Icon name="check"/> Everything is complete</>:<><Icon name="alert"/> {[s.done<s.total?(s.total-s.done)+" checklist item"+(s.total-s.done===1?"":"s")+" missing":null,f&&f.balance>0?rwf(f.balance)+" fees owed":null].filter(Boolean).join(" · ")}</>}</div>
   </section>
   <div className="sr-grid">
@@ -131,7 +133,7 @@ function Portfolio({code,d,s,act,busy,back}){
      <div className="sr-money"><div><small>Billed</small><b>{rwf(f.billed)}</b></div><div><small>Paid</small><b className="pos">{rwf(f.paid)}</b></div><div><small>Still owed</small><b className={f.balance>0?"neg":"pos"}>{rwf(f.balance)}</b></div></div>
      {f.overdue>0&&<p className="sr-alert">{rwf(f.overdue)} is past the due date.</p>}
      {f.invoices?.length?<table className="sr-table"><thead><tr><th>Bill</th><th>Due</th><th>Amount</th><th>Owed</th></tr></thead><tbody>
-      {f.invoices.map(x=><tr key={x.id}><td>{x.description}<br/><small className="muted">{x.number}{x.term?" · "+x.term:""}</small></td><td>{new Date(x.dueOn).toLocaleDateString("en-GB")}</td><td>{rwf(x.amount)}</td>
+      {f.invoices.map(x=><tr key={x.id}><td>{x.description}<br/><small className="muted">{x.number}{x.term?" · "+x.term:""}</small></td><td>{dmy(x.dueOn)}</td><td>{rwf(x.amount)}</td>
        <td>{x.balance===0?<span className="sr-paid">Paid</span>:<span className={"sr-owe"+(x.late?" late":"")}>{rwf(x.balance)}</span>}</td></tr>)}
      </tbody></table>:<p className="muted">No fee bills for this pupil yet.</p>}
      <a className="button secondary small" href={"/s/"+code+"/home?tab=finance"}>Open fees and payments</a></>}
