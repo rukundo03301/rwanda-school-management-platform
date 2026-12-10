@@ -127,7 +127,9 @@ export default function SchoolFees({code}){
    ||(invoiceStatus==="settled"&&i.status==="issued"&&i.balances.fully_paid)
    ||(invoiceStatus==="cancelled"&&i.status==="cancelled"));
  });
- const parentIds=parent?(data?.pupils||[]).map(p=>p.id):[];
+ // Only the caller's own verified children: a school operator also receives the whole roster.
+ const myChildren=parent?(data?.pupils||[]).filter(p=>p.linked):[];
+ const parentIds=myChildren.map(p=>p.id);
  const parentInvoices=invoices.filter(i=>parentIds.includes(i.student_id)&&i.status==="issued");
  const parentDue=parentInvoices.reduce((a,i)=>a+BigInt(i.balances.balance_rwf),0n);
  const parentBilled=parentInvoices.reduce((a,i)=>a+BigInt(i.amount_rwf),0n);
@@ -135,6 +137,8 @@ export default function SchoolFees({code}){
  const parentWaived=parentInvoices.reduce((a,i)=>a+BigInt(i.balances.waived_rwf),0n);
  const isPartial=data?.limitations.partialLists;
  const selectedFees=fees.filter(f=>f.status==="active");
+ // The invoice pupil list shows only pupils in the chosen fee's class (the database checks it too).
+ const feeClassId=fees.find(f=>f.id===form?.feeId)?.class_id||null;
  const modalTitles={
   fee:"Create school fee",feeDisable:"Deactivate fee schedule",
   issue:"Issue student invoice",batch:"Issue class or year invoices",
@@ -307,7 +311,7 @@ export default function SchoolFees({code}){
   {tab==="family"&&parent&&<>
    <div className="fee-section-actions"><div><h2>Only your linked children's invoices</h2>
     <p>Other pupils' financial records are never included. A submitted payment reference remains pending until reviewed by the school.</p></div></div>
-   {(data.pupils||[]).map(p=><section className="fee-panel fee-family-section" key={p.id}>
+   {myChildren.map(p=><section className="fee-panel fee-family-section" key={p.id}>
     <div className="fee-family-head"><div className="fee-family-avatar">🎓</div>
      <div><h2>{p.name}</h2><p>Student ID {p.studentCode}</p></div></div>
     <div className="table-wrap"><table><thead><tr><th>Invoice</th><th>Fee</th><th>Total</th><th>Verified paid</th><th>Balance</th><th>Due</th><th>Status</th><th>Action</th></tr></thead>
@@ -321,7 +325,7 @@ export default function SchoolFees({code}){
      </tr>)}</tbody></table>
      {!parentInvoices.some(i=>i.student_id===p.id)&&<Empty title="No issued fees" description="Your school has not yet issued an invoice for this pupil."/>}</div>
    </section>)}
-   {!data.pupils.length&&<Empty title="No active verified family links" description="Your school must verify your guardian relationship before invoices appear."/>}
+   {!myChildren.length&&<Empty title="No active verified family links" description="Your school must verify your guardian relationship before invoices appear."/>}
    <div className="fee-callout">This page does not initiate an MTN MoMo or Airtel Money transfer. Only enter a reference for money already paid through an officially confirmed school payment channel. The school will independently verify the claim.</div>
   </>}
   {tab==="receipts"&&(has("finance.read")||parent)&&<>
@@ -383,7 +387,7 @@ export default function SchoolFees({code}){
     <Field label="Enrolled student"><select className="input" required value={form.studentId||""}
      onChange={e=>setForm({...form,studentId:e.target.value})}>
      <option value="">Select student</option>
-     {data.pupils.filter(p=>p.active&&p.classId).map(p=><option key={p.id} value={p.id}>{p.name} · {p.studentCode}</option>)}</select></Field>
+     {data.pupils.filter(p=>p.active&&p.classId&&(!feeClassId||p.classId===feeClassId)).map(p=><option key={p.id} value={p.id}>{p.name} · {p.studentCode}</option>)}</select></Field>
     <p>School membership, active enrollment, class eligibility and duplicates are rechecked in the database. The appropriate school permissions are required.</p>
     <button className="button" disabled={busy||!form.feeId||!form.studentId} type="submit">Issue RWF invoice</button>
    </form>}
