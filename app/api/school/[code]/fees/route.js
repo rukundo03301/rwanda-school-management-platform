@@ -81,12 +81,18 @@ export async function GET(request,{params}){
   const pupilRecords=invoiceAccess&&studentIds.length?await checked(db.from("school_students")
    .select("id,student_code,first_name,last_name,status")
    .eq("school_id",school.id).in("id",studentIds).limit(2000)):[];
-  const pupils=invoiceAccess?pupilRecords.map(p=>({
+  // linked marks the caller's own verified children, so a school operator who is
+  // also a parent sees only their own children on the family statement.
+  const pupils=invoiceAccess?[...pupilRecords.map(p=>({
    id:p.id,studentCode:p.student_code,
    name:p.first_name+" "+p.last_name,active:p.status==="active",
-   classId:studentRows.find(e=>e.student_id===p.id)?.class_id||null
-  })):linkedStudents.map(p=>({
-   id:p.id,studentCode:p.student_code,name:p.first_name+" "+p.last_name
+   classId:studentRows.find(e=>e.student_id===p.id)?.class_id||null,
+   linked:childSet.has(p.id)
+  })),...linkedStudents.filter(s=>!pupilRecords.some(p=>p.id===s.id)).map(p=>({
+   id:p.id,studentCode:p.student_code,name:p.first_name+" "+p.last_name,
+   active:true,classId:null,linked:true
+  }))]:linkedStudents.map(p=>({
+   id:p.id,studentCode:p.student_code,name:p.first_name+" "+p.last_name,linked:true
   }));
   const invoiceIds=invoicesAll.map(i=>i.id);
   let payments=[],receipts=[],credits=[];
