@@ -177,7 +177,7 @@ export default function TermReports({code}){
      if(step==="approve"&&!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then approve.");return;}
      const todo=sel.filter(ok);if(!todo.length){setNote("None of the selected reports can be "+label+" from here.");return;}
      setBusy(true);let done=0;const failed=[];for(const q of todo){try{await call({action:"advance",reportId:q.id,step,comment:stepText[q.id]||""});done++;}catch(e){failed.push(q.student+": "+e.message);}}
-     setBusy(false);setPicked([]);await load();setNote(done+" reports "+label+"."+(failed.length?" Not done: "+failed.slice(0,3).join("; "):""));};
+     setBusy(false);setPicked([]);await load();setNote(done+(done===1?" report ":" reports ")+label+"."+(failed.length?" Not done: "+failed.slice(0,3).join("; "):""));};
     return <div className="rem-resource-toolbar" style={{position:"sticky",top:0,zIndex:5,background:"#fff",padding:"8px 0"}}>
      <label><input type="checkbox" checked={sel.length===queue.length} onChange={e=>setPicked(e.target.checked?queue.map(q=>q.id):[])}/> Select all {queue.length}</label>
      <span>{sel.length} selected</span>
