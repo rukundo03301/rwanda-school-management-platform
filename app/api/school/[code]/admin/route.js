@@ -366,7 +366,7 @@ export async function POST(request,{params}){
     for(const u of usernameCandidates(first,last,current)){
       const {error}=await db.auth.admin.updateUserById(m.target,{email:staffLoginEmail(school.school_code,u),email_confirm:true});
       if(!error){username=u;break;}
-      if(!ALREADY_TAKEN(error))throw new ApiError(502,"The username could not be changed. "+(error.code||""));
+      if(!ALREADY_TAKEN(error))throw new ApiError(502,"The username could not be changed. "+[error.status,error.code,error.message].filter(Boolean).join(" "));
     }
     if(!username)throw new ApiError(409,"No free username for this name");
     await schoolAdminAudit(db,school.id,actor.id,"people.login_username_changed",{target:m.target,from:current,to:username});
