@@ -195,7 +195,8 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
    <tbody>{list.map((r,ri)=>{const k=rank[r.studentId];const b=k?bandFor(k.pct):"";return <tr key={r.studentId} className={(r.locked?"rs-locked ":"")+(rowErrors[r.studentId]?"rs-err":"")}>
     <td className="rs-sticky"><input type="checkbox" disabled={r.locked} aria-label={"Select "+r.name} checked={chosen.includes(r.studentId)}
      onChange={e=>setChosen(e.target.checked?[...chosen,r.studentId]:chosen.filter(x=>x!==r.studentId))}/> <span>{r.name}<small>{r.code}{r.status?" · "+STATUS[r.status]:""}</small>
-     {rowErrors[r.studentId]&&<em>{rowErrors[r.studentId]}</em>}</span>
+     {rowErrors[r.studentId]&&<em>{rowErrors[r.studentId]}</em>}
+     {r.status==="returned"&&byId.get(r.studentId)?.report?.return_reason&&<em>Returned: {byId.get(r.studentId).report.return_reason}</em>}</span>
      <button type="button" className="rs-prev" onClick={()=>setPreview(r.studentId)}>Preview</button></td>
     <td className="rs-num">{k?k.pct+"%":"—"}</td><td className="rs-num">{k?k.position+" / "+k.of:"—"}</td>
     <td>{b&&<span className={"rs-band rs-band-"+b.replace(/\s/g,"").toLowerCase()}>{b}</span>}</td>
