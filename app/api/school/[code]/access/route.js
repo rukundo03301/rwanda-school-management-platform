@@ -55,7 +55,8 @@ export async function GET(request,{params}){
   // to anyone without an authorized school-scoped membership.
   return Response.json({
     school:{name:school.name,school_code:school.school_code,status:school.status},
-    roles,levels,ownerInvitePending,authEmail:user.email,displayName:displayName||String(user.email||"").split("@")[0]
+    roles,levels,ownerInvitePending,authEmail:user.email,
+    platformOwner:!request.headers.get("x-view-as")&&!!process.env.PLATFORM_OWNER_USER_ID&&user.id.toLowerCase()===process.env.PLATFORM_OWNER_USER_ID.trim().toLowerCase(),displayName:displayName||String(user.email||"").split("@")[0]
   },{headers:{"Cache-Control":"no-store"}});
  }catch(e){return jsonError(e)}
 }
