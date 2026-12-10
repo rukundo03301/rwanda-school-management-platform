@@ -2,9 +2,9 @@ import {
   schoolAdminContext,requireSchoolPermission,requireSchoolOwner,
   validatedAdminPermissions,schoolAdminText,schoolAdminAudit,schoolAdminCan
 } from "../../../../../lib/school-admin.mjs";
-import {ApiError,checked,validateUuid,jsonError} from "../../../../../lib/platform-server.js";
+import {ApiError,checked,validateUuid,jsonError,supabaseConfig} from "../../../../../lib/platform-server.js";
 import {normalizeCustomRole,SUGGESTED_ROLES} from "../../../../../lib/school-custom-roles.mjs";
-import {generatePassword,usernameCandidates,staffLoginEmail,usernameFromEmail,nameParts,SCHOOL_ISSUED,ALREADY_TAKEN} from "../../../../../lib/school-staff-logins.mjs";
+import {generatePassword,usernameCandidates,usernameBase,staffLoginEmail,usernameFromEmail,nameParts,SCHOOL_ISSUED,ALREADY_TAKEN} from "../../../../../lib/school-staff-logins.mjs";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -69,6 +69,16 @@ async function issuedMember(db,school,actor,userId){
  const user=found?.user;
  if(!user)throw new ApiError(404,"Account not found");
  return {target,role:m.role,active:m.active,user,email:user.email||""};
+}
+// Usernames already used at this school that start like this name. Supabase answers a taken address on
+// update with a generic error, so free names are found first instead of guessed from errors.
+async function takenUsernames(code,first,last){
+ const {url,secret}=supabaseConfig();
+ const response=await fetch(url+"/auth/v1/admin/users?page=1&per_page=1000&filter="+encodeURIComponent(usernameBase(first,last)),
+  {headers:{apikey:secret,Authorization:"Bearer "+secret},cache:"no-store"});
+ if(!response.ok)throw new ApiError(502,"Usernames could not be checked. Try again.");
+ const body=await response.json().catch(()=>({}));
+ return new Set((body.users||[]).map(u=>usernameFromEmail(code,u.email)).filter(Boolean));
 }
 function requireIssued(email){
  if(!SCHOOL_ISSUED.test(email))
@@ -362,13 +372,12 @@ export async function POST(request,{params}){
     requireIssued(m.email);
     const current=usernameFromEmail(school.school_code,m.email);
     const {first,last}=nameParts(m.user.user_metadata);
+    const taken=await takenUsernames(school.school_code,first,last);
     let username="";
-    for(const u of usernameCandidates(first,last,current)){
-      const {error}=await db.auth.admin.updateUserById(m.target,{email:staffLoginEmail(school.school_code,u),email_confirm:true});
-      if(!error){username=u;break;}
-      if(!ALREADY_TAKEN(error))throw new ApiError(502,"The username could not be changed. "+[error.status,error.code,error.message].filter(Boolean).join(" "));
-    }
+    for(const u of usernameCandidates(first,last,current))if(!taken.has(u)){username=u;break;}
     if(!username)throw new ApiError(409,"No free username for this name");
+    const {error}=await db.auth.admin.updateUserById(m.target,{email:staffLoginEmail(school.school_code,username),email_confirm:true});
+    if(error)throw new ApiError(502,"The username could not be changed. "+[error.status,error.code,error.message].filter(Boolean).join(" "));
     await schoolAdminAudit(db,school.id,actor.id,"people.login_username_changed",{target:m.target,from:current,to:username});
     result={userId:m.target,username};
   }else if(action==="member.setAccess"){
