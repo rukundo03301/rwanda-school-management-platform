@@ -603,7 +603,7 @@ function TenantTable({tenants,feeTerms=[],stats={},onProfile,canManage,canRecord
   canInvite,canPurge,onInvite,onPurge,onViewAs,onAddress,onLogins,onState,onPaid,onTerms,onBrand,onSupport,supportSchools=[]}) {
   const prov={kigali:"Kigali City",northern:"Northern Province",southern:"Southern Province",eastern:"Eastern Province",western:"Western Province"};
   const lvl={nursery:"Nursery",primary:"Primary",secondary:"Secondary",college:"College / University"};
-  return <div className="table-wrap pm-nowrap"><table>
+  return <div className="table-wrap pm-nowrap pm-tenants"><table>
     <thead><tr><th>School</th><th>Location, level and plan</th><th>Status</th><th>Students and health</th><th>Next monthly payment</th><th>Actions</th></tr></thead>
     <tbody>{tenants.map(t=>{const terms=feeTerms.find(f=>f.school_id===t.id);
       const h=stats[t.id];
