@@ -3,6 +3,7 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import TermReportView from "../../../ui/TermReportView.jsx";
 import {studioColumns,rowFromReport,maxesFromReports,rankRows,bandFor,rowCellProblem,cleanCell,parseTable,templateCsv,importTable,pasteBlock,autoComment,contentFromRow} from "../../../../lib/report-studio.mjs";
 import {applyMarkSources} from "../../../../lib/report-mark-sources.mjs";
+import {xlsxToRows} from "../../../../lib/xlsx-read.mjs";
 import {PASS_LINE} from "../../../../lib/tvet-annual.mjs";
 import {cleanContent,contentProblems,missingForSubmit} from "../../../../lib/report-templates.mjs";
 import "./report-studio.css";
@@ -95,7 +96,9 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
 
  const downloadTemplate=()=>{const blob=new Blob([templateCsv(columns,list)],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download=(className+" Term "+term+" marks.csv").replace(/[^\w .-]+/g,"");a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);};
- const upload=async f=>{if(!f)return;if(/\.xlsx?$/i.test(f.name)){setNote("In Excel choose File, Save As, CSV, then upload that file. Or copy the cells and paste them into the grid.");return;}
+ const upload=async f=>{if(!f)return;
+  if(/\.xls$/i.test(f.name)){setNote("This is an old Excel .xls file. In Excel choose File, Save As, Excel Workbook (.xlsx) or CSV, then upload that file.");return;}
+  if(/\.xlsx$/i.test(f.name)){let table;try{table=await xlsxToRows(await f.arrayBuffer());}catch(e){setNote((e?.message||"This Excel file could not be read.")+" You can also copy the cells and paste them into the grid.");return;}applyTable(table);return;}
   applyTable(parseTable(await f.text()));};
  const autoComments=()=>{const next={...rows};let n=0;for(const id of ids){const r=next[id];if(!r||r.locked||String(r.comment||"").trim())continue;const c=autoComment(r,columns,rank[id]);if(c){next[id]={...r,comment:c};n++;}}
   setRows(next);setNote(n?"Wrote "+n+" comments from each student's results. Edit any of them before you generate.":"Every selected student already has a comment, or has no marks yet.");};
