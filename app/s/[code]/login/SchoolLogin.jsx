@@ -37,7 +37,7 @@ if(!loginEmail.includes("@")){
 // Parents sign in with their phone number: accept spaces and +250.
 if(/^[+0-9 ]+$/.test(loginEmail)){loginEmail=loginEmail.replace(/\s+/g,"");if(loginEmail.startsWith("+250"))loginEmail="0"+loginEmail.slice(4);else if(loginEmail.startsWith("250")&&loginEmail.length===12)loginEmail="0"+loginEmail.slice(3);}
 try{loginEmail=studentLoginEmail(code,loginEmail);}
-catch{throw Error("Enter your email, Student ID or phone number exactly as the school gave it to you");}
+catch{throw Error("Enter your email, username, Student ID or phone number exactly as the school gave it to you");}
 }
 const {data:signed,error}=await client.auth.signInWithPassword({email:loginEmail,password});
 if(error)throw Error(error.message==="Invalid login credentials"?"The username and password do not match":error.message);
