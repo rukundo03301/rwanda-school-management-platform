@@ -152,6 +152,20 @@ export default function SchoolPortal({code}) {
          <p>Accept the verified invitation to activate your owner membership.</p>
          <a className="button" href={"/s/"+code+"/setup"}>Accept school-owner invitation</a>
        </div>:
+       access?.platformOwner&&!approvedSchoolRoles(access.roles).length?<div className="notice info">
+         <strong>You are the platform owner.</strong>
+         <p>To help this school, enter as a school owner. You get full owner access, the school sees you as an owner, and it is recorded in the audit log. End it from the platform console when you are done.</p>
+         <div className="row"><button className="button" disabled={claimBusy} onClick={async()=>{
+           setClaimBusy(true);
+           try{const {data:{session}}=await client.auth.getSession();
+             const r=await fetch("/api/platform",{method:"POST",headers:{authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
+               body:JSON.stringify({action:"tenant.supportAccess",schoolCode:code,on:true})});
+             const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"Support access failed");
+             window.location.assign(j.result.path);
+           }catch(e){window.alert(e.message);setClaimBusy(false);}
+         }}>{claimBusy?"Opening…":"Enter as school owner (support)"}</button>
+         <a className="button secondary" href="/platform">To see a teacher or parent's view: platform console, View as a member</a></div>
+       </div>:
        <div className="notice error"><strong>This role is not approved for your account.</strong>
          <p>Choosing a role on a login screen does not give access. Contact your school administrator for a verified invitation and assignment.</p>
          {role==="parent"&&<p><a className="button secondary" href={"/s/"+code+"/family"}>Check My Family Invitation</a></p>}
