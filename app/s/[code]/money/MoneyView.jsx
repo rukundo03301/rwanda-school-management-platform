@@ -12,7 +12,10 @@ const TABS=[["pnl","Profit and loss","chart","blue"],["expenses","Expenses and b
 const rwf=v=>Number(v||0).toLocaleString("en-US")+" RWF";
 const short=v=>{const n=Number(v||0),a=Math.abs(n);return (n<0?"-":"")+(a>=1e6?(a/1e6).toFixed(1)+"M":a>=1e3?Math.round(a/1e3)+"k":String(a));};
 const monthName=m=>new Date(m+"-01T00:00:00").toLocaleDateString("en-GB",{month:"short",year:"numeric"});
-const today=()=>new Date().toISOString().slice(0,10);
+// Dates are school days in Rwanda. Read date-only values as text, never through new Date(),
+// which shifts them a day for anyone west of UTC.
+const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Kigali"}).format(new Date());
+const dmy=s=>{const [y,m,d]=String(s||"").slice(0,10).split("-");return y&&m&&d?d+"/"+m+"/"+y:"";};
 
 export default function MoneyView({code}){
  const sp=useSearchParams(),router=useRouter();
@@ -35,7 +38,7 @@ export default function MoneyView({code}){
  const t=d.totals,margin=t.income?Math.round(t.profit*100/t.income):0;
  const props={d,run,busy};
  return <div className="mn-wrap">
-  <header className="mn-head"><div><h2>Money and Profit</h2><p>{d.year?.name?"Academic year "+d.year.name+" · ":""}{new Date(d.range.from).toLocaleDateString("en-GB")} to {new Date(d.range.to).toLocaleDateString("en-GB")}. Money in is school fees received. Money out is approved expenses and paid salaries.</p></div></header>
+  <header className="mn-head"><div><h2>Money and Profit</h2><p>{d.year?.name?"Academic year "+d.year.name+" · ":""}{dmy(d.range.from)} to {dmy(d.range.to)}. Money in is school fees received. Money out is approved expenses and paid salaries.</p></div></header>
   <div className="mn-stats">
    <div className="mn-stat green"><Icon name="wallet"/><div><small>Money in (fees received)</small><b>{rwf(t.income)}</b></div></div>
    <div className="mn-stat orange"><Icon name="alert"/><div><small>Expenses and bills</small><b>{rwf(t.costs-t.salaries)}</b></div></div>
@@ -98,7 +101,7 @@ function Expenses({d,run,busy}){
    <div className="mn-pills"><button className={cat==="all"?"on":""} onClick={()=>setCat("all")}>All</button>{Object.entries(CAT).map(([k,[l,c]])=><button key={k} className={cat===k?"on":""} style={cat===k?{background:c,borderColor:c}:{borderColor:c,color:c}} onClick={()=>setCat(k)}>{l}</button>)}</div>
    <div className="mn-pills sm">{[["all","Any status"],["pending","Waiting for approval"],["approved","Approved"],["rejected","Rejected"]].map(([k,l])=><button key={k} className={st===k?"on":""} onClick={()=>setSt(k)}>{l}</button>)}</div>
    <table className="mn-table"><thead><tr><th>Date</th><th>Expense</th><th>Type</th><th>Amount</th><th>Status</th><th/></tr></thead><tbody>
-    {list.map(e=><tr key={e.id}><td>{new Date(e.spent_on).toLocaleDateString("en-GB")}</td><td><b>{e.title}</b><br/><small className="muted">{[e.paid_to,METHOD[e.method],e.reference,e.recordedByName&&"recorded by "+e.recordedByName].filter(Boolean).join(" · ")}</small></td>
+    {list.map(e=><tr key={e.id}><td>{dmy(e.spent_on)}</td><td><b>{e.title}</b><br/><small className="muted">{[e.paid_to,METHOD[e.method],e.reference,e.recordedByName&&"recorded by "+e.recordedByName].filter(Boolean).join(" · ")}</small></td>
      <td><span className="mn-cat" style={{background:CAT[e.category][1]+"1a",color:CAT[e.category][1]}}>{CAT[e.category][0]}</span></td><td><b>{rwf(e.amount_rwf)}</b></td>
      <td><span className={"mn-status "+e.status}>{e.status==="pending"?"Waiting for approval":e.status==="approved"?"Approved":"Rejected"}</span></td>
      <td>{d.can.owner&&e.status==="pending"&&<div className="mn-row"><button className="button small" disabled={busy} onClick={()=>run({action:"expense.decide",expenseId:e.id,decision:"approve"},"Expense approved")}>Approve</button>
@@ -111,7 +114,7 @@ function Expenses({d,run,busy}){
 }
 
 function Payroll({d,run,busy}){
- const next=(()=>{const n=new Date();return n.toISOString().slice(0,7);})();
+ const next=today().slice(0,7);
  const [period,setPeriod]=useState(next),[edit,setEdit]=useState(null);
  const open=d.payroll.filter(r=>r.status!=="cancelled");
  const STATUS={draft:["Prepared, waiting for the owner","pending"],approved:["Approved, ready to pay","approved"],paid:["Paid","paid"],cancelled:["Cancelled","rejected"]};
