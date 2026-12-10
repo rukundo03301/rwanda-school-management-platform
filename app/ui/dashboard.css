@@ -195,3 +195,5 @@ li>.ds-item.ds-go{display:flex}
 /* Admin shortcuts are links, not buttons: give them the same clickable chip look inside the workspace. */
 .pf-body .school-admin-sidebar a.school-admin-nav-link{display:inline-flex!important;align-items:center;gap:6px;padding:8px 14px!important;border-radius:999px!important;background:#eef3fb!important;color:#243b63!important;font-weight:600;font-size:13px;text-decoration:none;opacity:1!important}
 .pf-body .school-admin-sidebar a.school-admin-nav-link:hover,.pf-body .school-admin-sidebar a.school-admin-nav-link:focus-visible{background:#dfe9fb!important;color:#14305e!important}
+/* Phones: a long page title shrinks (with ...) so the bell and account button stay on screen. */
+@media(max-width:860px){.ds-top h1{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}.ds-top h1 .ds-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds-top>:not(h1){flex-shrink:0}}
