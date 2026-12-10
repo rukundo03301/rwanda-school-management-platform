@@ -155,7 +155,8 @@ export async function GET(request,{params}){
     data.team=data.team.map(m=>{const p=profiles.get(m.auth_user_id)||{};
       const username=usernameFromEmail(school.school_code,p.email);
       const email=username||m.email||(p.email&&!/\.test$/i.test(p.email)?p.email:"")||p.email||"";
-      return {...m,name:p.name||"",email,username,schoolIssued:SCHOOL_ISSUED.test(p.email||"")};});
+      return {...m,name:p.name||"",email,username,schoolIssued:SCHOOL_ISSUED.test(p.email||""),
+        platformSupport:!!process.env.PLATFORM_OWNER_USER_ID&&m.auth_user_id===process.env.PLATFORM_OWNER_USER_ID.trim().toLowerCase()};});
     data.customRolesReady=true;data.customRoles=[];
     try{
       const [defs,held,inviteRoles]=await Promise.all([
