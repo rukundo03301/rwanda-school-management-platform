@@ -2,8 +2,9 @@ import {
   schoolAdminContext,requireSchoolPermission,requireSchoolOwner,
   validatedAdminPermissions,schoolAdminText,schoolAdminAudit,schoolAdminCan
 } from "../../../../../lib/school-admin.mjs";
-import {ApiError,checked,validateUuid,jsonError} from "../../../../../lib/platform-server.js";
+import {ApiError,checked,validateUuid,jsonError,supabaseConfig} from "../../../../../lib/platform-server.js";
 import {normalizeCustomRole,SUGGESTED_ROLES} from "../../../../../lib/school-custom-roles.mjs";
+import {generatePassword,usernameCandidates,usernameBase,staffLoginEmail,usernameFromEmail,nameParts,SCHOOL_ISSUED,ALREADY_TAKEN} from "../../../../../lib/school-staff-logins.mjs";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -53,6 +54,35 @@ async function applyCustomRole(db,school,actor,target,role,reason){
  await checked(db.rpc("school_set_report_roles",{p_school:school.id,p_target:target,p_permissions:role.report_permissions||[],p_actor:actor.id}));
  await rq(db.from("school_member_custom_roles").upsert({school_id:school.id,auth_user_id:target,custom_role_id:role.id,
   assigned_by:actor.id,assigned_at:new Date().toISOString()},{onConflict:"school_id,auth_user_id"}));
+}
+// A school-issued login (username + password) for one of this school's staff, teachers or administrators.
+// Admins may only be handled by the school owner; nobody manages their own account or the owner's here.
+async function issuedMember(db,school,actor,userId){
+ const target=validateUuid(userId,"staff");
+ if(target===actor.id)throw new ApiError(400,"Use Change my password for your own account");
+ const rows=await checked(db.from("school_memberships").select("role,active").eq("school_id",school.id).eq("auth_user_id",target));
+ if(rows.some(r=>r.role==="school_owner"))throw new ApiError(403,"The school owner's account cannot be changed here");
+ const m=rows.find(r=>["school_admin","teacher","staff"].includes(r.role));
+ if(!m)throw new ApiError(404,"This person is not on this school's team");
+ if(m.role==="school_admin")requireSchoolOwner(actor);
+ const {data:found}=await db.auth.admin.getUserById(target);
+ const user=found?.user;
+ if(!user)throw new ApiError(404,"Account not found");
+ return {target,role:m.role,active:m.active,user,email:user.email||""};
+}
+// Usernames already used at this school that start like this name. Supabase answers a taken address on
+// update with a generic error, so free names are found first instead of guessed from errors.
+async function takenUsernames(code,first,last){
+ const {url,secret}=supabaseConfig();
+ const response=await fetch(url+"/auth/v1/admin/users?page=1&per_page=1000&filter="+encodeURIComponent(usernameBase(first,last)),
+  {headers:{apikey:secret,Authorization:"Bearer "+secret},cache:"no-store"});
+ if(!response.ok)throw new ApiError(502,"Usernames could not be checked. Try again.");
+ const body=await response.json().catch(()=>({}));
+ return new Set((body.users||[]).map(u=>usernameFromEmail(code,u.email)).filter(Boolean));
+}
+function requireIssued(email){
+ if(!SCHOOL_ISSUED.test(email))
+  throw new ApiError(409,"This person signs in with their own email address. They can use Forgot password on the sign-in page.");
 }
 async function assertSchoolRow(db,table,schoolId,id){
  const row=await checked(db.from(table).select("id").eq("school_id",schoolId).eq("id",id).maybeSingle());
@@ -123,8 +153,9 @@ export async function GET(request,{params}){
       const {data:u}=await db.auth.admin.getUserById(id);const meta=u?.user?.user_metadata||{};
       return [id,{name:meta.display_name||meta.full_name||meta.name||"",email:u?.user?.email||""}];})));
     data.team=data.team.map(m=>{const p=profiles.get(m.auth_user_id)||{};
-      const email=m.email||(p.email&&!/\.test$/i.test(p.email)?p.email:"")||p.email||"";
-      return {...m,name:p.name||"",email};});
+      const username=usernameFromEmail(school.school_code,p.email);
+      const email=username||m.email||(p.email&&!/\.test$/i.test(p.email)?p.email:"")||p.email||"";
+      return {...m,name:p.name||"",email,username,schoolIssued:SCHOOL_ISSUED.test(p.email||"")};});
     data.customRolesReady=true;data.customRoles=[];
     try{
       const [defs,held,inviteRoles]=await Promise.all([
@@ -297,6 +328,76 @@ export async function POST(request,{params}){
       await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_assigned",{target,role:role.name});
       result={assigned:role.name};
     }
+  }else if(action==="member.createLogin"){
+    requireSchoolPermission(actor,"people.invite");
+    const first=schoolAdminText(body.firstName||"",60),last=schoolAdminText(body.lastName||"",60);
+    const role=allowedInvitedRole(body.role);
+    if(role==="school_admin")requireSchoolOwner(actor);
+    const custom=body.customRoleId?await customRole(db,school.id,body.customRoleId):null;
+    if(custom){requireSchoolOwner(actor);if(custom.base_role!==role)throw new ApiError(400,"That job role uses a different account type");}
+    const password=generatePassword();
+    let created=null,username="";
+    for(const u of usernameCandidates(first,last)){
+      const {data:made,error}=await db.auth.admin.createUser({email:staffLoginEmail(school.school_code,u),password,email_confirm:true,
+        user_metadata:{display_name:(first+" "+last).trim(),first_name:first,last_name:last,staff_login:true,school_code:school.school_code,must_change_password:true}});
+      if(made?.user?.id){created=made.user;username=u;break;}
+      if(!ALREADY_TAKEN(error))throw new ApiError(502,"The login could not be created. "+(error?.code||""));
+    }
+    if(!created)throw new ApiError(409,"No free username for this name");
+    try{
+      await checked(db.from("school_memberships").insert({school_id:school.id,auth_user_id:created.id,role,active:true}));
+      if(role==="school_admin"&&!custom)
+        await checked(db.rpc("school_set_admin_permissions",{p_school_id:school.id,p_target:created.id,
+          p_permissions:validatedAdminPermissions(body.permissions||[]),p_reason:"Login created by the school owner",p_actor:actor.id}));
+      if(custom)await applyCustomRole(db,school,actor,created.id,custom,"Given the role "+custom.name);
+    }catch(e){
+      await db.from("school_memberships").delete().eq("school_id",school.id).eq("auth_user_id",created.id);
+      await db.auth.admin.deleteUser(created.id);
+      throw e;
+    }
+    await schoolAdminAudit(db,school.id,actor.id,"people.login_created",{target:created.id,role,username});
+    result={userId:created.id,name:(first+" "+last).trim(),username,password,role};
+  }else if(action==="member.newPassword"){
+    requireSchoolPermission(actor,"people.manage");
+    const m=await issuedMember(db,school,actor,body.userId);
+    requireIssued(m.email);
+    const password=generatePassword();
+    const {error}=await db.auth.admin.updateUserById(m.target,{password,user_metadata:{...(m.user.user_metadata||{}),must_change_password:true}});
+    if(error)throw new ApiError(502,"The password could not be changed. "+(error.code||""));
+    await schoolAdminAudit(db,school.id,actor.id,"people.login_password_reset",{target:m.target});
+    result={userId:m.target,username:usernameFromEmail(school.school_code,m.email),password};
+  }else if(action==="member.newUsername"){
+    requireSchoolPermission(actor,"people.manage");
+    const m=await issuedMember(db,school,actor,body.userId);
+    requireIssued(m.email);
+    const current=usernameFromEmail(school.school_code,m.email);
+    const {first,last}=nameParts(m.user.user_metadata);
+    const taken=await takenUsernames(school.school_code,first,last);
+    let username="";
+    for(const u of usernameCandidates(first,last,current))if(!taken.has(u)){username=u;break;}
+    if(!username)throw new ApiError(409,"No free username for this name");
+    const {error}=await db.auth.admin.updateUserById(m.target,{email:staffLoginEmail(school.school_code,username),email_confirm:true});
+    if(error)throw new ApiError(502,"The username could not be changed. "+[error.status,error.code,error.message].filter(Boolean).join(" "));
+    await schoolAdminAudit(db,school.id,actor.id,"people.login_username_changed",{target:m.target,from:current,to:username});
+    result={userId:m.target,username};
+  }else if(action==="member.setAccess"){
+    requireSchoolPermission(actor,"people.manage");
+    const m=await issuedMember(db,school,actor,body.userId);
+    const on=body.on===true;
+    if(on){
+      await checked(db.from("school_memberships").update({active:true}).eq("school_id",school.id).eq("auth_user_id",m.target).eq("role",m.role));
+      if(SCHOOL_ISSUED.test(m.email))await db.auth.admin.updateUserById(m.target,{ban_duration:"none"});
+    }else{
+      if(m.active)await checked(db.rpc("school_revoke_member",{p_school_id:school.id,p_target:m.target,p_role:m.role,
+        p_reason:"Access turned off from People & Access",p_actor:actor.id}));
+      // A school-issued login belongs to this school only, so the account itself is blocked from signing in.
+      if(SCHOOL_ISSUED.test(m.email)){
+        const {error}=await db.auth.admin.updateUserById(m.target,{ban_duration:"876000h"});
+        if(error)throw new ApiError(502,"Access was removed but sign-in could not be blocked. "+(error.code||""));
+      }
+    }
+    await schoolAdminAudit(db,school.id,actor.id,on?"people.access_on":"people.access_off",{target:m.target,role:m.role});
+    result={userId:m.target,active:on};
   }else if(action==="academic.year"){
     requireSchoolPermission(actor,"academics.manage");
     const name=schoolAdminText(body.name||"",40);
