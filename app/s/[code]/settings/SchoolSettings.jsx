@@ -241,7 +241,7 @@ function Teachers({d,code,run,busy,call,load,setNote}){
      <label>Paid by<select className="input" value={add.method} onChange={e=>setAdd({...add,method:e.target.value})}><option value="bank_transfer">Bank transfer</option><option value="mtn_momo">MTN MoMo</option><option value="airtel_money">Airtel Money</option><option value="cash">Cash</option></select></label></fieldset>
     <div className="st-actions"><button className="button" disabled={busy}>Add teacher</button><button type="button" className="button secondary" onClick={()=>setAdd(null)}>Cancel</button></div></form>}
    <p className="muted">Salaries and pay days are in <a href={"/s/"+code+"/money?tab=salaries"}>Salaries and Payroll</a>.</p>
-   <table className="st-table"><thead><tr><th>Teacher</th><th>Teaches</th><th>Login</th></tr></thead><tbody>
+   <table className="st-table st-teachers"><thead><tr><th>Teacher</th><th>Teaches</th><th>Login</th></tr></thead><tbody>
     {shown.map(t=>{const mine=d.assignments.filter(x=>x.teacher_id===t.id&&C.has(x.class_id));return <tr key={t.id}>
      <td><b>{t.name||"No name"}</b><br/><small className="muted">{t.email}</small></td>
      <td>{mine.length?<div className="st-chips">{mine.map(x=><span key={x.class_id+x.subject_id} className="st-chip">{cname(C.get(x.class_id))} · {S.get(x.subject_id)?.name}
