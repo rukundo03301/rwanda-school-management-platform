@@ -70,7 +70,7 @@ function Review({code,homeworkId,onBack,call,onChanged}){
   {err&&<div className="notice error" role="alert">{err}</div>}{note&&<div className="notice info" role="status">{note}</div>}
   <div style={{display:"flex",gap:8,flexWrap:"wrap",margin:"12px 0"}}>
    <button className="button secondary" disabled={busy||!ungradedAuto} onClick={()=>act({action:"grade.approveAuto",homeworkId},r=>r.graded+" auto-marked submissions approved")}>Approve auto-marked ({ungradedAuto})</button>
-   <button className="button" disabled={busy||!unreleased} onClick={()=>confirm("Release results to "+unreleased+" students and their parents?")&&act({action:"grade.release",homeworkId},r=>r.released+" results released")}>Release results ({unreleased})</button></div>
+   <button className="button" disabled={busy||!unreleased} onClick={()=>confirm("Release results to "+unreleased+(unreleased===1?" student and their parents?":" students and their parents?"))&&act({action:"grade.release",homeworkId},r=>r.released+" results released")}>Release results ({unreleased})</button></div>
   <div className="table-wrap"><table><thead><tr><th>Student</th><th>Status</th><th>Auto marks</th><th>Final</th><th></th></tr></thead><tbody>
    {students.map(s=>{const sub=subOf(s.id);return <tr key={s.id}><td><strong>{s.name}</strong><br/><small>{s.code}</small></td>
     <td>{sub?(sub.graded_at?(sub.released_at?"Released":"Marked, not released"):"Needs marking")+(sub.is_late?" · late":""):"Not submitted"}</td>
