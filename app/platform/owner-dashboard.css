@@ -42,3 +42,21 @@
 .od-go:hover,.od-go:focus-visible{box-shadow:0 8px 22px rgba(10,44,128,.14);transform:translateY(-1px);outline:none}
 button.od-stat{width:100%;text-align:left}
 tr.od-go:hover td,tr.od-go:focus-visible td{background:#f1f6ff}
+
+/* Schools table: fit a laptop screen. Cells wrap instead of pushing the whole
+   page sideways; on narrower screens each school becomes a card. */
+.pm-tenants th,.pm-tenants td{white-space:normal;padding:12px 10px}
+.pm-tenants td:first-child{min-width:0;max-width:none}
+.pm-tenants td .micro{overflow-wrap:anywhere}
+.pm-tenants th:nth-child(3),.pm-tenants td:nth-child(3){width:1%;white-space:nowrap}
+.pm-tenants td:has(> .row){min-width:0;width:1%}
+.pm-tenants td:has(> .row) .row{flex-direction:column;align-items:stretch;flex-wrap:nowrap}
+.pm-tenants td:has(> .row) .row .button,.pm-tenants .pm-menu summary{text-align:center;width:100%}
+@media(max-width:1100px){
+  .pm-tenants thead{display:none}
+  .pm-tenants table,.pm-tenants tbody,.pm-tenants tr,.pm-tenants td{display:block;width:auto!important}
+  .pm-tenants tr{border:1px solid #d6e6fb;border-radius:14px;padding:6px 2px;margin-bottom:12px;background:#fff}
+  .pm-tenants td{border:0;padding:6px 12px}
+  .pm-tenants td:has(> .row) .row{flex-direction:row;flex-wrap:wrap;align-items:center}
+  .pm-tenants td:has(> .row) .row .button,.pm-tenants .pm-menu summary{width:auto}
+}
