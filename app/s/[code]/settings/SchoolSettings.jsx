@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useMemo,useState} from "react";
+import EmailLogin from "../../../ui/EmailLogin.jsx";
 import {useRouter,useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
 import {Icon} from "../../../ui/DashboardShell.jsx";
@@ -189,7 +190,7 @@ function Teachers({d,code,run,busy,call,load,setNote}){
  }
  async function giveLogin(t){
   const j=await run("member-password",{action:"reset",userId:t.id});
-  if(j)setIssued({name:t.name||t.email,login:j.login,password:j.temporaryPassword});
+  if(j)setIssued({name:t.name||t.email,login:j.login,password:j.temporaryPassword,email:t.email&&!/\.test$/.test(t.email)?t.email:""});
  }
  async function addTeacher(e){
   e.preventDefault();
@@ -210,6 +211,7 @@ function Teachers({d,code,run,busy,call,load,setNote}){
   {issued&&<section className="ds-panel st-issued" role="status"><h3>Login for {issued.name}</h3>
    <p>Give these to the teacher. They choose their own password the first time they sign in. This password is shown only once.</p>
    <p>Sign-in page: <code>{typeof window!=="undefined"?location.origin:""}/s/{code}/login</code><br/>Login: <code>{issued.login}</code><br/>First password: <code>{issued.password}</code></p>
+   <EmailLogin code={code} who={issued.name} username={issued.login} password={issued.password} kind="teacher" email={issued.email}/>
    <button className="button secondary small" onClick={()=>setIssued(null)}>Done, I gave it to the teacher</button></section>}
   <section className="ds-panel"><h3>Choose what a teacher teaches</h3>
    <p className="muted">Pick the level, the class and the subject, then the teacher. The teacher then sees that course in My Courses.</p>
@@ -306,7 +308,7 @@ function Fees({d,code,run,busy}){
    <table className="st-table"><thead><tr><th>Class</th><th>Level</th><th>Students</th><th>Total fees per student</th></tr></thead><tbody>
     {perClass.map(({c,total})=><tr key={c.id}><td>{cname(c)}</td><td>{LEVEL_SHORT[c.level_band]||""}</td><td>{c.students}</td><td><b>{rwf(total)}</b></td></tr>)}
    </tbody></table>
-   <a className="button secondary" href={"/s/"+code+"/fees"}>Bill students and record payments →</a>
+   <a className="button secondary" href={"/s/"+code+"/school-fees"}>Bill students and record payments →</a>
   </section>
  </>;
 }
