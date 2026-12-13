@@ -47,3 +47,7 @@ School-scoped tables have Row Level Security enabled and all browser/anonymous g
 - No students/guardians or private academic records, no Android/iOS app, and no actual Vercel production deployment in this increment.
 
 Next module after this one is stable: student registration/admissions, class enrollment and verified guardian-child links before building differentiated teacher, student and parent academic views.
+
+## Staff logins (Generate login)
+
+On People & Access the owner (or an administrator with people.invite) clicks **+ Generate login**, enters first and last name and the role. The platform creates the username (first initial + last name, lowercase: `jdoe`, then `jdoe2` if taken) and an 8-character letters-and-digits password, shown once. The person must choose their own password at first sign-in. Clicking a person gives **New password**, **New username** and **Turn off / Turn on access**. Only the owner manages administrator logins.

@@ -1,0 +1,215 @@
+import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
+import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
+import {cleanContent,missingForSubmit} from "../../../../../lib/report-templates.mjs";
+import {summarizeMarks} from "../../../../../lib/report-mark-sources.mjs";
+import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
+import {attachYearTerms,reportHeaderDetails,YEAR_TEMPLATES} from "../../../../../lib/report-year-terms.mjs";
+import {getStaffSignature,signTermReport,clearSignature,withSignatures} from "../../../../../lib/signatures.mjs";
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+const headers={"Cache-Control":"no-store"};
+const PERMS=["reports.review","reports.approve","reports.publish"];
+
+// Term reports for every level: teachers draft for the classes they teach (the owner for every class); the people the owner
+// chooses review, approve and publish. Every rule is enforced again inside the database functions.
+async function context(request,code){
+ const base=await schoolVerifiedContext(request,code);
+ const {db,school,user}=base;
+ const rows=await checked(db.from("school_memberships").select("role").eq("school_id",school.id)
+  .eq("auth_user_id",user.id).eq("active",true).in("role",["school_owner","school_admin","teacher","staff"]));
+ const roles=rows.map(r=>r.role);
+ if(!roles.length)throw new ApiError(403,"Term reports are for school staff.");
+ const owner=roles.includes("school_owner");
+ const granted=owner?PERMS:((await checked(db.from("school_report_roles").select("permissions").eq("school_id",school.id)
+  .eq("auth_user_id",user.id).maybeSingle()))?.permissions||[]);
+ const assignments=await checked(db.from("school_teacher_assignments").select("class_id").eq("school_id",school.id)
+  .eq("teacher_id",user.id).eq("active",true).limit(500));
+ // The school owner can write reports for every class, without a teacher assignment (the database
+ // function school_report_teacher_ok allows the owner too).
+ const ownerClasses=owner?(await checked(db.from("school_classes").select("id").eq("school_id",school.id).eq("status","active").limit(500))).map(c=>c.id):[];
+ const teachClasses=[...new Set([...assignments.map(a=>a.class_id),...ownerClasses])];
+ if(!teachClasses.length&&!granted.length)throw new ApiError(403,"You do not teach a class and have not been given report permissions.");
+ return {...base,owner,perms:granted,teachClasses};
+}
+const nameOf=s=>s?(s.first_name+" "+s.last_name):"";
+const hasSignature=async(db,school,user)=>!!(await getStaffSignature(db,school.id,user.id));
+const sign=(db,school,report,as,user)=>signTermReport(db,school,report,as,user);
+
+export async function GET(request,{params}){
+ try{
+  const {code}=await params;
+  const ctx=await context(request,code);
+  const {db,school,owner,perms,teachClasses,user}=ctx;
+  const url=new URL(request.url);
+  const year=await checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).eq("status","current").maybeSingle());
+  const allClasses=await checked(db.from("school_classes").select("id,name,section,level_band,academic_year_id").eq("school_id",school.id)
+   .eq("status","active").limit(500));
+  const classes=allClasses.filter(c=>c.academic_year_id===year?.id&&(teachClasses.includes(c.id)));
+  // Read school-specific branding from the tenant record, not a shared default logo.
+  // Only published school branding is used in printable institutional reports.
+  const site=await checked(db.from("platform_school_sites")
+   .select("logo_url,primary_color,is_published,tagline,contact_email,contact_phone").eq("school_id",school.id).maybeSingle());
+  const publishedBrand=site?.is_published===true?site:null;
+  const out={me:{owner,perms,teacher:teachClasses.length>0,hasSignature:await hasSignature(db,school,user)},year,
+   school:{name:school.name,code:school.school_code,logoUrl:publishedBrand?.logo_url||null,
+    primaryColor:publishedBrand?.primary_color||"#1E3A8A",tagline:publishedBrand?.tagline||"",
+    ...(await reportHeaderDetails(db,school.id,publishedBrand))},
+   classes:classes.map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:c.level_band}))};
+  const term=Number(url.searchParams.get("term")||1);
+  const classId=url.searchParams.get("classId");
+  if(classId&&year){
+   const cid=validateUuid(classId,"class");
+   if(!teachClasses.includes(cid))throw new ApiError(403,"You can only draft reports for classes you teach.");
+   const cls=allClasses.find(c=>c.id===cid);
+   const [enr,subjects,reports]=await Promise.all([
+    checked(db.from("school_student_enrollments").select("student_id").eq("school_id",school.id).eq("class_id",cid)
+     .eq("academic_year_id",year.id).eq("status","active").limit(200)),
+    checked(db.from("school_class_subjects").select("subject_id").eq("school_id",school.id).eq("class_id",cid).limit(50)),
+    checked(db.from("school_term_reports").select("id,student_id,academic_year_id,term_number,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,template,published_at")
+     .eq("school_id",school.id).eq("class_id",cid).eq("academic_year_id",year.id).eq("term_number",term).limit(200))
+   ]);
+   const ids=enr.map(e=>e.student_id);
+   const students=ids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",ids)):[];
+   const subjectRows=subjects.length?await checked(db.from("school_subjects").select("id,name,code").eq("school_id",school.id).in("id",subjects.map(s=>s.subject_id))):[];
+   const byStudent=new Map((await withSignatures(db,reports)).map(r=>[r.student_id,r]));
+   const earlier=YEAR_TEMPLATES.includes(cls?.level_band)?await attachYearTerms(db,school.id,ids.map(id=>({template:cls.level_band,student_id:id,academic_year_id:year.id,term_number:term}))):[];
+   const earlierBy=new Map(earlier.map(e=>[e.student_id,e.year_terms||[]]));
+   const photos=await studentPhotoUrls(db,school.id,students.map(s=>s.id));
+   out.classView={id:cid,level:cls?.level_band,term,subjects:subjectRows.map(s=>s.name).sort(),
+    // TVET modules keep their RTB code so the report can group them (CCM, GEN, specific).
+    modules:subjectRows.map(s=>({name:s.name,code:s.code||""})).sort((a,b)=>(a.code||a.name).localeCompare(b.code||b.name)),
+    students:students.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>({id:s.id,name:nameOf(s),code:s.student_code,photo:photos.get(s.id)||null,yearTerms:earlierBy.get(s.id)||[],report:byStudent.get(s.id)||null}))};
+  }
+  if(perms.length&&year){
+   const queue=await checked(db.from("school_term_reports").select("id,student_id,class_id,academic_year_id,term_number,template,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,drafted_by,updated_at,published_at")
+    .eq("school_id",school.id).eq("academic_year_id",year.id).in("status",["submitted","reviewed","approved","published","returned"])
+    .order("updated_at",{ascending:false}).limit(500));
+   const sids=[...new Set(queue.map(q=>q.student_id))];
+   const students=sids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",sids)):[];
+   const sm=new Map(students.map(s=>[s.id,nameOf(s)])),studentCodes=new Map(students.map(s=>[s.id,s.student_code])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
+   const photos=await studentPhotoUrls(db,school.id,sids);
+   out.queue=(await attachYearTerms(db,school.id,await withSignatures(db,queue))).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null,yearTerms:q.year_terms||[]}));
+  }
+  if(owner){
+   const members=await checked(db.from("school_memberships").select("auth_user_id,role").eq("school_id",school.id).eq("active",true)
+    .in("role",["school_admin","teacher","staff"]).limit(300));
+   const roleRows=await checked(db.from("school_report_roles").select("auth_user_id,permissions").eq("school_id",school.id).limit(300));
+   const pm=new Map(roleRows.map(r=>[r.auth_user_id,r.permissions]));
+   const uniq=[...new Map(members.map(m=>[m.auth_user_id,m])).values()];
+   out.members=await Promise.all(uniq.map(async m=>{
+    const {data}=await db.auth.admin.getUserById(m.auth_user_id);
+    const meta=data?.user?.user_metadata||{};
+    return {id:m.auth_user_id,role:m.role,email:data?.user?.email||"",name:meta.display_name||meta.full_name||"",permissions:pm.get(m.auth_user_id)||[]};
+   }));
+   out.members.sort((a,b)=>(a.role+a.email).localeCompare(b.role+b.email));
+  }
+  return Response.json(out,{headers});
+ }catch(e){return jsonError(e);}
+}
+
+export async function POST(request,{params}){
+ try{
+  const {code}=await params;
+  const ctx=await context(request,code);
+  const {db,school,user}=ctx;
+  const body=await request.json().catch(()=>({}));
+  let result;
+  // Marks the school already holds for one learner: graded homework and quizzes, and the
+  // assessment marks book (unit tests, projects and group work, end-of-term exams).
+  if(body.action==="marks"){
+   const classId=validateUuid(body.classId,"class"),studentId=validateUuid(body.studentId,"student");
+   const term=Number(body.term);
+   if(![1,2,3].includes(term))throw new ApiError(400,"Choose term 1, 2 or 3");
+   if(!ctx.teachClasses.includes(classId))throw new ApiError(403,"You can only draft reports for classes you teach.");
+   const year=await checked(db.from("school_academic_years").select("id").eq("school_id",school.id).eq("status","current").maybeSingle());
+   if(!year)throw new ApiError(400,"Set the current academic year first");
+   const enrolled=await checked(db.from("school_student_enrollments").select("student_id").eq("school_id",school.id).eq("class_id",classId)
+    .eq("academic_year_id",year.id).eq("student_id",studentId).eq("status","active").maybeSingle());
+   if(!enrolled)throw new ApiError(404,"This student is not in the class");
+   const [links,termRow,credits]=await Promise.all([
+    checked(db.from("school_class_subjects").select("subject_id").eq("school_id",school.id).eq("class_id",classId).limit(60)),
+    checked(db.from("school_assessment_terms").select("id,begins_on,ends_on").eq("school_id",school.id).eq("academic_year_id",year.id).eq("term_number",term).maybeSingle()),
+    checked(db.from("school_curriculum_class_subjects").select("subject_id,module_credits").eq("school_id",school.id).eq("class_id",classId).limit(60))]);
+   const sids=links.map(l=>l.subject_id);
+   const subjectRows=sids.length?await checked(db.from("school_subjects").select("id,name,code").eq("school_id",school.id).in("id",sids)):[];
+   const creditBy=new Map(credits.map(c=>[c.subject_id,Number(c.module_credits)||null]));
+   let hq=db.from("school_homework").select("id,subject_id").eq("school_id",school.id).eq("class_id",classId).in("status",["published","closed"]);
+   if(termRow)hq=hq.gte("due_at",termRow.begins_on).lte("due_at",termRow.ends_on+"T23:59:59Z");
+   const hw=await checked(hq.limit(1000));
+   const subjectOf=new Map(hw.map(h=>[h.id,h.subject_id]));
+   const subs=hw.length?await checked(db.from("school_homework_submissions").select("homework_id,score,max_score").eq("school_id",school.id)
+    .eq("student_id",studentId).in("homework_id",hw.map(h=>h.id)).not("score","is",null).limit(1000)):[];
+   const marks=termRow?await checked(db.from("school_assessment_marks").select("subject_id,category,score,maximum_marks").eq("school_id",school.id)
+    .eq("term_id",termRow.id).eq("student_id",studentId).eq("class_id",classId).limit(1000)):[];
+   result={subjects:subjectRows.map(s=>({id:s.id,name:s.name,code:s.code||"",credits:creditBy.get(s.id)||null})),
+    summary:summarizeMarks({homework:subs.map(x=>({subject_id:subjectOf.get(x.homework_id),score:x.score,max_score:x.max_score})),marks}),
+    window:termRow?{from:termRow.begins_on,to:termRow.ends_on}:null,homework:subs.length,assessments:marks.length};
+   return Response.json({ok:true,result},{headers});
+  }
+  // Saves one learner's report; with submit the teacher signs and sends it for review.
+  const saveOne=async(item,submit)=>{
+   let result;
+   const classId=validateUuid(item.classId,"class"),studentId=validateUuid(item.studentId,"student");
+   const term=Number(item.term);
+   if(![1,2,3].includes(term))throw new ApiError(400,"Choose term 1, 2 or 3");
+   const cls=await checked(db.from("school_classes").select("level_band").eq("school_id",school.id).eq("id",classId).maybeSingle());
+   if(!cls?.level_band)throw new ApiError(400,"Set this class's education level before drafting reports");
+   let content;
+   try{content=cleanContent(cls.level_band,item.content);}catch(e){throw new ApiError(400,e.message);}
+   const comment=typeof item.teacherComment==="string"?item.teacherComment.trim().slice(0,1500):"";
+   if(submit){
+    const missing=missingForSubmit(cls.level_band,content);
+    if(missing.length)throw new ApiError(400,"Complete before submitting: "+missing.slice(0,6).join(", "));
+    if(comment.length<5)throw new ApiError(400,"Write the teacher comment before submitting");
+   }
+   if(submit&&!(await hasSignature(db,school,user)))throw new ApiError(400,"Add your e-signature before submitting. Open My e-signature at the top of this page.");
+   result=await checked(db.rpc("school_term_report_save",{p_school:school.id,p_class:classId,p_student:studentId,
+    p_term:term,p_content:content,p_teacher_comment:comment,p_actor:user.id}));
+   // Saving rewrites the content without signatures, so the teacher always signs the final version.
+   if(submit){
+    result=await checked(db.rpc("school_term_report_advance",{p_school:school.id,p_report:result.id,
+     p_action:"submit",p_comment:"",p_actor:user.id}));
+    await sign(db,school,result.id,"teacher",user);
+   }
+   return result;
+  };
+  if(body.action==="save"){
+   result=await saveOne(body,body.submit===true);
+  }else if(body.action==="saveMany"){
+   // Report Studio: a whole class at once. Each learner is saved on its own, so one bad row
+   // never blocks the others; the page shows which rows need fixing.
+   const items=Array.isArray(body.items)?body.items.slice(0,80):[];
+   if(!items.length)throw new ApiError(400,"Choose at least one student");
+   const submit=body.submit===true;
+   if(submit&&!(await hasSignature(db,school,user)))throw new ApiError(400,"Add your e-signature before submitting. Open My e-signature at the top of this page.");
+   const results=[];
+   for(const it of items){
+    try{const r=await saveOne({classId:body.classId,term:body.term,studentId:it.studentId,content:it.content,teacherComment:it.teacherComment},submit);
+     results.push({studentId:it.studentId,ok:true,id:r?.id||null,status:r?.status||null});}
+    catch(e){results.push({studentId:it.studentId,ok:false,error:e?.message||"Could not save"});}
+   }
+   result={results,saved:results.filter(r=>r.ok).length,failed:results.filter(r=>!r.ok).length};
+  }else if(body.action==="advance"){
+   const action=["review","approve","publish","return","withdraw"].includes(body.step)?body.step:null;
+   if(!action)throw new ApiError(400,"Unknown report step");
+   const reportId=validateUuid(body.reportId,"report");
+   // Approving applies the approver's e-signature as the headteacher signature.
+   if(action==="approve"){
+    if(!(await hasSignature(db,school,user)))throw new ApiError(400,"Add your e-signature before approving. Open My e-signature at the top of this page.");
+    await sign(db,school,reportId,"headteacher",user);
+   }
+   result=await checked(db.rpc("school_term_report_advance",{p_school:school.id,p_report:reportId,
+    p_action:action,p_comment:typeof body.comment==="string"?body.comment.slice(0,1500):"",p_actor:user.id}));
+   if(action==="return"||action==="withdraw")
+    await clearSignature(db,school,reportId,"headteacher");
+  }else if(body.action==="sign"){
+   const as=body.as==="headteacher"?"headteacher":"teacher";
+   result=await sign(db,school,validateUuid(body.reportId,"report"),as,user);
+  }else if(body.action==="roles"){
+   const perms=Array.isArray(body.permissions)?[...new Set(body.permissions)].filter(p=>PERMS.includes(p)):[];
+   result=await checked(db.rpc("school_set_report_roles",{p_school:school.id,p_target:validateUuid(body.userId,"member"),
+    p_permissions:perms,p_actor:user.id}));
+  }else throw new ApiError(400,"Unsupported report action");
+  return Response.json({ok:true,result},{headers});
+ }catch(e){return jsonError(e);}
+}

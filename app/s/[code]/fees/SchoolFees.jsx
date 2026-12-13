@@ -127,7 +127,9 @@ export default function SchoolFees({code}){
    ||(invoiceStatus==="settled"&&i.status==="issued"&&i.balances.fully_paid)
    ||(invoiceStatus==="cancelled"&&i.status==="cancelled"));
  });
- const parentIds=parent?(data?.pupils||[]).map(p=>p.id):[];
+ // Only the caller's own verified children: a school operator also receives the whole roster.
+ const myChildren=parent?(data?.pupils||[]).filter(p=>p.linked):[];
+ const parentIds=myChildren.map(p=>p.id);
  const parentInvoices=invoices.filter(i=>parentIds.includes(i.student_id)&&i.status==="issued");
  const parentDue=parentInvoices.reduce((a,i)=>a+BigInt(i.balances.balance_rwf),0n);
  const parentBilled=parentInvoices.reduce((a,i)=>a+BigInt(i.amount_rwf),0n);
@@ -135,6 +137,8 @@ export default function SchoolFees({code}){
  const parentWaived=parentInvoices.reduce((a,i)=>a+BigInt(i.balances.waived_rwf),0n);
  const isPartial=data?.limitations.partialLists;
  const selectedFees=fees.filter(f=>f.status==="active");
+ // The invoice pupil list shows only pupils in the chosen fee's class (the database checks it too).
+ const feeClassId=fees.find(f=>f.id===form?.feeId)?.class_id||null;
  const modalTitles={
   fee:"Create school fee",feeDisable:"Deactivate fee schedule",
   issue:"Issue student invoice",batch:"Issue class or year invoices",
@@ -170,7 +174,7 @@ export default function SchoolFees({code}){
     <p>Fees are recorded for this institution only. The platform owner's separate charges never appear here.</p></div>
   </aside>
   <main className="fee-main"><div className="fee-title">
-   <span>MODULE 7 · SCHOOL FINANCIAL MANAGEMENT</span>
+   <span>SCHOOL FINANCIAL MANAGEMENT</span>
    <h1>{({
     overview:parent&&!manager?"My Children's School Fees":"School Financial Overview",
     catalog:"School Fee Schedules",invoices:"Student Invoices",
@@ -201,7 +205,7 @@ export default function SchoolFees({code}){
       <div className="fee-kpi"><strong>{data.summary?.pending_claims??claimed.length}</strong>
        <span>Pending claims across this school</span></div>
       {canApprove&&<button className="button secondary" onClick={()=>setTab("payments")}>Review pending collections</button>}</>:
-      <><p>You can review invoices, outstanding balances and school-approved receipts. A reported Mobile Money transfer is **not** automatically confirmed.</p>
+      <><p>You can review invoices, outstanding balances and school-approved receipts. A reported Mobile Money transfer is <strong>not</strong> automatically confirmed.</p>
        <button className="button secondary" onClick={()=>setTab("family")}>View family statements</button></>}
     </section>
     <section className="fee-panel"><h2>How school payments work</h2>
@@ -307,7 +311,7 @@ export default function SchoolFees({code}){
   {tab==="family"&&parent&&<>
    <div className="fee-section-actions"><div><h2>Only your linked children's invoices</h2>
     <p>Other pupils' financial records are never included. A submitted payment reference remains pending until reviewed by the school.</p></div></div>
-   {(data.pupils||[]).map(p=><section className="fee-panel fee-family-section" key={p.id}>
+   {myChildren.map(p=><section className="fee-panel fee-family-section" key={p.id}>
     <div className="fee-family-head"><div className="fee-family-avatar">🎓</div>
      <div><h2>{p.name}</h2><p>Student ID {p.studentCode}</p></div></div>
     <div className="table-wrap"><table><thead><tr><th>Invoice</th><th>Fee</th><th>Total</th><th>Verified paid</th><th>Balance</th><th>Due</th><th>Status</th><th>Action</th></tr></thead>
@@ -321,7 +325,7 @@ export default function SchoolFees({code}){
      </tr>)}</tbody></table>
      {!parentInvoices.some(i=>i.student_id===p.id)&&<Empty title="No issued fees" description="Your school has not yet issued an invoice for this pupil."/>}</div>
    </section>)}
-   {!data.pupils.length&&<Empty title="No active verified family links" description="Your school must verify your guardian relationship before invoices appear."/>}
+   {!myChildren.length&&<Empty title="No active verified family links" description="Your school must verify your guardian relationship before invoices appear."/>}
    <div className="fee-callout">This page does not initiate an MTN MoMo or Airtel Money transfer. Only enter a reference for money already paid through an officially confirmed school payment channel. The school will independently verify the claim.</div>
   </>}
   {tab==="receipts"&&(has("finance.read")||parent)&&<>
@@ -371,7 +375,7 @@ export default function SchoolFees({code}){
     <Field label="Payment due date"><input className="input" type="date" required
      value={form.dueOn||""} min={year?.starts_on} max={year?.ends_on}
      onChange={e=>setForm({...form,dueOn:e.target.value})}/></Field>
-    <p className="fee-callout">This creates a fee definition, not an invoice. You must issue invoices to eligible pupils separately. MFA is required.</p>
+    <p className="fee-callout">This creates a fee definition, not an invoice. You must issue invoices to eligible pupils separately. The appropriate school permissions are required.</p>
     <button className="button" disabled={busy} type="submit">Save new fee</button>
    </form>}
    {modal==="issue"&&<form onSubmit={e=>{e.preventDefault();action({
@@ -383,8 +387,8 @@ export default function SchoolFees({code}){
     <Field label="Enrolled student"><select className="input" required value={form.studentId||""}
      onChange={e=>setForm({...form,studentId:e.target.value})}>
      <option value="">Select student</option>
-     {data.pupils.filter(p=>p.active&&p.classId).map(p=><option key={p.id} value={p.id}>{p.name} · {p.studentCode}</option>)}</select></Field>
-    <p>School membership, active enrollment, class eligibility and duplicates are rechecked in the database. MFA is required.</p>
+     {data.pupils.filter(p=>p.active&&p.classId&&(!feeClassId||p.classId===feeClassId)).map(p=><option key={p.id} value={p.id}>{p.name} · {p.studentCode}</option>)}</select></Field>
+    <p>School membership, active enrollment, class eligibility and duplicates are rechecked in the database. The appropriate school permissions are required.</p>
     <button className="button" disabled={busy||!form.feeId||!form.studentId} type="submit">Issue RWF invoice</button>
    </form>}
    {modal==="batch"&&<form onSubmit={e=>{e.preventDefault();action({
@@ -392,7 +396,7 @@ export default function SchoolFees({code}){
    },"Eligible student invoices issued.");}}>
     <p><strong>{form.fee.label}</strong> · {displayRwf(form.fee.amount_rwf)} per student</p>
     <p>This will issue a separate invoice to every currently enrolled student eligible for this fee. Existing student/fee invoices are skipped rather than duplicated.</p>
-    <div className="fee-callout">This is a bulk financial posting. Review the fee amount and eligible class before proceeding. MFA is required.</div>
+    <div className="fee-callout">This is a bulk financial posting. Review the fee amount and eligible class before proceeding. The appropriate school permissions are required.</div>
     <button className="button" disabled={busy} type="submit">Confirm bulk invoice issue</button>
    </form>}
    {modal==="claim"&&<form onSubmit={e=>{e.preventDefault();action({
@@ -429,7 +433,7 @@ export default function SchoolFees({code}){
      {REVIEW_EVIDENCE.map(x=><option key={x} value={x}>{cap(x)}</option>)}</select></Field>
     <Field label="Review note · at least 15 characters"><textarea className="input" required minLength={15} maxLength={500}
      value={form.review||""} onChange={e=>setForm({...form,review:e.target.value})}/></Field>
-    <button type="submit" className="button" disabled={busy||form.payment.proposed_by===actor.id}>Approve and issue school receipt (MFA)</button>
+    <button type="submit" className="button" disabled={busy||form.payment.proposed_by===actor.id}>Approve and issue school receipt </button>
    </form>}
    {["feeDisable","reject","reverse","cancelInvoice"].includes(modal)&&<form onSubmit={e=>{
     e.preventDefault();
@@ -455,7 +459,7 @@ export default function SchoolFees({code}){
      onChange={e=>setForm({...form,amount:e.target.value})}/></Field>
     <Field label="Approved justification"><textarea className="input" required minLength={12} maxLength={500}
      value={form.reason||""} onChange={e=>setForm({...form,reason:e.target.value})}/></Field>
-    <button className="button" type="submit" disabled={busy}>Approve fee waiver with MFA</button>
+    <button className="button" type="submit" disabled={busy}>Approve fee waiver </button>
    </form>}
    {modal==="access"&&<form onSubmit={e=>{e.preventDefault();action({
      action:"rights.set",userId:form.target.userId,permissions:form.permissions,reason:form.reason
@@ -471,7 +475,7 @@ export default function SchoolFees({code}){
        <span className="switch-track"/></label></td></tr>)}</tbody></table></div>
     <Field label="Audit reason for permission change"><textarea className="input" required minLength={8}
       maxLength={500} value={form.reason||""} onChange={e=>setForm({...form,reason:e.target.value})}/></Field>
-    <button className="button" disabled={busy} type="submit">Save financial access with MFA</button>
+    <button className="button" disabled={busy} type="submit">Save financial access </button>
    </form>}
   </Dialog>}
   {receiptById&&printedInvoice&&<div className="fee-receipt-overlay" role="presentation">

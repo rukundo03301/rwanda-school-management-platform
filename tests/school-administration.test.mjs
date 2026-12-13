@@ -48,14 +48,14 @@ test("cross-school academic foreign keys prevent assigning a subject or year fro
 });
 test("school owner is required to invite admins or change their permissions",()=>{
  assert.match(api,/if\(role==="school_admin"\)requireSchoolOwner\(actor\)/);
- assert.match(api,/requireSchoolOwner\(actor\);requireAal2\(token\)/);
+ assert.doesNotMatch(api,/requireAal2/); assert.match(api,/requireSchoolOwner\(actor\)/);
  assert.match(db,/Only the school owner may update admin permissions/);
  assert.match(db,/Only school owner may invite administrators/);
  assert.match(db,/Only school owner can revoke administrator/);
  assert.match(server,/school\.status!=="active"/);
 });
 test("server verifies identity + tenant status + active school-scoped membership",()=>{
- assert.match(server,/authClient\.auth\.getUser\(token\)/);
+ assert.match(server,/schoolUser\(request,authClient,db,token\)/);
  assert.match(server,/email_confirmed_at/);
  assert.match(server,/eq\("school_code",code\)/);
  assert.match(server,/eq\("school_id",school\.id\)/);
@@ -77,7 +77,7 @@ test("invitation acceptance requires matching verified email and an active schoo
 test("administration never reads platform owner's manual fee ledger or student records",()=>{
  assert.doesNotMatch(api,/platform_fee_terms|platform_manual_payments|platform_staff|school_student/);
  assert.doesNotMatch(page,/platform_fee_terms|platform_manual_payments/);
- assert.match(page,/Student records are not part of Module 2/);
+ assert.doesNotMatch(page,/Student records are not part of Module/);
 });
 test("three source migrations run in dependency order in isolated Supabase stack",()=>{
  const first=ci.indexOf("supabase migration new platform_owner_console");
