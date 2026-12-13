@@ -121,3 +121,9 @@
 .sr-click tbody tr{cursor:pointer}.sr-click tbody tr:hover{background:#f8fafc}
 .sr-rowbtns{white-space:nowrap}.sr-rowbtns .button{margin-left:4px}
 .sr-ok{color:#166534;background:#dcfce7;padding:8px 12px;border-radius:8px}
+/* Bill and payment boxes: title, choices and buttons take the full width */
+.sr-box>b,.sr-box>.sr-seg,.sr-box>.sr-kinds,.sr-box>.micro,.sr-box>.row{grid-column:1/-1}
+.sr-box>.sr-seg{display:flex;flex-wrap:wrap;gap:6px}
+.sr-box>.sr-seg button{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px}
+.sr-box>.sr-seg button.on{background:#0f766e;color:#fff;border-color:#0f766e}
+.sr-box>.sr-seg button:disabled{opacity:.5;cursor:not-allowed}
