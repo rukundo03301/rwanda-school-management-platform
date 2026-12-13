@@ -69,3 +69,21 @@
 .sr-who{display:flex;align-items:center;gap:10px}
 .sr-thumb{width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none;background:#e8eef7}
 .sr-thumb-empty{display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#35507a}
+
+/* Student account: forms, sign-in card, messages */
+.sr-form{display:grid;gap:10px;margin-top:12px}
+.sr-form label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.sr-card .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.sr-plain li .button.small{margin-left:8px}
+.sr-issued{border:2px dashed #2563eb;border-radius:12px;padding:14px;margin:12px 0;background:#eff6ff}
+.sr-issued h4{margin:0 0 6px}
+.sr-issued dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0}
+.sr-issued dt{color:#64748b;font-size:13px}
+.sr-issued dd{margin:0;font-weight:600;word-break:break-all}
+.sr-msgs li{border-left:3px solid #7c3aed;padding:6px 10px;margin:8px 0;background:#faf5ff;border-radius:6px}
+@media print{
+ body *{visibility:hidden}
+ .print-card,.print-card *{visibility:visible}
+ .print-card{position:absolute;left:0;top:0;width:100%;border:2px solid #000;background:#fff}
+ .no-print{display:none!important}
+}

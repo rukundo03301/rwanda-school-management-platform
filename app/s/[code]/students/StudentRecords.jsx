@@ -25,6 +25,12 @@ export default function StudentRecords({code}){
   const r=await fetch("/api/school/"+code+"/student-records"+query,{method:body?"POST":"GET",cache:"no-store",headers:{Authorization:"Bearer "+session.access_token,...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"Request failed");return j;
  },[client,code]);
+ const api=useCallback(async(path,body)=>{
+  const {data:{session}}=await client.auth.getSession();
+  if(!session)throw Error("Your school sign-in has expired. Sign in again.");
+  const r=await fetch("/api/school/"+code+"/"+path,{method:"POST",cache:"no-store",headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"Request failed");return j;
+ },[client,code]);
  const load=useCallback(async()=>{
   try{const [all,me]=await Promise.all([call(),studentId?call(null,"?student="+encodeURIComponent(studentId)):Promise.resolve(null)]);setD(all);setOne(me);setErr("");}
   catch(e){setErr(e.message);}
@@ -38,7 +44,7 @@ export default function StudentRecords({code}){
  if(!d)return <section className="ds-panel"><p>Loading student records…</p></section>;
  return <div className="sr-wrap">
   {note&&<div className={"notice "+(note.ok?"info":"error")} role={note.ok?"status":"alert"}>{note.text}</div>}
-  {studentId&&one?.student?<Portfolio code={code} d={d} s={one.student} act={act} busy={busy} back={()=>go("")}/>:<List d={d} open={go} act={act} busy={busy}/>}
+  {studentId&&one?.student?<Portfolio code={code} d={one} s={one.student} act={act} api={api} reload={load} setNote={setNote} busy={busy} back={()=>go("")}/>:<List d={{...d,code}} open={go} act={act} busy={busy}/>}
  </div>;
 }
 
@@ -56,7 +62,8 @@ function List({d,open,act,busy}){
  const owing=d.students.filter(s=>s.fees&&s.fees.balance>0).length;
  const late=d.students.filter(s=>s.fees&&s.fees.overdue>0).length;
  return <>
-  <header className="sr-head"><div><h2>Student Records</h2><p>Open any pupil to see their school fees and whether they have brought everything on the school checklist{d.year?" for "+d.year.name:""}.</p></div>
+  <header className="sr-head"><div><h2>Student Accounts</h2><p>Open any student to see their fees, record a payment, manage their login and parents, and message their parents{d.year?" ("+d.year.name+")":""}.</p></div>
+   {d.can.manage&&<a className="button" href={"/s/"+d.code+"/admissions?tab=applications"}>+ Enrol a student</a>}
    {d.can.manage&&<button className="button secondary" onClick={()=>setSetup(x=>!x)}><Icon name="check" size={16}/> {setup?"Close checklist setup":"Set up the checklist"}</button>}</header>
   <div className="sr-stats">
    <button className={"sr-stat teal"+(show==="all"?" on":"")} onClick={()=>setShow("all")}><b>{d.students.length}</b><small>Students</small></button>
@@ -115,7 +122,99 @@ function Setup({d,act,busy}){
  </section>;
 }
 
-function Portfolio({code,d,s,act,busy,back}){
+// Sign-in details shown once after creating a login or a new password, ready to print and hand over.
+function Issued({school,code,who,username,password,onClose}){
+ const url=(typeof window!=="undefined"?window.location.origin:"")+"/s/"+code+"/login";
+ return <div className="sr-issued print-card">
+  <h4>{school} · Sign-in card</h4>
+  <p><b>{who}</b></p>
+  <dl><dt>Sign in at</dt><dd>{url}</dd><dt>Username</dt><dd><kbd>{username}</kbd></dd>{password&&<><dt>First password</dt><dd><kbd>{password}</kbd></dd></>}</dl>
+  <p className="micro">{password?"They choose their own password the first time they sign in. This password is shown only once.":"Their password did not change."}</p>
+  <div className="row no-print"><button className="button small" onClick={()=>window.print()}>Print card</button>
+   <button className="button secondary small" onClick={()=>navigator.clipboard?.writeText("Sign in at: "+url+"\nUsername: "+username+(password?"\nFirst password: "+password:""))}>Copy</button>
+   <button className="button secondary small" onClick={onClose}>Done</button></div>
+ </div>;
+}
+
+function LoginCard({code,d,s,api,reload,setNote}){
+ const [busy,setBusy]=useState(false),[issued,setIssued]=useState(null);
+ const L=s.login||{};
+ async function go(action){setBusy(true);setNote(null);
+  try{const j=await api("student-login",{action,studentId:s.id});setIssued({username:j.studentId,password:j.temporaryPassword});await reload();}
+  catch(e){setNote({ok:false,text:e.message});}finally{setBusy(false);}}
+ return <section className="ds-panel sr-card login"><h3><Icon name="user"/> Student login</h3>
+  <p className="muted">No phone or email needed. The student signs in with their Student ID and a password.</p>
+  <div className="sr-money"><div><small>Username</small><b>{L.username||s.code}</b></div><div><small>Login</small><b className={L.hasLogin&&L.active?"pos":"neg"}>{L.hasLogin?(L.active?"Active":"Turned off"):"Not created"}</b></div></div>
+  {issued&&<Issued school={d.school?.name||"School"} code={code} who={s.name} username={issued.username} password={issued.password} onClose={()=>setIssued(null)}/>}
+  {d.can.logins&&!issued&&<div className="row">
+   {!L.hasLogin&&<button className="button small" disabled={busy} onClick={()=>go("create")}>{busy?"Creating…":"Create login"}</button>}
+   {L.hasLogin&&L.active&&<button className="button secondary small" disabled={busy} onClick={()=>{if(window.confirm("Give "+s.name+" a new first password? The old one stops working."))go("reset");}}>{busy?"Working…":"Forgot password? Make a new one"}</button>}
+  </div>}
+ </section>;
+}
+
+function Parents({code,d,s,act,busy}){
+ const [form,setForm]=useState(null),[issued,setIssued]=useState(null);
+ async function add(e){e.preventDefault();
+  const j=await act({action:"parent.add",studentId:s.id,phone:form.phone,name:form.name,relationship:form.relationship||"parent"},r=>r.existing?r.name+" already had a login and is now linked to "+s.name+".":r.name+" can now sign in with their phone number.");
+  if(j){setForm(null);setIssued({who:j.result.name,username:j.result.username,password:j.result.password});}}
+ async function reset(g){if(!window.confirm("Give "+g.name+" a new first password? The old one stops working."))return;
+  const j=await act({action:"parent.reset",studentId:s.id,userId:g.userId},"New password ready for "+g.name+".");
+  if(j)setIssued({who:g.name,username:j.result.username,password:j.result.password});}
+ return <section className="ds-panel sr-card fam"><h3><Icon name="users"/> Parents and guardians</h3>
+  {s.guardians?.length?<ul className="sr-plain">{s.guardians.map(g=><li key={g.userId}><b>{g.name}</b>
+   <small className="muted"> {g.relationship.replace("_"," ")}{g.username?" · signs in with "+g.username:g.email?" · "+g.email:""}{g.lastSignIn?"":" · has not signed in yet"}</small>
+   {d.can.parents&&g.username&&<button className="button secondary small" disabled={busy} onClick={()=>reset(g)}>New password</button>}</li>)}</ul>
+   :<p className="muted">No parent has a login yet.</p>}
+  {s.phones?.filter(p=>!s.guardians?.some(g=>g.username===p.phone)).length>0&&<><small className="muted">Phone numbers without a login:</small>
+   <ul className="sr-plain">{s.phones.filter(p=>!s.guardians?.some(g=>g.username===p.phone)).map(p=><li key={p.phone}><a href={"tel:"+p.phone}><b>{p.phone}</b></a><small className="muted"> {p.label}</small>
+    {d.can.parents&&<button className="button secondary small" disabled={busy} onClick={()=>setForm({phone:p.phone,name:p.label==="Parent"?"":p.label,relationship:"parent"})}>Give login</button>}</li>)}</ul></>}
+  {issued&&<Issued school={d.school?.name||"School"} code={code} who={issued.who} username={issued.username} password={issued.password} onClose={()=>setIssued(null)}/>}
+  {d.can.parents&&!form&&!issued&&<div className="row"><button className="button small" onClick={()=>setForm({relationship:"parent"})}>+ Add parent (phone number)</button>
+   <a className="button secondary small" href={"/s/"+code+"/admissions?tab=guardians"}>Invite by email</a></div>}
+  {form&&<form className="sr-form" onSubmit={add}>
+   <label>Parent's name<input className="input" required maxLength={60} value={form.name||""} onChange={e=>setForm({...form,name:e.target.value})}/></label>
+   <label>Phone number (this is their username)<input className="input" required inputMode="tel" placeholder="0788123456" value={form.phone||""} onChange={e=>setForm({...form,phone:e.target.value})}/></label>
+   <label>Relationship<select className="input" value={form.relationship} onChange={e=>setForm({...form,relationship:e.target.value})}><option value="parent">Parent</option><option value="legal_guardian">Legal guardian</option></select></label>
+   <p className="micro">Only add a parent the school has checked in person. If this phone already has a login, they keep it and can see this child too.</p>
+   <div className="row"><button className="button small" disabled={busy}>{busy?"Adding…":"Add parent and make login"}</button><button type="button" className="button secondary small" onClick={()=>setForm(null)}>Cancel</button></div>
+  </form>}
+ </section>;
+}
+
+function Messages({d,s,act,busy}){
+ const [text,setText]=useState("");
+ const hasParents=!!s.guardians?.length;
+ if(!d.can.message&&!s.messages?.length)return null;
+ return <section className="ds-panel sr-card msg"><h3><Icon name="chat"/> Messages to parents</h3>
+  {d.can.message&&(hasParents?<form className="sr-form" onSubmit={async e=>{e.preventDefault();if(await act({action:"message.send",studentId:s.id,text},r=>"Sent to "+r.parents+" parent"+(r.parents===1?"":"s")+"."))setText("");}}>
+   <textarea className="input" required minLength={2} maxLength={2000} rows={3} placeholder={"e.g. Please send the exam fee of 5,000 RWF for "+s.name.split(" ")[0]+" by Friday."} value={text} onChange={e=>setText(e.target.value)}/>
+   <div className="row"><button className="button small" disabled={busy||text.trim().length<2}>{busy?"Sending…":"Send to parents"}</button>
+    <span className="micro">They see it on their dashboard and in their notifications.</span></div>
+  </form>:<p className="muted">Add a parent with a login first, then you can message them here.</p>)}
+  {s.messages===null&&<p className="micro">Messages are being switched on for this school.</p>}
+  {s.messages?.length>0&&<ul className="sr-plain sr-msgs">{s.messages.map(m=><li key={m.id}><p style={{margin:0,whiteSpace:"pre-wrap"}}>{m.body}</p>
+   <small className="muted">{new Date(m.at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Kigali"})} · {m.reads?"Read by "+m.reads+" parent"+(m.reads===1?"":"s"):"Not read yet"}</small></li>)}</ul>}
+ </section>;
+}
+
+function RecordPayment({s,x,api,reload,setNote,onDone}){
+ const [f,setF]=useState({amount:String(x.balance),method:"mtn_momo",reference:"",paidOn:new Date().toISOString().slice(0,10)}),[busy,setBusy]=useState(false);
+ async function save(e){e.preventDefault();setBusy(true);setNote(null);
+  try{await api("fees",{action:"payment.report",invoiceId:x.id,amount:Number(f.amount),method:f.method,reference:f.reference,paidOn:f.paidOn});
+   setNote({ok:true,text:"Payment of "+rwf(Number(f.amount))+" recorded for "+s.name+". Another person with approval rights confirms it, then it counts as paid."});onDone();await reload();}
+  catch(e2){setNote({ok:false,text:e2.message});}finally{setBusy(false);}}
+ return <form className="sr-form" onSubmit={save}>
+  <label>Amount paid (RWF)<input className="input" required type="number" min="1" max={x.balance} step="1" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/></label>
+  <label>How<select className="input" value={f.method} onChange={e=>setF({...f,method:e.target.value})}><option value="mtn_momo">MTN MoMo</option><option value="airtel_money">Airtel Money</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="other">Other</option></select></label>
+  <label>Reference (MoMo or bank number, or receipt book number)<input className="input" required minLength={4} maxLength={120} value={f.reference} onChange={e=>setF({...f,reference:e.target.value})}/></label>
+  <label>Date paid<input className="input" type="date" required value={f.paidOn} onChange={e=>setF({...f,paidOn:e.target.value})}/></label>
+  <div className="row"><button className="button small" disabled={busy}>{busy?"Saving…":"Record payment"}</button><button type="button" className="button secondary small" onClick={onDone}>Cancel</button></div>
+ </form>;
+}
+
+function Portfolio({code,d,s,act,api,reload,setNote,busy,back}){
+ const [paying,setPaying]=useState(null);
  const items=new Map(d.items.map(i=>[i.id,i]));
  const pct=s.total?Math.round(s.done*100/s.total):100;
  const f=s.fees;
@@ -134,8 +233,10 @@ function Portfolio({code,d,s,act,busy,back}){
      {f.overdue>0&&<p className="sr-alert">{rwf(f.overdue)} is past the due date.</p>}
      {f.invoices?.length?<table className="sr-table"><thead><tr><th>Bill</th><th>Due</th><th>Amount</th><th>Owed</th></tr></thead><tbody>
       {f.invoices.map(x=><tr key={x.id}><td>{x.description}<br/><small className="muted">{x.number}{x.term?" · "+x.term:""}</small></td><td>{dmy(x.dueOn)}</td><td>{rwf(x.amount)}</td>
-       <td>{x.balance===0?<span className="sr-paid">Paid</span>:<span className={"sr-owe"+(x.late?" late":"")}>{rwf(x.balance)}</span>}</td></tr>)}
-     </tbody></table>:<p className="muted">No fee bills for this pupil yet.</p>}
+       <td>{x.balance===0?<span className="sr-paid">Paid</span>:<span className={"sr-owe"+(x.late?" late":"")}>{rwf(x.balance)}</span>}
+        {x.balance>0&&d.can.record&&paying!==x.id&&<button className="button secondary small" onClick={()=>setPaying(x.id)}>Record payment</button>}</td></tr>)}
+     </tbody></table>:<p className="muted">No fee bills for this pupil yet. Add the school fees in Fees &amp; Payments, then bill the class.</p>}
+     {paying&&f.invoices?.find(x=>x.id===paying)&&<RecordPayment s={s} x={f.invoices.find(x=>x.id===paying)} api={api} reload={reload} setNote={setNote} onDone={()=>setPaying(null)}/>}
      <a className="button secondary small" href={"/s/"+code+"/home?tab=finance"}>Open fees and payments</a></>}
    </section>
    <section className="ds-panel sr-card check"><h3><Icon name="check"/> School checklist <span className="sr-pct">{pct}%</span></h3>
@@ -146,10 +247,9 @@ function Portfolio({code,d,s,act,busy,back}){
       :<span className={"sr-badge "+STATUS[c.status][1]}>{STATUS[c.status][0]}</span>}
     </li>;})}</ul>}
    </section>
-   <section className="ds-panel sr-card fam"><h3><Icon name="users"/> Parents and guardians</h3>
-    {s.phones?.length>0&&<ul className="sr-plain">{s.phones.map(p=><li key={p.phone}><a href={"tel:"+p.phone}><b>{p.phone}</b></a><small className="muted"> {p.label}</small></li>)}</ul>}
-    {s.guardians?.length?<ul className="sr-plain">{s.guardians.map((g,i)=><li key={i}><b>{g.name}</b><small className="muted"> {g.relationship}{g.email?" · "+g.email:""}</small></li>)}</ul>:<p className="muted">{s.phones?.length?"No parent online account yet.":"No parent account is linked yet. Link one in Students and Admissions."}</p>}
-   </section>
+   <Parents code={code} d={d} s={s} act={act} busy={busy}/>
+   <Messages d={d} s={s} act={act} busy={busy}/>
+   <LoginCard code={code} d={d} s={s} api={api} reload={reload} setNote={setNote}/>
   </div>
  </>;
 }
