@@ -72,7 +72,7 @@ function Staff({code,list,err,can,q,setQ}){
    <table className="sr-table"><thead><tr><th>Name</th><th>Position</th><th>Signs in with</th><th/></tr></thead><tbody>
     {list.map(m=><tr key={m.auth_user_id}><td><b>{m.name||m.email||"Staff member"}</b></td>
      <td>{m.customRole||m.roles.map(r=>ROLE[r]||r).join(" + ")}{m.customRole&&<><br/><small className="muted">{m.roles.map(r=>ROLE[r]||r).join(" + ")}</small></>}</td>
-     <td>{m.username?<>Username <b>{m.username}</b></>:m.email}</td>
+     <td>{m.username?<>Username <b>{m.username}</b></>:m.schoolIssued?<span className="sr-wait">No username yet. Open Manage and press "New username".</span>:m.email}</td>
      <td><a className="button secondary small" href={"/s/"+code+"/admin?tab=team"}>Manage</a></td></tr>)}
    </tbody></table>
    {!list.length&&<p className="muted">No staff match.</p>}</>}
