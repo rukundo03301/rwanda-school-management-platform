@@ -55,11 +55,16 @@ export async function GET(request,{params}){
   const classBy=new Map(classes.map(c=>[c.id,c])),enrolBy=new Map(enrolls.map(e=>[e.student_id,e.class_id]));
   const markBy=new Map(marks.map(m=>[m.student_id+"|"+m.item_id,m]));
   // Fees: invoices and authoritative balances, only for people allowed to see money.
-  let invoices=[],balBy=new Map();
+  let invoices=[],balBy=new Map(),pendingBy=new Map();
   if(ctx.finance){
    let q=db.from("school_fee_invoices").select("id,invoice_number,student_id,description,term_label,category,amount_rwf,due_on,status,issued_at").eq("school_id",sid).eq("status","issued");
    q=studentId?q.eq("student_id",studentId):q;
    invoices=await checked(q.order("due_on").limit(studentId?200:6000));
+   // One student's page also shows payments that were recorded but are still waiting for approval.
+   if(studentId&&invoices.length){
+    const pend=await checked(db.from("school_fee_payments").select("invoice_id,amount_rwf").eq("school_id",sid).eq("status","pending").in("invoice_id",invoices.map(x=>x.id)).limit(500));
+    for(const p of pend)pendingBy.set(p.invoice_id,(pendingBy.get(p.invoice_id)||0)+Number(p.amount_rwf));
+   }
    for(let i=0;i<invoices.length;i+=800){
     const ids=invoices.slice(i,i+800).map(x=>x.id);
     const rows=await checked(db.rpc("school_finance_invoice_balances",{p_school:sid,p_actor:user.id,p_invoices:ids}));
@@ -73,7 +78,7 @@ export async function GET(request,{params}){
    let billed=0,paid=0,balance=0,overdue=0;
    const list=mine.map(x=>{const b=balBy.get(x.id);const bal=b?Number(b.balance_rwf):Number(x.amount_rwf);const late=bal>0&&x.due_on<today;
     billed+=Number(x.amount_rwf);paid+=b?Number(b.paid_rwf):0;balance+=bal;if(late)overdue+=bal;
-    return {id:x.id,number:x.invoice_number,description:x.description||x.category,term:x.term_label,amount:Number(x.amount_rwf),paid:b?Number(b.paid_rwf):0,waived:b?Number(b.waived_rwf):0,balance:bal,dueOn:x.due_on,late};});
+    return {id:x.id,number:x.invoice_number,description:x.description||x.category,term:x.term_label,amount:Number(x.amount_rwf),paid:b?Number(b.paid_rwf):0,waived:b?Number(b.waived_rwf):0,balance:bal,pending:pendingBy.get(x.id)||0,dueOn:x.due_on,late};});
    return {billed,paid,balance,overdue,invoices:studentId?list:undefined,bills:list.length};
   };
   const rows=students.map(s=>{
