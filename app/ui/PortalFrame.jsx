@@ -4,7 +4,7 @@ import {usePathname} from "next/navigation";
 import {browserSupabase} from "../../lib/client.js";
 import {installViewAs,readViewAs,endViewAs} from "../../lib/view-as-client.js";
 import {DashboardShell} from "./DashboardShell.jsx";
-import {FRAMED_PAGES,PAGE_TITLE,ROLE_LABEL,primaryRole,portalNav,currentSegment} from "../../lib/portal-nav.mjs";
+import {DASHBOARDS,FRAMED_PAGES,HOME,PAGE_TITLE,ROLE_LABEL,pageAllowed,primaryRole,portalNav,currentSegment} from "../../lib/portal-nav.mjs";
 
 // Puts every module page (messages, report cards, fees, reports, admin...) inside the same
 // header, sidebar and colours as the role dashboards. The role comes from the school-verified
@@ -15,12 +15,12 @@ function cached(code,uid){
 }
 export default function PortalFrame({code,children}){
  const path=usePathname(),seg=currentSegment(path);
- const framed=FRAMED_PAGES.includes(seg);
+ const framed=FRAMED_PAGES.includes(seg),dashboard=DASHBOARDS.includes(seg);
  installViewAs(code);
  const [info,setInfo]=useState(null),[user,setUser]=useState(null),[signedOut,setSignedOut]=useState(false),[va,setVa]=useState(null);
  useEffect(()=>{setVa(readViewAs(code));},[code]);
  useEffect(()=>{
-  if(!framed)return;
+  if(!framed&&!dashboard)return;
   const c=browserSupabase();if(!c)return;
   let alive=true;
   c.auth.getSession().then(async({data})=>{
@@ -40,15 +40,21 @@ export default function PortalFrame({code,children}){
    }catch{}
   });
   return()=>{alive=false;};
- },[framed,code]);
+ },[framed,dashboard,code]);
  const bar=va?<ViewAsBar va={va} code={code}/>:null;
- if(!framed)return bar?<>{bar}{children}</>:children;
  const role=primaryRole(info?.roles);
+ // A role's dashboard opened by someone without that role goes to their own dashboard instead.
+ useEffect(()=>{if(dashboard&&info&&!pageAllowed(info.roles,seg)&&role)window.location.replace("/s/"+code+"/"+HOME[role]);},[dashboard,info,seg,role,code]);
+ if(!framed)return bar?<>{bar}{children}</>:children;
+ const blocked=info&&!pageAllowed(info.roles,seg);
  const nav=signedOut?[{label:"Sign in",icon:"user",href:"/s/"+code+"/login"}]:role?portalNav(role,code,seg,info?.levels):[{label:"Loading…",icon:"home",href:"/s/"+code+"/portal"}];
  const signOut=va?()=>leaveViewAs(code):async()=>{const c=browserSupabase();try{await c?.auth.signOut();}catch{}try{sessionStorage.clear();}catch{}window.location.assign("/s/"+code+"/login");};
  return <DashboardShell code={code} school={{name:info?.name||"School portal",place:role?ROLE_LABEL[role]+" workspace":""}} title={PAGE_TITLE[seg]||"School"}
   nav={nav} user={{name:info?.me||va?.name||(user?.email||"Signed out").split("@")[0],role:role?ROLE_LABEL[role]:""}} onSignOut={signOut} portalHref={"/s/"+code+"/portal"}>
-  {bar}<div className="pf-body">{children}</div></DashboardShell>;
+  {bar}<div className="pf-body">{blocked?<section className="ds-panel" style={{maxWidth:560,margin:"40px auto",textAlign:"center"}}>
+   <h2>This page is not part of your workspace</h2>
+   <p className="muted">You are signed in as {ROLE_LABEL[role]||"a school member"}. Use the menu to open your own pages.</p>
+   <a className="button" href={"/s/"+code+"/"+(HOME[role]||"portal")}>Go to my dashboard</a></section>:children}</div></DashboardShell>;
 }
 const VA_LABEL={school_owner:"School owner",school_admin:"Administrator",teacher:"Teacher",staff:"Staff",parent:"Parent",student:"Student"};
 function leaveViewAs(code){endViewAs(code);try{window.close();}catch{}setTimeout(()=>window.location.assign("/platform"),150);}
