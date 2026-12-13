@@ -166,7 +166,7 @@ export default function AdmissionsDashboard({code}){
         {data.students.map(s=>{const e=studentEnrollment(s.id),cls=e?classes.find(c=>c.id===e.class_id):null;
           const links=data.guardianLinks.filter(g=>g.student_id===s.id&&g.active).length;
           return <tr key={s.id}><td><kbd>{s.student_code}</kbd></td>
-          <td><strong>{s.first_name} {s.last_name}</strong></td><td>{cls?classLabel(cls):"Not assigned"}</td>
+          <td><a href={"/s/"+code+"/students?student="+s.id}><strong>{s.first_name} {s.last_name}</strong></a></td><td>{cls?classLabel(cls):"Not assigned"}</td>
           <td><Pill value={s.status}/></td><td>{allowed("guardians.manage")?links+" verified":"Restricted"}</td>
           <td>{allowed("guardians.manage")&&s.status==="active"&&<button className="button secondary small" onClick={()=>open("inviteGuardian",{student:s,relationship:"parent",verificationAttested:false})}>Link Guardian</button>}</td>
           </tr>})}
