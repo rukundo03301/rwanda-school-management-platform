@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
+import EmailLogin from "../../../ui/EmailLogin.jsx";
 import {browserSupabase} from "../../../../lib/client.js";
 import {SCHOOL_ADMIN_ACTIONS} from "../../../../lib/school-admin-permissions.mjs";
 import {ADMISSIONS_ACTIONS} from "../../../../lib/school-admissions-permissions.mjs";
@@ -471,6 +472,7 @@ export default function SchoolAdmin({code}){
        </dl>
        {form.issued.password?<p className="micro">Shown once. Write it down or copy it now. They will choose their own password at first sign-in.</p>:
          <p className="micro">Their password did not change. Tell them the new username.</p>}
+       <EmailLogin code={school.code} who={form.issued.name||""} username={form.issued.username} password={form.issued.password||""} kind="staff" email={form.issued.email&&!/\.test$/.test(form.issued.email)?form.issued.email:""}/>
        <div className="row">
          <button type="button" className="button secondary" onClick={()=>navigator.clipboard?.writeText("Sign in: "+window.location.origin+"/s/"+school.code+"/login\nUsername: "+form.issued.username+(form.issued.password?"\nPassword: "+form.issued.password:"")).then(()=>setMessage("Copied."))}>Copy</button>
          <button type="button" className="button" onClick={()=>{setModal(null);setForm({});}}>Done</button>
