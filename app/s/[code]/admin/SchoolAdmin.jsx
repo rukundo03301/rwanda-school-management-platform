@@ -345,6 +345,12 @@ export default function SchoolAdmin({code}){
              onClick={()=>open("roleMembers",{baseRole:k,roleName:l})} title="See the people in this role">
              <small>Built-in</small><strong>{l}</strong>
              <span>{data.team.filter(m=>m.role===k&&m.active).length} people</span></button>)}
+           <a className="role-card system family" href={"/s/"+code+"/admissions?tab=students"} title="Enrol students and see the student registry">
+             <small>Built-in</small><strong>Students</strong><span>Enrol, classes and Student IDs</span>
+             <em>Students see only their own learning pages</em></a>
+           <a className="role-card system family" href={"/s/"+code+"/admissions?tab=guardians"} title="Link parents to their children">
+             <small>Built-in</small><strong>Parents / Guardians</strong><span>Link a parent to their child</span>
+             <em>Parents see only their own children</em></a>
            {(data.customRoles||[]).map(r=><button type="button" key={r.id} className="role-card"
              onClick={()=>open("roleMembers",{baseRole:r.baseRole,roleName:r.name,customRole:r})} title="See the people in this role">
              <small>{roleLabel(r.baseRole)}</small><strong>{r.name}</strong>
