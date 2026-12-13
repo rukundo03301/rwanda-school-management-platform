@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { portalNav, primaryRole, currentSegment, initialTab, FRAMED_PAGES } from "../lib/portal-nav.mjs";
+import { portalNav, primaryRole, currentSegment, initialTab, FRAMED_PAGES, pageAllowed as allowedPage } from "../lib/portal-nav.mjs";
 
 test("primary role follows school authority order", () => {
   assert.equal(primaryRole(["parent", "teacher"]), "teacher");
@@ -43,4 +43,10 @@ test("each role opens only its own pages; owners and principals open every page"
    const seg=new URL(item.href,"https://x").pathname.split("/")[3];
    assert.ok(pageAllowed([role],seg),role+" menu item "+item.label+" ("+seg+")");}
  }
+});
+
+test("only the owner and principals open the People page",()=>{
+ assert.equal(allowedPage(["school_owner"],"people"),true);
+ assert.equal(allowedPage(["school_admin"],"people"),true);
+ for(const r of ["teacher","staff","parent","student"])assert.equal(allowedPage([r],"people"),false,r);
 });
