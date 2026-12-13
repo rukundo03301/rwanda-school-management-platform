@@ -185,12 +185,12 @@ export default function RoleHome({code}){
    <Card title="Collection Progress" icon="chart" size="s4"><div className="ds-split"><Ring value={collectedPct} label="Collected" href={"/s/"+code+"/fees"}/>
     <div className="ds-legend"><div>Issued invoices<b>{fs.issued_invoices}</b></div><div>Waived<b>{rwf(fs.waived_rwf)}</b></div>
     <div>As of<b>{when(fs.as_of)}</b></div></div></div></Card>
-   <Card title="Payments Awaiting Approval" icon="clock" size="s4" link={link("fees","Review")}>
-    {pendingClaims.length?<ul className="ds-list">{pendingClaims.slice(0,5).map(p=><Item key={p.id} href={"/s/"+code+"/fees"}><span className="ds-ico orange"><Icon name="wallet"/></span>
+   <Card title="Payments Awaiting Approval" icon="clock" size="s4" link={link("fees?tab=payments","Review")}>
+    {pendingClaims.length?<ul className="ds-list">{pendingClaims.slice(0,5).map(p=><Item key={p.id} href={"/s/"+code+"/fees?tab=payments"}><span className="ds-ico orange"><Icon name="wallet"/></span>
      <div><strong>{rwf(p.amount_rwf)}</strong><small>{p.method} · {when(p.proposed_at)}</small></div></Item>)}</ul>
      :<NoData t={fs.pending_claims?fs.pending_claims+" claim(s) are waiting for review.":"No payments are waiting for approval."}/>}</Card>
-   <Card title={"Students Past Due ("+lateStudents.length+")"} icon="alert" size="s4" link={link("fees","All invoices")}>
-    {lateStudents.length?<ul className="ds-list">{lateStudents.slice(0,8).map(r=><Item key={r.id} href={"/s/"+code+"/fees"}><span className="ds-ico red"><Icon name="alert"/></span>
+   <Card title={"Students Past Due ("+lateStudents.length+")"} icon="alert" size="s4" link={link("school-fees?show=late","All late students")}>
+    {lateStudents.length?<ul className="ds-list">{lateStudents.slice(0,8).map(r=><Item key={r.id} href={"/s/"+code+"/students?student="+r.id}><span className="ds-ico red"><Icon name="alert"/></span>
      <div><strong>{pupils.get(r.id)||"Pupil"}</strong><small>{rwf(r.total)} overdue · {r.bills} bill{r.bills===1?"":"s"} · {daysLate(r.oldest)} days late</small></div></Item>)}</ul>
      :<NoData t="No student is past due."/>}</Card>
    <Card title="Recent Payments" icon="check" size="s6">
@@ -198,8 +198,8 @@ export default function RoleHome({code}){
      <div><strong>{rwf(p.amount_rwf)}</strong><small>{p.method} · paid {when(p.paid_on)}</small></div></Item>)}</ul>:<NoData t="No payments have been posted yet."/>}</Card>
    <Card title="Finance Tools" icon="bolt" size="s6"><div className="ds-actions">
     <a className="ds-action purple" href={"/s/"+code+"/settings?section=fees"}>Set or change school fees</a>
-    <a className="ds-action blue" href={"/s/"+code+"/fees"}>Bill students</a>
-    <a className="ds-action green" href={"/s/"+code+"/fees"}>Record a payment</a></div>
+    <a className="ds-action blue" href={"/s/"+code+"/school-fees"}>Bill a student</a>
+    <a className="ds-action green" href={"/s/"+code+"/school-fees?show=owe"}>Record a payment</a></div>
     <p className="ds-empty">Mobile money collections are not connected yet; payments are recorded and approved by the school.</p></Card>
    </>}
   </div>}
