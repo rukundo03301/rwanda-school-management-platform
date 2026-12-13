@@ -24,3 +24,23 @@ test("tab links only accept known tab names", () => {
   assert.equal(initialTab("?tab=<script>", ["dashboard", "homework"], "dashboard"), "dashboard");
   assert.ok(FRAMED_PAGES.includes("fees") && !FRAMED_PAGES.includes("login"));
 });
+
+test("each role opens only its own pages; owners and principals open every page",async()=>{
+ const {pageAllowed,ROLE_PAGES,HOME,portalNav}=await import("../lib/portal-nav.mjs");
+ for(const seg of ["admin","settings","money","admissions","learning","family"]){
+  assert.equal(pageAllowed(["school_owner"],seg),true);assert.equal(pageAllowed(["school_admin"],seg),true);}
+ for(const seg of ["admin","settings","money","admissions","staff-logins","student-logins","home","classroom","family","term-reports"])
+  assert.equal(pageAllowed(["student"],seg),false,"student "+seg);
+ for(const seg of ["admin","settings","money","admissions","learning","classroom","term-reports"])
+  assert.equal(pageAllowed(["parent"],seg),false,"parent "+seg);
+ for(const seg of ["admin","settings","money","admissions","family","learning","home"])
+  assert.equal(pageAllowed(["teacher"],seg),false,"teacher "+seg);
+ assert.equal(pageAllowed(["teacher","parent"],"family"),true,"several roles open each role's pages");
+ // Every page in a role's own menu is allowed for that role, and so is its dashboard.
+ for(const role of Object.keys(ROLE_PAGES)){
+  assert.ok(pageAllowed([role],HOME[role]),role+" home");
+  for(const item of portalNav(role,"RW-SCH-000001","",["nursery"])){
+   const seg=new URL(item.href,"https://x").pathname.split("/")[3];
+   assert.ok(pageAllowed([role],seg),role+" menu item "+item.label+" ("+seg+")");}
+ }
+});
