@@ -1257,3 +1257,17 @@ body:has(.school-role-landing),body:has(.adm-family){
 .person-facts{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;margin:0 0 16px}
 .person-facts dt{color:#5b6f8c;font-size:13px}.person-facts dd{margin:0;font-weight:600}
 .linklike{background:none;border:0;padding:0;color:#2f6fe4;font:inherit;cursor:pointer;text-decoration:underline}
+
+/* Add a staff member: steps and sign-in choice */
+.add-staff-howto{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;list-style:none;counter-reset:step;padding:14px;margin:0 0 16px}
+.add-staff-howto li{counter-increment:step;display:grid;gap:2px;padding-left:34px;position:relative}
+.add-staff-howto li::before{content:counter(step);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;background:#2563eb;color:#fff;font-weight:700;display:grid;place-items:center;font-size:13px}
+.add-staff-howto span{font-size:13px;color:#64748b}
+.add-staff-steps{display:flex;gap:8px;list-style:none;padding:0;margin:0 0 14px;counter-reset:s}
+.add-staff-steps li{counter-increment:s;flex:1;font-size:13px;font-weight:600;color:#64748b;border-bottom:3px solid #e2e8f0;padding-bottom:6px}
+.add-staff-steps li::before{content:counter(s) ". "}
+.add-staff-steps li.done{color:#2563eb;border-color:#2563eb}
+.add-staff-signin{display:grid;gap:8px}
+.add-staff-signin label{display:flex;gap:10px;align-items:flex-start;border:1px solid #e2e8f0;border-radius:10px;padding:10px;cursor:pointer}
+.add-staff-signin label:has(input:checked){border-color:#2563eb;background:#eff6ff}
+.add-staff-signin small{display:block;color:#64748b;font-weight:400}
