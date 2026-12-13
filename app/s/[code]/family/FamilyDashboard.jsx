@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
 import {browserSupabase} from "../../../../lib/client.js";
+import {downloadStatement} from "../../../../lib/fee-download.js";
 import {readViewAs} from "../../../../lib/view-as-client.js";
 import {initialTab} from "../../../../lib/portal-nav.mjs";
 import useTabParam from "../../../ui/useTabParam.js";
@@ -222,6 +223,10 @@ export default function FamilyDashboard({code}){
    {fees?(invoices.length?<table className="ds-table"><thead><tr><th>Child</th><th>Item</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Due</th></tr></thead>
     <tbody>{invoices.map(i=><tr key={i.id}><td>{kids.find(k=>k.id===i.student_id)?.name}</td><td>{i.description||i.category}{i.term_label?" · "+i.term_label:""}</td><td>{rwf(i.amount_rwf)}</td><td>{rwf(i.balances?.paid_rwf)}</td><td>{rwf(i.balances?.balance_rwf)}</td><td>{when(i.due_on)}{i.balances?.overdue?" (overdue)":""}</td></tr>)}</tbody></table>
     :<p className="ds-empty">The school has not issued any invoice for your children.</p>):<p className="ds-empty">Fee details are not available.</p>}
+   <div className="ds-statements"><b>Download a fee statement</b><p className="ds-empty" style={{margin:"4px 0 10px"}}>Every bill and payment with the school's name, ready to print or share.</p>
+    {kids.filter(k=>!child||k.id===child.id).map(k=><div key={k.id} style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",marginBottom:8}}><span style={{minWidth:140}}>{k.name}</span>
+     <button className="button secondary" onClick={()=>downloadStatement(code,k.id,"pdf").catch(e=>setError(e.message))}>PDF statement</button>
+     <button className="button secondary" onClick={()=>downloadStatement(code,k.id,"xlsx").catch(e=>setError(e.message))}>Excel</button></div>)}</div>
    <p style={{marginTop:14}}><a className="button" href={"/s/"+code+"/fees"}>My Children's School Fees</a></p></section>}
 
   {tab==="help"&&<section className="ds-panel"><h3>Help and Support</h3>
