@@ -55,6 +55,10 @@ export default function AdmissionsDashboard({code}){
    finally{setLoading(false);}
  },[api]);
  useEffect(()=>{if(ready&&session)refresh();else if(ready){setData(null);setLoading(false);}},[ready,session?.user?.id,refresh]);
+ // Deep link from the School roles cards: /admissions?tab=students or ?tab=guardians.
+ const loaded=!!data;
+ useEffect(()=>{if(!loaded)return;const t=new URLSearchParams(window.location.search).get("tab");
+  if(["applications","students","guardians","access"].includes(t))setTab(t);},[loaded]);
  const allowed=(permission)=>data?.actor?.isOwner||
   data?.actor?.admissionsPermissions?.includes(permission)||
   (permission==="admissions.read"&&["admissions.manage","enrollments.manage","guardians.manage"]
