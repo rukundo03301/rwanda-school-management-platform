@@ -1,5 +1,6 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {kigaliToday} from "../../../../../lib/school-fees.mjs";
+import {saveStudentPhoto,removeStudentPhoto} from "../../../../../lib/student-photos.mjs";
 import {linkParentByPhone,normalPhone,resetParentPassword,usernameOf} from "../../../../../lib/family-logins.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
 export const runtime="nodejs";
@@ -32,6 +33,47 @@ async function context(request,code){
 }
 const applies=(item,band)=>item.level_band==="all"||item.level_band===band;
 
+// Every parent of the school for the People page: those with a login (and their children),
+// and phone numbers given at registration that do not have a login yet.
+async function parentList({db,school}){
+ const sid=school.id;
+ const [students,links,contacts]=await Promise.all([
+  checked(db.from("school_students").select("id,student_code,first_name,last_name").eq("school_id",sid).eq("status","active").limit(5000)),
+  checked(db.from("school_guardian_links").select("auth_user_id,student_id,relationship").eq("school_id",sid).eq("active",true).limit(10000)),
+  checked(db.from("school_student_contacts").select("student_id,phone,label").eq("school_id",sid).limit(10000))]);
+ const kid=new Map(students.map(s=>[s.id,{id:s.id,code:s.student_code,name:s.first_name+" "+s.last_name}]));
+ const want=new Set(links.map(l=>l.auth_user_id));
+ const users=new Map();
+ for(let page=1;want.size&&users.size<want.size&&page<=30;page++){
+  const {data,error}=await db.auth.admin.listUsers({page,perPage:1000});
+  if(error)break;
+  const list=data?.users||[];
+  for(const u of list)if(want.has(u.id))users.set(u.id,u);
+  if(list.length<1000)break;
+ }
+ const byParent=new Map();
+ for(const l of links){
+  const k=kid.get(l.student_id);if(!k)continue;
+  if(!byParent.has(l.auth_user_id)){
+   const u=users.get(l.auth_user_id),m=u?.user_metadata||{};
+   const username=usernameOf(school.school_code,u?.email);
+   byParent.set(l.auth_user_id,{userId:l.auth_user_id,name:String(m.display_name||m.full_name||"").trim()||username||u?.email||"Parent",
+    username,email:username?"":(u?.email||""),lastSignIn:u?.last_sign_in_at||null,relationship:l.relationship,children:[]});
+  }
+  byParent.get(l.auth_user_id).children.push(k);
+ }
+ const parents=[...byParent.values()].sort((a,b)=>a.name.localeCompare(b.name));
+ const withLogin=new Set(parents.map(p=>p.username).filter(Boolean));
+ const byPhone=new Map();
+ for(const c of contacts){
+  if(withLogin.has(c.phone))continue;
+  const k=kid.get(c.student_id);if(!k)continue;
+  if(!byPhone.has(c.phone))byPhone.set(c.phone,{phone:c.phone,label:c.label,children:[]});
+  byPhone.get(c.phone).children.push(k);
+ }
+ return {parents,phonesOnly:[...byPhone.values()].sort((a,b)=>a.phone.localeCompare(b.phone))};
+}
+
 export async function GET(request,{params}){
  try{
   const {code}=await params;
@@ -39,6 +81,7 @@ export async function GET(request,{params}){
   const {db,school,user,year}=ctx;
   const sid=school.id;
   const url=new URL(request.url);
+  if(url.searchParams.get("parents")==="1")return Response.json(await parentList(ctx),{headers:noStore});
   const one=url.searchParams.get("student");
   const studentId=one?validateUuid(one,"student"):null;
   let studentQ=db.from("school_students").select("id,student_code,first_name,last_name,date_of_birth,status,created_at").eq("school_id",sid);
@@ -128,7 +171,7 @@ export async function GET(request,{params}){
   }
   return Response.json({
    school:{name:school.name},year,can:{finance:ctx.finance,manage:ctx.manager,mark:ctx.manager||ctx.staff,
-    record:ctx.record,logins:ctx.manager,parents:ctx.manager,message:ctx.manager||ctx.finance||ctx.record},
+    record:ctx.record,photo:ctx.manager||ctx.staff,logins:ctx.manager,parents:ctx.manager,message:ctx.manager||ctx.finance||ctx.record},
    items,classes:classes.map(c=>({id:c.id,name:[c.name,c.section].filter(Boolean).join(" "),levelBand:c.level_band})).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),
    students:studentId?undefined:rows,student:studentId?{...rows[0],guardians,phones,login,messages}:undefined,
    options:{categories:CATEGORIES,levels:LEVELS}
@@ -176,6 +219,13 @@ export async function POST(request,{params}){
    const up=await db.from("school_student_requirements").upsert(ids.map(id=>({school_id:sid,student_id:id,item_id:itemId,status,note,updated_by:user.id,updated_at:new Date().toISOString()})),{onConflict:"student_id,item_id"});
    if(up.error)throw new ApiError(400,"The checklist could not be saved");
    result={count:ids.length,status};
+  }else if(action==="photo.set"||action==="photo.remove"){
+   // Passport photo: the owner, principals and office staff who keep student records.
+   if(!(ctx.manager||ctx.staff))throw new ApiError(403,"You cannot change student photos");
+   const studentId=validateUuid(body.studentId,"student");
+   const st=await checked(db.from("school_students").select("id").eq("school_id",sid).eq("id",studentId).maybeSingle());
+   if(!st)throw new ApiError(404,"Student not found");
+   result=action==="photo.set"?{studentId,...await saveStudentPhoto(db,sid,studentId,body.image)}:{studentId,...await removeStudentPhoto(db,sid,studentId)};
   }else if(action==="parent.add"){
    if(!ctx.manager)throw new ApiError(403,"Only the school owner or a principal can add a parent");
    const studentId=validateUuid(body.studentId,"student");
