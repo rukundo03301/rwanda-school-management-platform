@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {browserSupabase} from "../../../../lib/client.js";
 import {SCHOOL_ADMIN_ACTIONS} from "../../../../lib/school-admin-permissions.mjs";
 import {ADMISSIONS_ACTIONS} from "../../../../lib/school-admissions-permissions.mjs";
@@ -45,8 +45,11 @@ function Checks({items,value,onChange,label}){
 const ADMIN_TITLE=Object.fromEntries([...SCHOOL_ADMIN_ACTIONS.map(a=>[a.id,a.title]),...ADMISSIONS_ACTIONS.map(a=>[a.id,a.label]),...REPORT_WORKFLOW.map(a=>[a.id,a.label])]);
 function roleSummary(r){const all=[...(r.adminPermissions||[]),...(r.admissionsPermissions||[]),...(r.reportPermissions||[])];
  return all.length?all.map(x=>ADMIN_TITLE[x]||x).join(" · "):"Sign-in and their own workspace only";}
-function Metric({title,value,description}){return <div className="school-admin-metric">
- <small>{title}</small><strong>{value}</strong><span>{description}</span></div>;}
+function Metric({title,value,description,onClick,href}){
+ const body=<><small>{title}</small><strong>{value}</strong><span>{description}</span></>;
+ if(href)return <a className="school-admin-metric clickable" href={href}>{body}</a>;
+ if(onClick)return <button type="button" className="school-admin-metric clickable" onClick={onClick}>{body}</button>;
+ return <div className="school-admin-metric">{body}</div>;}
 
 export default function SchoolAdmin({code}){
  const [client,setClient]=useState(null);
@@ -92,6 +95,16 @@ export default function SchoolAdmin({code}){
  },[call]);
  useEffect(()=>{if(!authReady)return;if(!session){setLoading(false);setData(null);return;}reload();},[authReady,session?.user?.id,reload]);
  const allowed=(permission)=>!!data?.actor?.isOwner||!!data?.actor?.permissions?.includes(permission);
+ // Deep links from the dashboard: /admin?tab=team&role=teacher opens that role's people.
+ const deepLinked=useRef(false);
+ useEffect(()=>{
+  if(deepLinked.current||!data||typeof window==="undefined")return;deepLinked.current=true;
+  const q=new URLSearchParams(window.location.search),t=q.get("tab"),r=q.get("role");
+  if(["overview","team","academics","activity"].includes(t))setTab(t);
+  const base=BASE_ROLES.find(([k])=>k===r);
+  if(t==="team"&&base)open("roleMembers",{baseRole:base[0],roleName:base[1]});
+ },[data]);
+ function showRole(k){const base=BASE_ROLES.find(([x])=>x===k);setTab("team");open("roleMembers",{baseRole:k,roleName:base?.[1]||k});}
  function open(name,payload={}){setModal(name);setForm(payload);setMessage("");setError("");}
  async function act(body){
    setBusy(true);setError("");setMessage("");
@@ -183,18 +196,18 @@ export default function SchoolAdmin({code}){
      {error&&<div className="notice error" role="alert">{error}</div>}
      {tab==="overview"&&<>
        <div className="school-admin-metrics">
-         <Metric title="School status" value="Active" description="Managed by platform owner"/>
-         <Metric title="Administrators listed" value={peopleRead?adminCount:"—"} description="Approved administrators"/>
-         <Metric title="Teachers listed" value={peopleRead?teacherCount:"—"} description="Assigned school identities"/>
-         <Metric title="Classes listed" value={academicRead?data.classes.length:"—"} description="Academic setup only"/>
+         <Metric title="School status" value="Active" description="School settings" href={"/s/"+code+"/settings"}/>
+         <Metric title="Administrators listed" value={peopleRead?adminCount:"—"} description="Approved administrators" onClick={peopleRead?()=>showRole("school_admin"):undefined}/>
+         <Metric title="Teachers listed" value={peopleRead?teacherCount:"—"} description="Assigned school identities" onClick={peopleRead?()=>showRole("teacher"):undefined}/>
+         <Metric title="Classes listed" value={academicRead?data.classes.length:"—"} description="Academic setup only" onClick={academicRead?()=>setTab("academics"):undefined}/>
        </div>
        <div className="school-admin-columns">
          <section className="panel"><h2>Getting your school ready</h2>
            <div className="school-admin-steps">
-             <p><strong>1. School identity</strong><span>Logo, mission, vision, announcements and homepage.</span></p>
-             <p><strong>2. Academic foundation</strong><span>Create your academic year, class names and subjects.</span></p>
-             <p><strong>3. School team</strong><span>Invite school administrators, teachers and staff securely.</span></p>
-             <p><strong>4. Student enrollment</strong><span>Enroll students, link verified parents and follow attendance and homework.</span></p>
+             <a className="school-admin-step" href={"/s/"+code+"/setup"}><strong>1. School identity</strong><span>Logo, mission, vision, announcements and homepage.</span></a>
+             <button type="button" className="school-admin-step" onClick={()=>setTab("academics")}><strong>2. Academic foundation</strong><span>Create your academic year, class names and subjects.</span></button>
+             <button type="button" className="school-admin-step" onClick={()=>setTab("team")}><strong>3. School team</strong><span>Invite school administrators, teachers and staff securely.</span></button>
+             <a className="school-admin-step" href={"/s/"+code+"/admissions"}><strong>4. Student enrollment</strong><span>Enroll students, link verified parents and follow attendance and homework.</span></a>
            </div>
            <div className="row" style={{marginTop:15}}>
              {owner&&<a className="button secondary small" href={"/s/"+code+"/setup"}>Edit School Website</a>}
@@ -227,10 +240,12 @@ export default function SchoolAdmin({code}){
          </div>
          {data.customRolesReady===false&&<div className="notice info">Custom roles are being switched on for this school. They will appear here shortly.</div>}
          <div className="role-grid">
-           {BASE_ROLES.map(([k,l])=><div key={k} className="role-card system"><small>Built-in</small><strong>{l}</strong>
-             <span>{data.team.filter(m=>m.role===k&&m.active).length} people</span></div>)}
-           {(data.customRoles||[]).map(r=><button type="button" key={r.id} className="role-card" disabled={!owner}
-             onClick={()=>open("role",{...r})} title={owner?"Edit this role":""}>
+           {BASE_ROLES.map(([k,l])=><button type="button" key={k} className="role-card system"
+             onClick={()=>open("roleMembers",{baseRole:k,roleName:l})} title="See the people in this role">
+             <small>Built-in</small><strong>{l}</strong>
+             <span>{data.team.filter(m=>m.role===k&&m.active).length} people</span></button>)}
+           {(data.customRoles||[]).map(r=><button type="button" key={r.id} className="role-card"
+             onClick={()=>open("roleMembers",{baseRole:r.baseRole,roleName:r.name,customRole:r})} title="See the people in this role">
              <small>{roleLabel(r.baseRole)}</small><strong>{r.name}</strong>
              <span>{data.team.filter(m=>m.customRoleId===r.id&&m.active).length} people</span>
              <em>{roleSummary(r)}</em></button>)}
@@ -292,9 +307,31 @@ export default function SchoolAdmin({code}){
      </section>}
      <p className="school-admin-footer">School-specific management · No SaaS subscription or private platform billing data.</p>
    </main>
-   {modal&&<Dialog title={({login:"Generate a login",issued:"Sign-in details",invite:"Invite school colleague",role:form.id?"Edit role":"New school role",person:form.member?.name||form.member?.email||"School member",permissions:"Edit administrator permissions",revoke:"Revoke school access",
+   {modal&&<Dialog title={({roleMembers:form.roleName||"Role",login:"Generate a login",issued:"Sign-in details",invite:"Invite school colleague",role:form.id?"Edit role":"New school role",person:form.member?.name||form.member?.email||"School member",permissions:"Edit administrator permissions",revoke:"Revoke school access",
      year:"Create academic year",class:"Create class",subject:"Create subject",assignment:"Assign subject to class"})[modal]} close={()=>{setModal(null);setError("");}}>
      {error&&<div className="notice error" role="alert">{error}</div>}
+     {modal==="roleMembers"&&(()=>{
+       // Everyone in one role: click a person to change their role, give a new password or username, or
+       // turn their access off; or make a new login already set to this role.
+       const people=data.team.filter(m=>form.customRole?m.customRoleId===form.customRole.id:m.role===form.baseRole);
+       const canLogin=allowed("people.invite")&&(owner||form.baseRole!=="school_admin");
+       return <div className="person-card">
+         {form.customRole&&<p className="micro">{roleLabel(form.customRole.baseRole)} · {roleSummary(form.customRole)}</p>}
+         {form.baseRole==="teacher"&&<p className="micro">The classes a teacher teaches (and writes term reports for) are given in <a href={"/s/"+code+"/classroom"}>Classrooms &amp; Teachers</a>.</p>}
+         {people.length?<div className="table-wrap"><table className="team-table"><thead><tr><th>Person</th><th>Sign-in</th><th>Status</th></tr></thead>
+           <tbody>{people.map(m=><tr key={m.auth_user_id+"#"+m.role} className="clickable" tabIndex={0}
+             onClick={()=>open("person",{member:m,customRoleId:m.customRoleId||""})}
+             onKeyDown={e=>{if(e.key==="Enter")open("person",{member:m,customRoleId:m.customRoleId||""});}}>
+             <td><strong>{m.name||m.email||"School member"}</strong>{!form.customRole&&m.customRole&&<div className="micro">{m.customRole}</div>}</td>
+             <td>{m.username?<kbd>{m.username}</kbd>:<span className="micro">{m.email||"—"}</span>}</td>
+             <td><span className="school-admin-state">{m.active?"Active":"Off"}</span></td></tr>)}</tbody></table></div>:
+           <p className="muted">No one has this role yet.</p>}
+         {people.length>0&&<p className="micro">Click a person to change their role, give a new password or username, or turn their access off.</p>}
+         <div className="row" style={{marginTop:10}}>
+           {canLogin&&<button type="button" className="button" onClick={()=>open("login",{role:form.baseRole,permissions:[],customRoleId:form.customRole?.id||""})}>+ Generate login for this role</button>}
+           {owner&&form.customRole&&<button type="button" className="button secondary" onClick={()=>open("role",{...form.customRole})}>Edit this role</button>}
+         </div>
+       </div>;})()}
      {modal==="login"&&<form onSubmit={e=>{e.preventDefault();loginAct({action:"member.createLogin",firstName:form.firstName,lastName:form.lastName,
        role:form.role,permissions:form.permissions||[],customRoleId:form.customRoleId||null});}}>
        <p className="muted">We make the username (first initial + last name, like <kbd>jdoe</kbd>) and an 8-character password. Give them to the person; they choose their own password at first sign-in.</p>
