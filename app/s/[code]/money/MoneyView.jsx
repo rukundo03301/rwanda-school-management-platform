@@ -3,6 +3,8 @@ import {useCallback,useEffect,useState} from "react";
 import {useRouter,useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
 import {Icon} from "../../../ui/DashboardShell.jsx";
+import {buildXlsx,downloadBytes,MIME_XLSX} from "../../../../lib/export-files.js";
+import {paySheetPdf,payslipsPdf,paySheets} from "../../../../lib/payroll-docs.mjs";
 import "./money.css";
 
 const CAT={food:["Food and kitchen","#ea580c"],utilities:["Electricity and water","#0891b2"],fuel:["Fuel and cooking gas","#b45309"],vehicles:["Vehicles and transport","#7c3aed"],
@@ -50,7 +52,7 @@ export default function MoneyView({code}){
   {note&&<div className={"notice "+(note.ok?"info":"error")} role={note.ok?"status":"alert"}>{note.text}</div>}
   {tab==="pnl"&&<Pnl d={d}/>}
   {tab==="expenses"&&<Expenses {...props}/>}
-  {tab==="payroll"&&<Payroll {...props}/>}
+  {tab==="payroll"&&<Payroll {...props} code={code}/>}
   {tab==="salaries"&&<Salaries {...props}/>}
  </div>;
 }
@@ -89,6 +91,9 @@ function Expenses({d,run,busy}){
   <section className="ds-panel">
    <div className="mn-row"><h3>Expenses and bills</h3>{d.can.record&&!f&&<button className="button" onClick={()=>setF({category:"food",title:"",amount:"",spentOn:today(),paidTo:"",method:"cash",reference:"",notes:""})}><Icon name="plus" size={16}/> Record an expense</button>}</div>
    <p className="muted">{d.can.owner?"Expenses you record are approved straight away. Expenses recorded by your accountant wait for your approval.":"Expenses you record wait for the owner's approval before they count in profit and loss."}</p>
+   <div className="mn-files"><b>Download</b><button className="button secondary small" onClick={()=>downloadBytes("expenses-"+today()+".xlsx",MIME_XLSX,buildXlsx([{name:"Expenses",title:(d.school?.name||"School")+" - Expenses "+dmy(d.range.from)+" to "+dmy(d.range.to),
+    columns:[{header:"Date",width:12},{header:"Type",width:22},{header:"Description",width:40},{header:"Paid to",width:22},{header:"How",width:14},{header:"Reference",width:16},{header:"Amount (RWF)",width:16,type:"int"},{header:"Status",width:12},{header:"Recorded by",width:20}],
+    rows:[...list.map(e=>[dmy(e.spent_on),(CAT[e.category]||[e.category])[0],e.title,e.paid_to||"",METHOD[e.method]||e.method||"",e.reference||"",Number(e.amount_rwf),e.status,e.recordedByName||""]),[],["","","Total","","","",list.reduce((a,e)=>a+Number(e.amount_rwf),0),"",""]]}]))}>Expenses list (Excel)</button></div>
    {f&&<form className="mn-form" onSubmit={async e=>{e.preventDefault();if(await run({action:"expense.add",...f},d.can.owner?"Expense saved":"Expense saved and sent to the owner for approval"))setF(null);}}>
     <label>What was it for<select className="input" value={f.category} onChange={e=>setF({...f,category:e.target.value})}>{Object.entries(CAT).map(([k,[l]])=><option key={k} value={k}>{l}</option>)}</select></label>
     <label>Description<input className="input" required minLength={2} maxLength={160} placeholder="Example: Maize flour 50 kg, REG electricity November" value={f.title} onChange={e=>setF({...f,title:e.target.value})}/></label>
@@ -113,12 +118,41 @@ function Expenses({d,run,busy}){
  </>;
 }
 
-function Payroll({d,run,busy}){
+const pdfMime="application/pdf";
+function PayFiles({d,r}){
+ const school=d.school?.name||"School",methodBy=Object.fromEntries(d.staff.map(s=>[s.id,s.pay?.payment_method]));
+ const name=k=>(school+"-"+k+"-"+r.period).replace(/[^A-Za-z0-9-]+/g,"-");
+ const [who,setWho]=useState("");
+ return <div className="mn-files">
+  <b>Download</b>
+  <button className="button secondary small" onClick={()=>downloadBytes(name("salaries")+".pdf",pdfMime,paySheetPdf(school,r,methodBy))}>Pay sheet (PDF)</button>
+  <button className="button secondary small" onClick={()=>downloadBytes(name("salaries")+".xlsx",MIME_XLSX,buildXlsx(paySheets(school,r,methodBy)))}>Pay sheet (Excel)</button>
+  <button className="button secondary small" onClick={()=>downloadBytes(name("payslips")+".pdf",pdfMime,payslipsPdf(school,r,r.lines,methodBy))}>All payslips (PDF)</button>
+  <select className="input" aria-label="One payslip" value={who} onChange={e=>{const l=r.lines.find(x=>x.id===e.target.value);setWho("");if(l)downloadBytes(name("payslip-"+l.name)+".pdf",pdfMime,payslipsPdf(school,r,[l],methodBy));}}>
+   <option value="">One person's payslip…</option>{r.lines.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select>
+ </div>;
+}
+
+// The four steps to pay teachers and staff, with the step the school is on lit up.
+function PaySteps({d,code}){
+ const runs=d.payroll.filter(r=>r.status!=="cancelled"),cur=runs[0];
+ const noPay=d.staff.filter(s=>!s.pay||!s.pay.active||Number(s.pay.monthly_salary_rwf)===0).length;
+ const at=!d.staff.some(s=>s.pay&&Number(s.pay.monthly_salary_rwf)>0)?1:!cur||cur.status==="paid"?2:cur.status==="draft"?3:4;
+ const steps=[["Set each person's salary","Salary setup tab: amount, pay day, MoMo or bank."+(noPay?" "+noPay+" people have none yet.":""),"/s/"+code+"/money?tab=salaries"],
+  ["Prepare the month","Choose the month and press Prepare salaries. Add bonuses or deductions.",null],
+  ["Check and approve","The accountant ticks each line. The owner presses Approve salaries.",null],
+  ["Pay and mark as paid","Send each person their money (MoMo or bank), give payslips, then press Mark as paid.",null]];
+ return <ol className="mn-steps">{steps.map(([t,h,href],i)=><li key={t} className={i+1<at?"done":i+1===at?"now":""}>
+  <span>{i+1<at?"✓":i+1}</span><div><b>{href?<a href={href}>{t}</a>:t}</b><small>{h}</small></div></li>)}</ol>;
+}
+
+function Payroll({d,run,busy,code}){
  const next=today().slice(0,7);
  const [period,setPeriod]=useState(next),[edit,setEdit]=useState(null);
  const open=d.payroll.filter(r=>r.status!=="cancelled");
  const STATUS={draft:["Prepared, waiting for the owner","pending"],approved:["Approved, ready to pay","approved"],paid:["Paid","paid"],cancelled:["Cancelled","rejected"]};
  return <>
+  <section className="ds-panel"><h3>How to pay teachers and staff</h3><PaySteps d={d} code={code}/></section>
   <section className="ds-panel">
    <h3>Prepare a month's salaries</h3>
    <p className="muted">Uses each person's salary from Salary setup ({rwf(d.monthlyPayroll)} a month in total). The accountant prepares it, the owner approves it, then it is marked paid and counts in profit and loss.</p>
@@ -148,6 +182,8 @@ function Payroll({d,run,busy}){
      {r.status==="approved"&&d.can.record&&<button className="button" disabled={busy} onClick={()=>run({action:"payroll.paid",runId:r.id},"Salaries for "+monthName(r.period)+" marked as paid")}>Mark as paid</button>}
      {(r.status==="draft"||(r.status==="approved"&&d.can.owner))&&d.can.record&&<button className="button secondary" disabled={busy} onClick={()=>run({action:"payroll.cancel",runId:r.id},"Payroll cancelled")}>Cancel</button>}
     </div></div>
+   {r.status==="approved"&&<div className="mn-check warn" style={{margin:"10px 0"}}>Approved. Now send each person the amount in <b>To pay</b> by the way shown in Salary setup, hand out the payslips, then press <b>Mark as paid</b>.</div>}
+   <PayFiles d={d} r={r}/>
    {r.status==="draft"&&<div className="mn-checks">
     <div className={"mn-check "+(done===all?"ok":"todo")}><b>{done} of {all}</b> salaries checked{done<all?". Tick Checked on each line before the owner can approve.":". Ready for the owner to approve."}</div>
     <div className={"mn-check "+(flagged?"warn":"ok")}><b>{flagged}</b> {flagged===1?"line needs":"lines need"} a closer look (marked below)</div>

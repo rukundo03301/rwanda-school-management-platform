@@ -69,3 +69,10 @@
 .mn-tick{display:flex;align-items:center;gap:6px;cursor:pointer}
 .mn-tick input{width:18px;height:18px;accent-color:#16a34a}
 .mn-big-change{background:#fff7ed;border-radius:8px;padding:4px 6px;margin-bottom:6px;color:#9a3412}
+/* Payroll steps and downloads */
+.mn-steps{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.mn-steps li{display:flex;gap:10px;align-items:flex-start;border:1px solid #e5e7eb;border-radius:12px;padding:12px;background:#fff}
+.mn-steps li>span{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#e5e7eb;font-weight:700}
+.mn-steps li div{display:grid;gap:3px}.mn-steps li small{color:#6b7280}
+.mn-steps li.done>span{background:#16a34a;color:#fff}.mn-steps li.now{border-color:#1d4ed8;box-shadow:0 0 0 2px #bfdbfe}.mn-steps li.now>span{background:#1d4ed8;color:#fff}
+.mn-files{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.mn-files .input{width:auto}
