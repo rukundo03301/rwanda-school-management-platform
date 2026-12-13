@@ -59,8 +59,20 @@ export async function GET(request,{params}){
       });
     }
   }
+  // Messages the school office wrote to this family about one of the linked children.
+  let schoolMessages=[];
+  if(children.length){
+   try{
+    const rows=await checked(db.from("school_family_notices").select("id,student_id,body,created_at").eq("school_id",school.id)
+     .in("student_id",children.map(c=>c.id)).order("created_at",{ascending:false}).limit(30));
+    const read=rows.length?new Set((await checked(db.from("school_family_notice_reads").select("notice_id").eq("school_id",school.id)
+     .eq("auth_user_id",user.id).in("notice_id",rows.map(r=>r.id)))).map(r=>r.notice_id)):new Set();
+    const nameOf=new Map(children.map(c=>[c.id,c.name]));
+    schoolMessages=rows.map(r=>({id:r.id,studentId:r.student_id,child:nameOf.get(r.student_id)||"",body:r.body,at:r.created_at,read:read.has(r.id)}));
+   }catch{schoolMessages=[];}
+  }
   // Never expose names or personal details for pending/unclaimed invitations.
-  return Response.json({
+  return Response.json({schoolMessages,
     school:{name:school.name,code:school.school_code},
     invitations:invitations.map(i=>({studentId:i.student_id,relationship:i.relationship,
       expiresAt:i.expires_at})),children
@@ -72,6 +84,16 @@ export async function POST(request,{params}){
   const {code}=await params;
   const {db,user,school}=await guardianContext(request,code);
   const body=await request.json().catch(()=>({}));
+  if(body.action==="messages.read"){
+    // Mark the school's messages about this parent's own linked children as read.
+    const ids=(Array.isArray(body.ids)?body.ids:[]).slice(0,50).map(x=>validateUuid(x,"message"));
+    if(!ids.length)return Response.json({ok:true,result:{read:0}},{headers:{"Cache-Control":"no-store"}});
+    const links=await checked(db.from("school_guardian_links").select("student_id").eq("school_id",school.id).eq("auth_user_id",user.id).eq("active",true).limit(100));
+    const mine=await checked(db.from("school_family_notices").select("id").eq("school_id",school.id).in("id",ids)
+     .in("student_id",links.map(l=>l.student_id).concat(["00000000-0000-0000-0000-000000000000"])));
+    if(mine.length)await checked(db.from("school_family_notice_reads").upsert(mine.map(m=>({school_id:school.id,notice_id:m.id,auth_user_id:user.id})),{onConflict:"notice_id,auth_user_id",ignoreDuplicates:true}));
+    return Response.json({ok:true,result:{read:mine.length}},{headers:{"Cache-Control":"no-store"}});
+  }
   if(body.action!=="claim")throw new ApiError(400,"Unsupported family action");
   if(body.accepted!==true)throw new ApiError(400,"Accept your verified school family link");
   const studentId=validateUuid(body.studentId,"invitation");
