@@ -110,7 +110,7 @@ function Parents({code,d,students,school,err,can,q,setQ,match,call,reload}){
   <div className="people-bar"><h3>Parents and guardians</h3>{can&&!form&&<button className="button" onClick={()=>{setIssued(null);setForm({relationship:"parent",find:""});}}>+ Add parent</button>}</div>
   <Who>Added by the school owner and principals with a phone number, or invited by email by staff with admissions rights. Only add a parent the school has checked in person.</Who>
   {note&&<div className={"notice "+(note.ok?"info":"error")} role={note.ok?"status":"alert"}>{note.text}</div>}
-  {issued&&<Issued school={school||"School"} code={code} who={issued.who} username={issued.username} password={issued.password} onClose={()=>setIssued(null)}/>}
+  {issued&&<Issued kind="parent" school={school||"School"} code={code} who={issued.who} username={issued.username} password={issued.password} onClose={()=>setIssued(null)}/>}
   {form&&<form className="sr-form people-form" onSubmit={add}>
    {!form.student?<label>Whose parent? Search the student<input className="input" autoFocus placeholder="Student name or ID" value={form.find} onChange={e=>setForm({...form,find:e.target.value})}/>
     {pick.length>0&&<ul className="people-pick">{pick.map(s=><li key={s.id}><button type="button" onClick={()=>setForm({...form,student:s})}><b>{s.name}</b> <small className="muted">{s.code} · {s.className}</small></button></li>)}</ul>}</label>
