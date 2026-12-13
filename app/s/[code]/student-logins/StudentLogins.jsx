@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
+import EmailLogin from "../../../ui/EmailLogin.jsx";
 import {browserSupabase} from "../../../../lib/client.js";
 
 // The school office creates a login for each student from the Student ID the
@@ -46,7 +47,8 @@ export default function StudentLogins({code}){
     {error&&<div className="notice error" role="alert">{error}</div>}
     {issued&&<div className="notice ok" role="status"><strong>Give these sign-in details to {issued.name}</strong>
       <p>Student ID: <kbd>{issued.studentId}</kbd><br/>First password: <kbd>{issued.temporaryPassword}</kbd></p>
-      <p className="micro">This password is shown once. The student must replace it at first sign-in. If it is lost, use Reset password.</p></div>}
+      <p className="micro">This password is shown once. The student must replace it at first sign-in. If it is lost, use Reset password.</p>
+      <EmailLogin code={code} who={issued.name||""} username={issued.studentId} password={issued.temporaryPassword} kind="student"/></div>}
     {data&&<div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student</th><th>Login</th><th>Action</th></tr></thead>
       <tbody>{data.students.map(s=><tr key={s.id}><td><kbd>{s.studentId}</kbd></td><td>{s.name}</td>
         <td>{s.hasLogin?(s.active?"Active":"Disabled"):"No login yet"}</td>
