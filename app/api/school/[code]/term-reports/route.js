@@ -10,7 +10,7 @@ export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store"};
 const PERMS=["reports.review","reports.approve","reports.publish"];
 
-// Term reports for every level: teachers draft for the classes they teach; the people the owner
+// Term reports for every level: teachers draft for the classes they teach (the owner for every class); the people the owner
 // chooses review, approve and publish. Every rule is enforced again inside the database functions.
 async function context(request,code){
  const base=await schoolVerifiedContext(request,code);
@@ -24,7 +24,10 @@ async function context(request,code){
   .eq("auth_user_id",user.id).maybeSingle()))?.permissions||[]);
  const assignments=await checked(db.from("school_teacher_assignments").select("class_id").eq("school_id",school.id)
   .eq("teacher_id",user.id).eq("active",true).limit(500));
- const teachClasses=[...new Set(assignments.map(a=>a.class_id))];
+ // The school owner can write reports for every class, without a teacher assignment (the database
+ // function school_report_teacher_ok allows the owner too).
+ const ownerClasses=owner?(await checked(db.from("school_classes").select("id").eq("school_id",school.id).eq("status","active").limit(500))).map(c=>c.id):[];
+ const teachClasses=[...new Set([...assignments.map(a=>a.class_id),...ownerClasses])];
  if(!teachClasses.length&&!granted.length)throw new ApiError(403,"You do not teach a class and have not been given report permissions.");
  return {...base,owner,perms:granted,teachClasses};
 }
