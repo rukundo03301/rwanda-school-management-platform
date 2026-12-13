@@ -54,7 +54,7 @@ function Metric({title,value,description,onClick,href}){
 // Every position a school uses, grouped by account type: the school's own roles first, then the standard
 // list. Picking a position from another group also changes the person's account type.
 const GROUPS=[["school_admin","Leadership & administration"],["teacher","Teaching"],["staff","Support staff"]];
-function PositionPicker({member,roles,value,busy,keepTeaching,onChange,onKeepTeaching,onSave,onEditSwitches,onRevoke}){
+function PositionPicker({member,self,roles,value,busy,keepTeaching,onChange,onKeepTeaching,onSave,onEditSwitches,onRevoke}){
  const have=new Set(roles.map(r=>r.name.toLowerCase()));
  const [kind,...rest]=(value||"").split(":");const val=rest.join(":");
  const target=kind==="role"?roles.find(r=>r.id===val)?.baseRole:kind==="cat"?POSITION_CATALOG.find(p=>p.name===val)?.baseRole:kind==="base"?val:member.role;
@@ -72,13 +72,14 @@ function PositionPicker({member,roles,value,busy,keepTeaching,onChange,onKeepTea
   </select></Field>
   {kind==="cat"&&<p className="micro">{POSITION_CATALOG.find(p=>p.name===val)?.description} This role will be added to your school roles; you can change what it can do later.</p>}
   {kind==="role"&&<p className="micro">{roles.find(r=>r.id===val)?.description||""}</p>}
-  {changes&&<div className="notice info">This changes their account from <strong>{roleLabel(member.role)}</strong> to <strong>{roleLabel(target)}</strong>. Their sign-in stays the same.</div>}
-  {changes&&member.role==="teacher"&&<label className="row" style={{gap:8,margin:"8px 0"}}><input type="checkbox" checked={keepTeaching} onChange={e=>onKeepTeaching(e.target.checked)}/>
+  {changes&&!self&&<div className="notice info">This changes their account from <strong>{roleLabel(member.role)}</strong> to <strong>{roleLabel(target)}</strong>. Their sign-in stays the same.</div>}
+  {changes&&self&&<div className="notice info">You will also get a <strong>{roleLabel(target)}</strong> account. Your current access stays.</div>}
+  {changes&&!self&&member.role==="teacher"&&<label className="row" style={{gap:8,margin:"8px 0"}}><input type="checkbox" checked={keepTeaching} onChange={e=>onKeepTeaching(e.target.checked)}/>
    <span>They still teach classes (keep their Teacher access too)</span></label>}
   <div className="row">
    <button className="button" type="submit" disabled={busy||unchanged}>{busy?"Saving…":"Save position"}</button>
-   {onEditSwitches&&<button type="button" className="button secondary" onClick={onEditSwitches}>Edit switches</button>}
-   {onRevoke&&<button type="button" className="button secondary danger" onClick={onRevoke}>Revoke access</button>}
+   {onEditSwitches&&!self&&<button type="button" className="button secondary" onClick={onEditSwitches}>Edit switches</button>}
+   {onRevoke&&!self&&<button type="button" className="button secondary danger" onClick={onRevoke}>Revoke access</button>}
   </div>
  </form>;
 }
@@ -463,9 +464,8 @@ export default function SchoolAdmin({code}){
          <dt>Joined</dt><dd>{DATE(form.member.joined_at)}</dd>
          {form.member.role==="school_admin"&&<><dt>Management switches</dt><dd>{(form.member.permissions||[]).map(x=>ADMIN_TITLE[x]||x).join(", ")||"None"}</dd></>}
        </dl>
-       {owner&&form.member.active&&form.member.role!=="school_owner"&&data.customRolesReady!==false&&(form.member.auth_user_id===actor.id?
-         <p className="micro">You cannot change your own position.</p>:
-         <PositionPicker member={form.member} roles={data.customRoles||[]} busy={busy}
+       {owner&&form.member.active&&form.member.role!=="school_owner"&&data.customRolesReady!==false&&(
+         <PositionPicker member={form.member} self={form.member.auth_user_id===actor.id} roles={data.customRoles||[]} busy={busy}
            value={form.position??(form.member.customRoleId?"role:"+form.member.customRoleId:"")}
            keepTeaching={!!form.keepTeaching}
            onChange={v=>{if(v==="custom"){open("role",{baseRole:form.member.role,adminPermissions:[],admissionsPermissions:[],reportPermissions:[],assignTo:form.member});return;}
