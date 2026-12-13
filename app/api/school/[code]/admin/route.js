@@ -55,6 +55,20 @@ async function applyCustomRole(db,school,actor,target,role,reason){
  await rq(db.from("school_member_custom_roles").upsert({school_id:school.id,auth_user_id:target,custom_role_id:role.id,
   assigned_by:actor.id,assigned_at:new Date().toISOString()},{onConflict:"school_id,auth_user_id"}));
 }
+// A position from the standard list becomes one of the school's own roles the first time it is used
+// (a role with the same name, in any letter case, is reused).
+async function positionRole(db,school,actor,name){
+ const pos=catalogPosition(name);
+ if(!pos)throw new ApiError(400,"That position is not in the list");
+ const have=await rq(db.from("school_custom_roles").select(ROLE_COLS).eq("school_id",school.id).eq("active",true).limit(300));
+ const found=have.find(r=>r.name.toLowerCase()===pos.name.toLowerCase());
+ if(found)return found;
+ const n=normalizeCustomRole(pos);
+ const row=await rq(db.from("school_custom_roles").insert({school_id:school.id,name:n.name,description:n.description,base_role:n.baseRole,
+  admin_permissions:n.adminPermissions,admissions_permissions:n.admissionsPermissions,report_permissions:n.reportPermissions,created_by:actor.id}).select(ROLE_COLS).single());
+ await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_saved",{id:row.id,name:row.name});
+ return row;
+}
 // A school-issued login (username + password) for one of this school's staff, teachers or administrators.
 // Admins may only be handled by the school owner; nobody manages their own account or the owner's here.
 async function issuedMember(db,school,actor,userId){
@@ -227,7 +241,8 @@ export async function POST(request,{params}){
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ApiError(400,"Enter a valid staff email address");
     const role=allowedInvitedRole(body.role);
     if(role==="school_admin")requireSchoolOwner(actor);
-    const custom=body.customRoleId?await customRole(db,school.id,body.customRoleId):null;
+    if(body.position)requireSchoolOwner(actor);
+    const custom=body.customRoleId?await customRole(db,school.id,body.customRoleId):body.position?await positionRole(db,school,actor,body.position):null;
     if(custom){requireSchoolOwner(actor);if(custom.base_role!==role)throw new ApiError(400,"That custom role uses a different account type");}
     const permissions=role==="school_admin"?validatedAdminPermissions(custom?custom.admin_permissions:(body.permissions||[])):[];
     result=await checked(db.rpc("school_invite_member",{
@@ -343,18 +358,8 @@ export async function POST(request,{params}){
     let role=null,newBase=fromRole;
     try{
       if(body.customRoleId)role=await customRole(db,school.id,body.customRoleId);
-      else if(body.position){
-        const pos=catalogPosition(body.position);
-        if(!pos)throw new ApiError(400,"That position is not in the list");
-        const have=await rq(db.from("school_custom_roles").select(ROLE_COLS).eq("school_id",school.id).eq("active",true).limit(300));
-        role=have.find(r=>r.name.toLowerCase()===pos.name.toLowerCase())||null;
-        if(!role){
-          const n=normalizeCustomRole(pos);
-          role=await rq(db.from("school_custom_roles").insert({school_id:school.id,name:n.name,description:n.description,base_role:n.baseRole,
-            admin_permissions:n.adminPermissions,admissions_permissions:n.admissionsPermissions,report_permissions:n.reportPermissions,created_by:actor.id}).select(ROLE_COLS).single());
-          await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_saved",{id:role.id,name:role.name});
-        }
-      }else if(body.accountType){
+      else if(body.position)role=await positionRole(db,school,actor,body.position);
+      else if(body.accountType){
         if(!["school_admin","teacher","staff"].includes(body.accountType))throw new ApiError(400,"Choose an account type");
         newBase=body.accountType;
       }
@@ -383,7 +388,8 @@ export async function POST(request,{params}){
     const first=schoolAdminText(body.firstName||"",60),last=schoolAdminText(body.lastName||"",60);
     const role=allowedInvitedRole(body.role);
     if(role==="school_admin")requireSchoolOwner(actor);
-    const custom=body.customRoleId?await customRole(db,school.id,body.customRoleId):null;
+    if(body.position)requireSchoolOwner(actor);
+    const custom=body.customRoleId?await customRole(db,school.id,body.customRoleId):body.position?await positionRole(db,school,actor,body.position):null;
     if(custom){requireSchoolOwner(actor);if(custom.base_role!==role)throw new ApiError(400,"That job role uses a different account type");}
     const password=generatePassword();
     let created=null,username="";
