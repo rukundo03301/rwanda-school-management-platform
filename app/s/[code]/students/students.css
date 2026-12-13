@@ -87,3 +87,4 @@
  .print-card{position:absolute;left:0;top:0;width:100%;border:2px solid #000;background:#fff}
  .no-print{display:none!important}
 }
+.sr-wait{color:#b45309;font-weight:600}

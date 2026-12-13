@@ -199,7 +199,7 @@ function Messages({d,s,act,busy}){
 }
 
 function RecordPayment({s,x,api,reload,setNote,onDone}){
- const [f,setF]=useState({amount:String(x.balance),method:"mtn_momo",reference:"",paidOn:new Date().toISOString().slice(0,10)}),[busy,setBusy]=useState(false);
+ const [f,setF]=useState({amount:String(Math.max(x.balance-(x.pending||0),1)),method:"mtn_momo",reference:"",paidOn:new Date().toISOString().slice(0,10)}),[busy,setBusy]=useState(false);
  async function save(e){e.preventDefault();setBusy(true);setNote(null);
   try{await api("fees",{action:"payment.report",invoiceId:x.id,amount:Number(f.amount),method:f.method,reference:f.reference,paidOn:f.paidOn});
    setNote({ok:true,text:"Payment of "+rwf(Number(f.amount))+" recorded for "+s.name+". Another person with approval rights confirms it, then it counts as paid."});onDone();await reload();}
@@ -234,6 +234,7 @@ function Portfolio({code,d,s,act,api,reload,setNote,busy,back}){
      {f.invoices?.length?<table className="sr-table"><thead><tr><th>Bill</th><th>Due</th><th>Amount</th><th>Owed</th></tr></thead><tbody>
       {f.invoices.map(x=><tr key={x.id}><td>{x.description}<br/><small className="muted">{x.number}{x.term?" · "+x.term:""}</small></td><td>{dmy(x.dueOn)}</td><td>{rwf(x.amount)}</td>
        <td>{x.balance===0?<span className="sr-paid">Paid</span>:<span className={"sr-owe"+(x.late?" late":"")}>{rwf(x.balance)}</span>}
+        {x.pending>0&&<><br/><small className="sr-wait">{rwf(x.pending)} recorded, waiting for approval</small></>}
         {x.balance>0&&d.can.record&&paying!==x.id&&<button className="button secondary small" onClick={()=>setPaying(x.id)}>Record payment</button>}</td></tr>)}
      </tbody></table>:<p className="muted">No fee bills for this pupil yet. Add the school fees in Fees &amp; Payments, then bill the class.</p>}
      {paying&&f.invoices?.find(x=>x.id===paying)&&<RecordPayment s={s} x={f.invoices.find(x=>x.id===paying)} api={api} reload={reload} setNote={setNote} onDone={()=>setPaying(null)}/>}
