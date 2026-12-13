@@ -123,7 +123,7 @@ function Setup({d,act,busy}){
 }
 
 // Sign-in details shown once after creating a login or a new password, ready to print and hand over.
-function Issued({school,code,who,username,password,onClose}){
+export function Issued({school,code,who,username,password,onClose}){
  const url=(typeof window!=="undefined"?window.location.origin:"")+"/s/"+code+"/login";
  return <div className="sr-issued print-card">
   <h4>{school} · Sign-in card</h4>
@@ -213,6 +213,27 @@ function RecordPayment({s,x,api,reload,setNote,onDone}){
  </form>;
 }
 
+// Shrinks a chosen or camera photo in the browser first, so even big phone pictures upload quickly.
+function shrink(file){return new Promise((ok,bad)=>{
+ const url=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{const k=Math.min(1,1400/Math.max(img.width,img.height));const c=document.createElement("canvas");
+  c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  URL.revokeObjectURL(url);ok(c.toDataURL("image/jpeg",0.85));};
+ img.onerror=()=>{URL.revokeObjectURL(url);bad(Error("This file is not a photo we can read. Choose a JPG or PNG."));};
+ img.src=url;});}
+
+function PhotoButtons({s,act,busy}){
+ const [err,setErr]=useState("");
+ async function pick(e){const f=e.target.files?.[0];e.target.value="";if(!f)return;setErr("");
+  try{const image=await shrink(f);await act({action:"photo.set",studentId:s.id,image},"Photo saved for "+s.name+".");}catch(x){setErr(x.message);}}
+ return <div className="sr-photo-btns">
+  <label className={"button secondary small"+(busy?" disabled":"")}>{s.photo?"Change photo":"Add photo"}
+   <input type="file" accept="image/*" hidden disabled={busy} onChange={pick}/></label>
+  {s.photo&&<button className="button secondary small" disabled={busy} onClick={()=>{if(window.confirm("Remove "+s.name+"'s photo?"))act({action:"photo.remove",studentId:s.id},"Photo removed.");}}>Remove photo</button>}
+  {err&&<small role="alert" className="sr-photo-err">{err}</small>}
+ </div>;
+}
+
 function Portfolio({code,d,s,act,api,reload,setNote,busy,back}){
  const [paying,setPaying]=useState(null);
  const items=new Map(d.items.map(i=>[i.id,i]));
@@ -223,7 +244,8 @@ function Portfolio({code,d,s,act,api,reload,setNote,busy,back}){
   <button className="sr-back" onClick={back}><Icon name="down" size={16}/> All students</button>
   <section className={"sr-hero "+(allGood?"good":"todo")}>
    {s.photo?<img className="sr-avatar sr-photo" src={s.photo} alt={"Photo of "+s.name}/>:<span className="sr-avatar">{s.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("")}</span>}
-   <div><h2>{s.name}</h2><p>{s.code} · {s.className}{s.dateOfBirth?" · Born "+dmy(s.dateOfBirth):""}</p></div>
+   <div><h2>{s.name}</h2><p>{s.code} · {s.className}{s.dateOfBirth?" · Born "+dmy(s.dateOfBirth):""}</p>
+    {d.can.photo&&<PhotoButtons s={s} act={act} busy={busy}/>}</div>
    <div className="sr-verdict">{allGood?<><Icon name="check"/> Everything is complete</>:<><Icon name="alert"/> {[s.done<s.total?(s.total-s.done)+" checklist item"+(s.total-s.done===1?"":"s")+" missing":null,f&&f.balance>0?rwf(f.balance)+" fees owed":null].filter(Boolean).join(" · ")}</>}</div>
   </section>
   <div className="sr-grid">
