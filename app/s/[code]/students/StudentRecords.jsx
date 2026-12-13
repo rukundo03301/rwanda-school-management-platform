@@ -1,7 +1,9 @@
 "use client";
 import {useCallback,useEffect,useMemo,useState} from "react";
+import EmailLogin from "../../../ui/EmailLogin.jsx";
 import {useRouter,useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
+import {downloadStatement} from "../../../../lib/fee-download.js";
 import {Icon} from "../../../ui/DashboardShell.jsx";
 import "./students.css";
 // Date-only values (birthdays, due dates) are read as text: new Date() shifts them a day west of UTC.
@@ -123,13 +125,14 @@ function Setup({d,act,busy}){
 }
 
 // Sign-in details shown once after creating a login or a new password, ready to print and hand over.
-export function Issued({school,code,who,username,password,onClose}){
+export function Issued({school,code,who,username,password,onClose,kind="student"}){
  const url=(typeof window!=="undefined"?window.location.origin:"")+"/s/"+code+"/login";
  return <div className="sr-issued print-card">
   <h4>{school} · Sign-in card</h4>
   <p><b>{who}</b></p>
   <dl><dt>Sign in at</dt><dd>{url}</dd><dt>Username</dt><dd><kbd>{username}</kbd></dd>{password&&<><dt>First password</dt><dd><kbd>{password}</kbd></dd></>}</dl>
   <p className="micro">{password?"They choose their own password the first time they sign in. This password is shown only once.":"Their password did not change."}</p>
+  <EmailLogin code={code} who={who} username={username} password={password} kind={kind}/>
   <div className="row no-print"><button className="button small" onClick={()=>window.print()}>Print card</button>
    <button className="button secondary small" onClick={()=>navigator.clipboard?.writeText("Sign in at: "+url+"\nUsername: "+username+(password?"\nFirst password: "+password:""))}>Copy</button>
    <button className="button secondary small" onClick={onClose}>Done</button></div>
@@ -169,7 +172,7 @@ function Parents({code,d,s,act,busy}){
   {s.phones?.filter(p=>!s.guardians?.some(g=>g.username===p.phone)).length>0&&<><small className="muted">Phone numbers without a login:</small>
    <ul className="sr-plain">{s.phones.filter(p=>!s.guardians?.some(g=>g.username===p.phone)).map(p=><li key={p.phone}><a href={"tel:"+p.phone}><b>{p.phone}</b></a><small className="muted"> {p.label}</small>
     {d.can.parents&&<button className="button secondary small" disabled={busy} onClick={()=>setForm({phone:p.phone,name:p.label==="Parent"?"":p.label,relationship:"parent"})}>Give login</button>}</li>)}</ul></>}
-  {issued&&<Issued school={d.school?.name||"School"} code={code} who={issued.who} username={issued.username} password={issued.password} onClose={()=>setIssued(null)}/>}
+  {issued&&<Issued kind="parent" school={d.school?.name||"School"} code={code} who={issued.who} username={issued.username} password={issued.password} onClose={()=>setIssued(null)}/>}
   {d.can.parents&&!form&&!issued&&<div className="row"><button className="button small" onClick={()=>setForm({relationship:"parent"})}>+ Add parent (phone number)</button>
    <a className="button secondary small" href={"/s/"+code+"/admissions?tab=guardians"}>Invite by email</a></div>}
   {form&&<form className="sr-form" onSubmit={add}>
@@ -198,13 +201,18 @@ function Messages({d,s,act,busy}){
  </section>;
 }
 
-function RecordPayment({s,x,api,reload,setNote,onDone}){
- const [f,setF]=useState({amount:String(Math.max(x.balance-(x.pending||0),1)),method:"mtn_momo",reference:"",paidOn:new Date().toISOString().slice(0,10)}),[busy,setBusy]=useState(false);
+function RecordPayment({s,bills,start,api,reload,setNote,onDone}){
+ const left=b=>Math.max(b.balance-(b.pending||0),1);
+ const [bill,setBill]=useState(start);const x=bills.find(b=>b.id===bill)||bills[0];
+ const [f,setF]=useState({amount:String(left(x)),method:"mtn_momo",reference:"",paidOn:new Date().toISOString().slice(0,10)}),[busy,setBusy]=useState(false);
  async function save(e){e.preventDefault();setBusy(true);setNote(null);
   try{await api("fees",{action:"payment.report",invoiceId:x.id,amount:Number(f.amount),method:f.method,reference:f.reference,paidOn:f.paidOn});
    setNote({ok:true,text:"Payment of "+rwf(Number(f.amount))+" recorded for "+s.name+". Another person with approval rights confirms it, then it counts as paid."});onDone();await reload();}
   catch(e2){setNote({ok:false,text:e2.message});}finally{setBusy(false);}}
- return <form className="sr-form" onSubmit={save}>
+ return <form className="sr-form sr-box" onSubmit={save}>
+  <b>Record a payment from {s.name}</b>
+  <label>Which bill<select className="input" value={x.id} onChange={e=>{const b=bills.find(y=>y.id===e.target.value);setBill(b.id);setF({...f,amount:String(left(b))});}}>
+   {bills.map(b=><option key={b.id} value={b.id}>{b.description} — still owed {rwf(b.balance)}</option>)}</select></label>
   <label>Amount paid (RWF)<input className="input" required type="number" min="1" max={x.balance} step="1" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/></label>
   <label>How<select className="input" value={f.method} onChange={e=>setF({...f,method:e.target.value})}><option value="mtn_momo">MTN MoMo</option><option value="airtel_money">Airtel Money</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="other">Other</option></select></label>
   <label>Reference (MoMo or bank number, or receipt book number)<input className="input" required minLength={4} maxLength={120} value={f.reference} onChange={e=>setF({...f,reference:e.target.value})}/></label>
@@ -234,8 +242,74 @@ function PhotoButtons({s,act,busy}){
  </div>;
 }
 
+const KINDS=[["tuition","School fees"],["boarding","Boarding"],["meals","Meals"],["transport","Transport"],["examination","Exams"],["registration","Registration"],["uniform","School uniform"],["books","Books and materials"],["other","Other"]];
+const PAY_STATUS={posted:["Confirmed","good"],pending:["Waiting for approval","wait"],rejected:["Rejected","bad"],reversed:["Reversed","bad"]};
+const METHODS={mtn_momo:"MTN MoMo",airtel_money:"Airtel Money",bank_transfer:"Bank transfer",cash:"Cash",other:"Other"};
+
+// Everything about one student's money in one card: bills, add a bill, record a payment,
+// payment history, statement downloads and a reminder to the parents.
+function FeesCard({code,d,s,f,act,api,reload,setNote,busy}){
+ const [paying,setPaying]=useState(null),[adding,setAdding]=useState(false),[dl,setDl]=useState("");
+ const want=useSearchParams().get("do");
+ useEffect(()=>{if(!f)return;const o=(f.invoices||[]).filter(x=>x.balance>0);
+  if(want==="pay"&&d.can.record&&o.length)setPaying(o[0].id);else if((want==="bill"||want==="pay")&&d.can.bill)setAdding(true);},[want,!!f]);
+ async function file(fmt){setDl(fmt);setNote(null);try{await downloadStatement(code,s.id,fmt);}catch(e){setNote({ok:false,text:e.message});}finally{setDl("");}}
+ if(!f)return <section className="ds-panel sr-card fees"><h3><Icon name="wallet"/> School fees</h3><p className="muted">Fee amounts are shown to the owner and to staff with finance rights.</p></section>;
+ const open=(f.invoices||[]).filter(x=>x.balance>0);
+ return <section className="ds-panel sr-card fees sr-wide"><h3><Icon name="wallet"/> School fees</h3>
+  <div className="sr-money"><div><small>Billed</small><b>{rwf(f.billed)}</b></div><div><small>Paid</small><b className="pos">{rwf(f.paid)}</b></div><div><small>Still owed</small><b className={f.balance>0?"neg":"pos"}>{rwf(f.balance)}</b></div></div>
+  {f.overdue>0&&<p className="sr-alert">{rwf(f.overdue)} is past the due date.</p>}
+  <div className="sr-actions">
+   {d.can.record&&open.length>0&&<button className="button small" onClick={()=>{setAdding(false);setPaying(open[0].id);}}>Record a payment</button>}
+   {d.can.bill&&<button className="button small" onClick={()=>{setPaying(null);setAdding(true);}}>+ Add a bill</button>}
+   <button className="button secondary small" disabled={!!dl} onClick={()=>file("pdf")}>{dl==="pdf"?"Making PDF…":"Statement (PDF)"}</button>
+   <button className="button secondary small" disabled={!!dl} onClick={()=>file("xlsx")}>{dl==="xlsx"?"Making Excel…":"Statement (Excel)"}</button>
+   {d.can.remind&&f.balance>0&&<button className="button secondary small" disabled={busy} onClick={()=>act({action:"fees.remind",studentId:s.id},"Reminder sent to the parents.")}>Remind parents</button>}
+  </div>
+  {d.can.record&&!open.length&&<p className="micro">Nothing is owed right now. To take money for something new (uniform, meals, boarding…), first press "+ Add a bill", then record the payment.</p>}
+  {adding&&<AddBill s={s} d={d} act={act} busy={busy} onDone={()=>setAdding(false)}/>}
+  {paying&&<RecordPayment key={paying} s={s} bills={open} start={paying} api={api} reload={reload} setNote={setNote} onDone={()=>setPaying(null)}/>}
+  <h4 className="sr-sub">Bills</h4>
+  {f.invoices?.length?<table className="sr-table"><thead><tr><th>Bill</th><th>Due</th><th>Amount</th><th>Still owed</th><th/></tr></thead><tbody>
+   {f.invoices.map(x=><tr key={x.id}><td>{x.description}<br/><small className="muted">{x.number}{x.term?" · "+x.term:""}</small></td><td>{dmy(x.dueOn)}</td><td>{rwf(x.amount)}</td>
+    <td>{x.balance===0?<span className="sr-paid">Paid</span>:<span className={"sr-owe"+(x.late?" late":"")}>{rwf(x.balance)}</span>}
+     {x.pending>0&&<><br/><small className="sr-wait">{rwf(x.pending)} waiting for approval</small></>}</td>
+    <td>{x.balance>0&&d.can.record&&<button className="button secondary small" onClick={()=>{setAdding(false);setPaying(x.id);}}>Pay</button>}</td></tr>)}
+  </tbody></table>:<p className="muted">No bills yet.{d.can.bill?" Press \"+ Add a bill\" to bill this student.":""}</p>}
+  <h4 className="sr-sub">Payments</h4>
+  {s.payments?.length?<table className="sr-table"><thead><tr><th>Date</th><th>For</th><th>How</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+   {s.payments.map(p=><tr key={p.id}><td>{dmy(p.paidOn)}</td><td>{p.bill}</td><td>{METHODS[p.method]||p.method}<br/><small className="muted">Ref {p.reference}</small></td><td>{rwf(p.amount)}</td>
+    <td><span className={"sr-pay "+(PAY_STATUS[p.status]||["",""])[1]}>{(PAY_STATUS[p.status]||[p.status])[0]}</span>{p.receipt&&<><br/><small className="muted">Receipt {p.receipt}</small></>}
+     {p.status==="pending"&&d.can.approve&&!p.mine&&<><br/><a href={"/s/"+code+"/fees?tab=payments"}>Approve →</a></>}
+     {p.status==="pending"&&p.mine&&<><br/><small className="muted">Another person must approve it</small></>}</td></tr>)}
+  </tbody></table>:<p className="muted">No payments recorded yet.</p>}
+ </section>;
+}
+
+function AddBill({s,d,act,busy,onDone}){
+ const has=(s.billable||[]).length>0;
+ const [mode,setMode]=useState(has?"set":"new"),[feeId,setFeeId]=useState(s.billable?.[0]?.id||""),[f,setF]=useState({kind:"tuition",label:"",amount:"",dueOn:"",term:""});
+ async function save(e){e.preventDefault();
+  const body=mode==="set"?{action:"bill.add",studentId:s.id,feeId}:{action:"bill.add",studentId:s.id,kind:f.kind,label:f.label||KINDS.find(k=>k[0]===f.kind)[1],amount:Number(f.amount),dueOn:f.dueOn,term:f.term};
+  if(await act(body,r=>"Bill "+r.invoice+" added: "+r.description+", "+rwf(r.amount)+"."+(r.parentsTold?" The parents were told.":"")))onDone();}
+ return <form className="sr-form sr-box" onSubmit={save}>
+  <b>Add a bill for {s.name}</b>
+  <div className="sr-seg" role="group">
+   <button type="button" className={mode==="set"?"on":""} disabled={!has} onClick={()=>setMode("set")}>A fee the school already set{has?" ("+s.billable.length+")":""}</button>
+   {d.can.newFee&&<button type="button" className={mode==="new"?"on":""} onClick={()=>setMode("new")}>A new charge for this student</button>}
+  </div>
+  {mode==="set"?<label>Which fee<select className="input" value={feeId} onChange={e=>setFeeId(e.target.value)}>{(s.billable||[]).map(x=><option key={x.id} value={x.id}>{x.label}{x.term?" · "+x.term:""} — {rwf(x.amount)} (due {dmy(x.dueOn)})</option>)}</select></label>:<>
+   <div className="sr-kinds">{KINDS.map(([k,l])=><button type="button" key={k} className={f.kind===k?"on":""} onClick={()=>setF({...f,kind:k,label:""})}>{l}</button>)}</div>
+   <label>What it is for<input className="input" maxLength={70} placeholder={KINDS.find(k=>k[0]===f.kind)[1]} value={f.label} onChange={e=>setF({...f,label:e.target.value})}/></label>
+   <label>Amount (RWF)<input className="input" required type="number" min="1" step="1" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/></label>
+   <label>Due date<input className="input" required type="date" value={f.dueOn} onChange={e=>setF({...f,dueOn:e.target.value})}/></label>
+   <label>Term (optional)<input className="input" maxLength={50} placeholder="Term 1" value={f.term} onChange={e=>setF({...f,term:e.target.value})}/></label></>}
+  <p className="micro">The parents see the new bill on their page and in their notifications.</p>
+  <div className="row"><button className="button small" disabled={busy||(mode==="set"&&!feeId)}>{busy?"Adding…":"Add the bill"}</button><button type="button" className="button secondary small" onClick={onDone}>Cancel</button></div>
+ </form>;
+}
+
 function Portfolio({code,d,s,act,api,reload,setNote,busy,back}){
- const [paying,setPaying]=useState(null);
  const items=new Map(d.items.map(i=>[i.id,i]));
  const pct=s.total?Math.round(s.done*100/s.total):100;
  const f=s.fees;
@@ -249,19 +323,7 @@ function Portfolio({code,d,s,act,api,reload,setNote,busy,back}){
    <div className="sr-verdict">{allGood?<><Icon name="check"/> Everything is complete</>:<><Icon name="alert"/> {[s.done<s.total?(s.total-s.done)+" checklist item"+(s.total-s.done===1?"":"s")+" missing":null,f&&f.balance>0?rwf(f.balance)+" fees owed":null].filter(Boolean).join(" · ")}</>}</div>
   </section>
   <div className="sr-grid">
-   <section className="ds-panel sr-card fees"><h3><Icon name="wallet"/> School fees</h3>
-    {!f?<p className="muted">Fee amounts are shown to the owner and to staff with finance rights.</p>:<>
-     <div className="sr-money"><div><small>Billed</small><b>{rwf(f.billed)}</b></div><div><small>Paid</small><b className="pos">{rwf(f.paid)}</b></div><div><small>Still owed</small><b className={f.balance>0?"neg":"pos"}>{rwf(f.balance)}</b></div></div>
-     {f.overdue>0&&<p className="sr-alert">{rwf(f.overdue)} is past the due date.</p>}
-     {f.invoices?.length?<table className="sr-table"><thead><tr><th>Bill</th><th>Due</th><th>Amount</th><th>Owed</th></tr></thead><tbody>
-      {f.invoices.map(x=><tr key={x.id}><td>{x.description}<br/><small className="muted">{x.number}{x.term?" · "+x.term:""}</small></td><td>{dmy(x.dueOn)}</td><td>{rwf(x.amount)}</td>
-       <td>{x.balance===0?<span className="sr-paid">Paid</span>:<span className={"sr-owe"+(x.late?" late":"")}>{rwf(x.balance)}</span>}
-        {x.pending>0&&<><br/><small className="sr-wait">{rwf(x.pending)} recorded, waiting for approval</small></>}
-        {x.balance>0&&d.can.record&&paying!==x.id&&<button className="button secondary small" onClick={()=>setPaying(x.id)}>Record payment</button>}</td></tr>)}
-     </tbody></table>:<p className="muted">No fee bills for this pupil yet. Add the school fees in Fees &amp; Payments, then bill the class.</p>}
-     {paying&&f.invoices?.find(x=>x.id===paying)&&<RecordPayment s={s} x={f.invoices.find(x=>x.id===paying)} api={api} reload={reload} setNote={setNote} onDone={()=>setPaying(null)}/>}
-     <a className="button secondary small" href={"/s/"+code+"/home?tab=finance"}>Open fees and payments</a></>}
-   </section>
+   <FeesCard code={code} d={d} s={s} f={f} act={act} api={api} reload={reload} setNote={setNote} busy={busy}/>
    <section className="ds-panel sr-card check"><h3><Icon name="check"/> School checklist <span className="sr-pct">{pct}%</span></h3>
     {!s.checklist.length?<p className="muted">The school has no checklist items for this level yet.{d.can.manage?" Use \"Set up the checklist\" on the list of students.":""}</p>:
     <ul className="sr-checks">{s.checklist.map(c=>{const it=items.get(c.itemId);if(!it)return null;return <li key={c.itemId} className={STATUS[c.status][1]}>
