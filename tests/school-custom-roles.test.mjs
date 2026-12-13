@@ -28,3 +28,15 @@ test("owner-only role actions and clickable people",()=>{
  const page=readFileSync(new URL("../app/s/[code]/admin/SchoolAdmin.jsx",import.meta.url),"utf8");
  assert.match(page,/className="clickable"/);assert.match(page,/Add suggested roles/);
 });
+
+test("the position list covers every account type with valid, unique positions",async()=>{
+ const {POSITION_CATALOG,catalogPosition}=await import("../lib/school-custom-roles.mjs");
+ assert.ok(POSITION_CATALOG.length>=30);
+ const names=POSITION_CATALOG.map(p=>p.name.toLowerCase());
+ assert.equal(new Set(names).size,names.length,"position names are unique");
+ for(const k of ["school_admin","teacher","staff"])assert.ok(POSITION_CATALOG.filter(p=>p.baseRole===k).length>=5,k);
+ for(const p of POSITION_CATALOG)assert.doesNotThrow(()=>normalizeCustomRole(p),p.name);
+ for(const r of SUGGESTED_ROLES)assert.ok(catalogPosition(r.name),"suggested role "+r.name+" is in the list");
+ assert.equal(catalogPosition("  matron ")?.name,"Matron");
+ assert.equal(catalogPosition("Chief Wizard"),null);
+});
