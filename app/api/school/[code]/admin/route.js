@@ -3,7 +3,7 @@ import {
   validatedAdminPermissions,schoolAdminText,schoolAdminAudit,schoolAdminCan
 } from "../../../../../lib/school-admin.mjs";
 import {ApiError,checked,validateUuid,jsonError,supabaseConfig} from "../../../../../lib/platform-server.js";
-import {normalizeCustomRole,SUGGESTED_ROLES} from "../../../../../lib/school-custom-roles.mjs";
+import {catalogPosition,normalizeCustomRole,roleLabel,SUGGESTED_ROLES} from "../../../../../lib/school-custom-roles.mjs";
 import {generatePassword,usernameCandidates,usernameBase,staffLoginEmail,usernameFromEmail,nameParts,SCHOOL_ISSUED,ALREADY_TAKEN} from "../../../../../lib/school-staff-logins.mjs";
 
 export const runtime="nodejs";
@@ -329,6 +329,54 @@ export async function POST(request,{params}){
       await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_assigned",{target,role:role.name});
       result={assigned:role.name};
     }
+  }else if(action==="member.position"){
+    // One step to change what someone does: pick a job role (the school's own, one from the position list,
+    // or just an account type). If the job uses a different account type, the account type changes too.
+    requireSchoolOwner(actor);
+    const target=validateUuid(body.userId,"staff");
+    if(target===actor.id)throw new ApiError(400,"You cannot change your own position");
+    const fromRole=String(body.fromRole||"");
+    if(!["school_admin","teacher","staff"].includes(fromRole))throw new ApiError(400,"Choose the person's current account");
+    const current=await checked(db.from("school_memberships").select("role").eq("school_id",school.id).eq("auth_user_id",target).eq("active",true).in("role",["school_admin","teacher","staff"]));
+    if(!current.some(m=>m.role===fromRole))throw new ApiError(404,"Choose an active member of this school");
+    let role=null,newBase=fromRole;
+    try{
+      if(body.customRoleId)role=await customRole(db,school.id,body.customRoleId);
+      else if(body.position){
+        const pos=catalogPosition(body.position);
+        if(!pos)throw new ApiError(400,"That position is not in the list");
+        const have=await rq(db.from("school_custom_roles").select(ROLE_COLS).eq("school_id",school.id).eq("active",true).limit(300));
+        role=have.find(r=>r.name.toLowerCase()===pos.name.toLowerCase())||null;
+        if(!role){
+          const n=normalizeCustomRole(pos);
+          role=await rq(db.from("school_custom_roles").insert({school_id:school.id,name:n.name,description:n.description,base_role:n.baseRole,
+            admin_permissions:n.adminPermissions,admissions_permissions:n.admissionsPermissions,report_permissions:n.reportPermissions,created_by:actor.id}).select(ROLE_COLS).single());
+          await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_saved",{id:role.id,name:role.name});
+        }
+      }else if(body.accountType){
+        if(!["school_admin","teacher","staff"].includes(body.accountType))throw new ApiError(400,"Choose an account type");
+        newBase=body.accountType;
+      }
+      if(role)newBase=role.base_role;
+      const reason="Position changed to "+(role?.name||roleLabel(newBase));
+      if(newBase!==fromRole){
+        await checked(db.from("school_memberships").upsert({school_id:school.id,auth_user_id:target,role:newBase,active:true},{onConflict:"school_id,auth_user_id,role"}));
+        if(!(fromRole==="teacher"&&body.keepTeaching===true)){
+          if(fromRole==="school_admin"){
+            await checked(db.rpc("school_set_admin_permissions",{p_school_id:school.id,p_target:target,p_permissions:[],p_reason:reason,p_actor:actor.id}));
+            await checked(db.rpc("school_set_admissions_permissions",{p_school_id:school.id,p_target:target,p_permissions:[],p_reason:reason,p_actor:actor.id}));
+          }
+          await checked(db.rpc("school_revoke_member",{p_school_id:school.id,p_target:target,p_role:fromRole,p_reason:reason,p_actor:actor.id}));
+        }
+      }
+      if(role)await applyCustomRole(db,school,actor,target,role,"Given the role "+role.name);
+      else{
+        await rq(db.from("school_member_custom_roles").delete().eq("school_id",school.id).eq("auth_user_id",target));
+        if(newBase!==fromRole)await checked(db.rpc("school_set_report_roles",{p_school:school.id,p_target:target,p_permissions:[],p_actor:actor.id}));
+      }
+    }catch(e){if(missingTable(e))throw new ApiError(503,ROLES_NOT_READY);if(e?.status===409)throw new ApiError(409,"A role with this name already exists");throw e;}
+    await schoolAdminAudit(db,school.id,actor.id,"people.position_changed",{target,from:fromRole,to:newBase,role:role?.name||null});
+    result={accountType:newBase,role:role?.name||null};
   }else if(action==="member.createLogin"){
     requireSchoolPermission(actor,"people.invite");
     const first=schoolAdminText(body.firstName||"",60),last=schoolAdminText(body.lastName||"",60);
