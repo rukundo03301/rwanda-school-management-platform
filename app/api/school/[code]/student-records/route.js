@@ -1,5 +1,6 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {kigaliToday} from "../../../../../lib/school-fees.mjs";
+import {notifyFamilies,studentBalances,reminderText,billText} from "../../../../../lib/family-notices.mjs";
 import {saveStudentPhoto,removeStudentPhoto} from "../../../../../lib/student-photos.mjs";
 import {linkParentByPhone,normalPhone,resetParentPassword,usernameOf} from "../../../../../lib/family-logins.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
@@ -13,6 +14,9 @@ const noStore={"Cache-Control":"private, no-store"};
 const CATEGORIES=["uniform","card","materials","exam","fees","other"];
 const LEVELS=["all","nursery","primary","secondary","tvet","university"];
 const STATUSES=["done","missing","waived"];
+// Kinds of bill the office can add to one student: [id, label, fee category stored in the database].
+const BILL_KINDS=[["tuition","School fees","tuition"],["boarding","Boarding","boarding"],["meals","Meals","meals"],["transport","Transport","transport"],
+ ["examination","Exams","examination"],["registration","Registration","registration"],["uniform","School uniform","other"],["books","Books and materials","other"],["other","Other","other"]];
 const text=(v,label,min,max)=>{const s=String(v??"").replace(/\s+/g," ").trim();if(s.length<min||s.length>max)throw new ApiError(400,label+" must be between "+min+" and "+max+" characters");return s;};
 
 async function context(request,code){
@@ -22,14 +26,16 @@ async function context(request,code){
  const roles=rows.map(r=>r.role);
  const owner=roles.includes("school_owner"),manager=owner||roles.includes("school_admin"),staff=roles.includes("staff");
  if(!manager&&!staff)throw new ApiError(403,"Student records are for the school owner, principals and office staff");
- let finance=owner,record=owner;
+ let finance=owner,record=owner,rights=[];
  if(!owner){
   const grant=await checked(db.from("school_finance_permissions").select("permissions").eq("school_id",school.id).eq("auth_user_id",user.id).maybeSingle());
-  const p=Array.isArray(grant?.permissions)?grant.permissions:[];
-  finance=p.includes("finance.read");record=p.includes("payments.record");
+  rights=Array.isArray(grant?.permissions)?grant.permissions:[];
+  finance=rights.includes("finance.read");record=rights.includes("payments.record");
  }
+ const right=p=>owner||rights.includes(p);
+ const billing={bill:right("invoices.issue"),newFee:right("fees.manage")&&right("invoices.issue"),approve:right("payments.approve")};
  const year=await checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).eq("status","current").maybeSingle());
- return {...base,owner,manager,staff,finance,record,year};
+ return {...base,owner,manager,staff,finance,record,rights,billing,year};
 }
 const applies=(item,band)=>item.level_band==="all"||item.level_band===band;
 
@@ -104,8 +110,9 @@ export async function GET(request,{params}){
    q=studentId?q.eq("student_id",studentId):q;
    invoices=await checked(q.order("due_on").limit(studentId?200:6000));
    // One student's page also shows payments that were recorded but are still waiting for approval.
-   if(studentId&&invoices.length){
-    const pend=await checked(db.from("school_fee_payments").select("invoice_id,amount_rwf").eq("school_id",sid).eq("status","pending").in("invoice_id",invoices.map(x=>x.id)).limit(500));
+   if(invoices.length){
+    const pend=await checked((studentId?db.from("school_fee_payments").select("invoice_id,amount_rwf").eq("school_id",sid).eq("status","pending").in("invoice_id",invoices.map(x=>x.id))
+     :db.from("school_fee_payments").select("invoice_id,amount_rwf").eq("school_id",sid).eq("status","pending")).limit(5000));
     for(const p of pend)pendingBy.set(p.invoice_id,(pendingBy.get(p.invoice_id)||0)+Number(p.amount_rwf));
    }
    for(let i=0;i<invoices.length;i+=800){
@@ -122,7 +129,8 @@ export async function GET(request,{params}){
    const list=mine.map(x=>{const b=balBy.get(x.id);const bal=b?Number(b.balance_rwf):Number(x.amount_rwf);const late=bal>0&&x.due_on<today;
     billed+=Number(x.amount_rwf);paid+=b?Number(b.paid_rwf):0;balance+=bal;if(late)overdue+=bal;
     return {id:x.id,number:x.invoice_number,description:x.description||x.category,term:x.term_label,amount:Number(x.amount_rwf),paid:b?Number(b.paid_rwf):0,waived:b?Number(b.waived_rwf):0,balance:bal,pending:pendingBy.get(x.id)||0,dueOn:x.due_on,late};});
-   return {billed,paid,balance,overdue,invoices:studentId?list:undefined,bills:list.length};
+   const pending=list.reduce((a,x)=>a+x.pending,0);
+   return {billed,paid,balance,overdue,pending,invoices:studentId?list:undefined,bills:list.length};
   };
   const rows=students.map(s=>{
    const cls=classBy.get(enrolBy.get(s.id));const band=cls?.level_band||"";
@@ -159,6 +167,21 @@ export async function GET(request,{params}){
     return {userId:l.auth_user_id,relationship:l.relationship,name:String(m.display_name||m.full_name||"").trim()||username||u?.email||"Parent",
      email:username?"":(u?.email||""),username,lastSignIn:u?.last_sign_in_at||null};}));
   }
+  let payments=undefined,billable=undefined;
+  if(studentId&&ctx.finance&&invoices.length){
+   const ids=invoices.map(x=>x.id);
+   const [pays,rcts]=await Promise.all([
+    checked(db.from("school_fee_payments").select("id,invoice_id,amount_rwf,method,reference,paid_on,status,proposed_by,proposed_at").eq("school_id",sid).in("invoice_id",ids).order("proposed_at",{ascending:false}).limit(300)),
+    checked(db.from("school_fee_receipts").select("payment_id,receipt_number").eq("school_id",sid).eq("status","active").in("invoice_id",ids).limit(300))]);
+   const rn=new Map(rcts.map(r=>[r.payment_id,r.receipt_number])),desc=new Map(invoices.map(x=>[x.id,x.description||x.category]));
+   payments=pays.map(p=>({id:p.id,bill:desc.get(p.invoice_id)||"",amount:Number(p.amount_rwf),method:p.method,reference:p.reference,paidOn:p.paid_on,status:p.status,receipt:rn.get(p.id)||"",mine:p.proposed_by===user.id}));
+  }
+  if(studentId&&(ctx.billing.bill)&&year){
+   const clsId=enrolBy.get(studentId)||null;
+   const fees=await checked(db.from("school_fee_catalog").select("id,class_id,category,label,term_label,amount_rwf,due_on").eq("school_id",sid).eq("academic_year_id",year.id).eq("status","active").order("created_at").limit(300));
+   const had=new Set((await checked(db.from("school_fee_invoices").select("fee_id").eq("school_id",sid).eq("student_id",studentId).limit(500))).map(x=>x.fee_id));
+   billable=fees.filter(f=>(!f.class_id||f.class_id===clsId)&&!had.has(f.id)).map(f=>({id:f.id,label:f.label,category:f.category,term:f.term_label,amount:Number(f.amount_rwf),dueOn:f.due_on,forClass:!!f.class_id}));
+  }
   let login=undefined,messages=undefined;
   if(studentId){
    const acc=await checked(db.from("school_student_accounts").select("active").eq("school_id",sid).eq("student_id",studentId).maybeSingle());
@@ -171,9 +194,9 @@ export async function GET(request,{params}){
   }
   return Response.json({
    school:{name:school.name},year,can:{finance:ctx.finance,manage:ctx.manager,mark:ctx.manager||ctx.staff,
-    record:ctx.record,photo:ctx.manager||ctx.staff,logins:ctx.manager,parents:ctx.manager,message:ctx.manager||ctx.finance||ctx.record},
+    record:ctx.record,bill:ctx.billing.bill,newFee:ctx.billing.newFee,approve:ctx.billing.approve,remind:ctx.manager||ctx.finance||ctx.record,photo:ctx.manager||ctx.staff,logins:ctx.manager,parents:ctx.manager,message:ctx.manager||ctx.finance||ctx.record},
    items,classes:classes.map(c=>({id:c.id,name:[c.name,c.section].filter(Boolean).join(" "),levelBand:c.level_band})).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),
-   students:studentId?undefined:rows,student:studentId?{...rows[0],guardians,phones,login,messages}:undefined,
+   students:studentId?undefined:rows,student:studentId?{...rows[0],guardians,phones,login,messages,payments,billable}:undefined,
    options:{categories:CATEGORIES,levels:LEVELS}
   },{headers:noStore});
  }catch(e){return jsonError(e);}
@@ -219,6 +242,47 @@ export async function POST(request,{params}){
    const up=await db.from("school_student_requirements").upsert(ids.map(id=>({school_id:sid,student_id:id,item_id:itemId,status,note,updated_by:user.id,updated_at:new Date().toISOString()})),{onConflict:"student_id,item_id"});
    if(up.error)throw new ApiError(400,"The checklist could not be saved");
    result={count:ids.length,status};
+  }else if(action==="bill.add"){
+   // Bill one student: either a fee the school already set, or a new charge just for this student.
+   if(!ctx.billing.bill)throw new ApiError(403,"You do not have the right to bill students");
+   if(!ctx.year)throw new ApiError(400,"Set the current school year first in School Settings");
+   const studentId=validateUuid(body.studentId,"student");
+   const st=await checked(db.from("school_students").select("id,first_name,last_name,status").eq("school_id",sid).eq("id",studentId).maybeSingle());
+   if(!st||st.status!=="active")throw new ApiError(404,"Student not found");
+   const en=await checked(db.from("school_student_enrollments").select("class_id").eq("school_id",sid).eq("student_id",studentId).eq("academic_year_id",ctx.year.id).eq("status","active").maybeSingle());
+   if(!en)throw new ApiError(400,"Put this student in a class for "+ctx.year.name+" first (Students & Admissions), then bill them");
+   const name=st.first_name+" "+st.last_name;
+   let feeId;
+   if(body.feeId){feeId=validateUuid(body.feeId,"fee");}
+   else{
+    if(!ctx.billing.newFee)throw new ApiError(403,"Only people who can set school fees can add a new charge");
+    const kind=BILL_KINDS.find(k=>k[0]===body.kind)||BILL_KINDS[BILL_KINDS.length-1];
+    const what=text(body.label||kind[1],"What the bill is for",2,70);
+    const amount=Number(body.amount);if(!Number.isInteger(amount)||amount<1||amount>100000000)throw new ApiError(400,"Enter the amount in whole Rwandan francs");
+    const due=String(body.dueOn||"");if(!/^\d{4}-\d{2}-\d{2}$/.test(due))throw new ApiError(400,"Choose the due date");
+    feeId=await checked(db.rpc("school_fee_create_catalog",{p_school:sid,p_year:ctx.year.id,p_class:en.class_id,p_category:kind[2],
+     p_label:(what+" - "+name+" only").slice(0,120),p_term:String(body.term||"").slice(0,50),p_amount:amount,p_due:due,p_actor:user.id}));
+    if(feeId&&typeof feeId==="object")feeId=feeId.id||feeId.fee_id||Object.values(feeId)[0];
+   }
+   await checked(db.rpc("school_fee_issue_invoice",{p_school:sid,p_fee:feeId,p_student:studentId,p_actor:user.id}));
+   // A new charge belongs to this one student: switch the fee off at once so it can never be billed to the class.
+   if(!body.feeId)await checked(db.rpc("school_fee_disable_catalog",{p_school:sid,p_fee:feeId,p_reason:"One-off charge for "+name+" only",p_actor:user.id}));
+   const inv=await checked(db.from("school_fee_invoices").select("invoice_number,description,amount_rwf,due_on").eq("school_id",sid).eq("student_id",studentId).eq("fee_id",feeId).maybeSingle());
+   const told=inv?await notifyFamilies(db,sid,user.id,[{studentId,body:billText(name,inv.description,inv.amount_rwf,inv.due_on)}]):0;
+   result={invoice:inv?.invoice_number||"",amount:Number(inv?.amount_rwf||0),description:inv?.description||"",parentsTold:told>0};
+  }else if(action==="fees.remind"||action==="fees.remindAll"){
+   if(!(ctx.manager||ctx.finance||ctx.record))throw new ApiError(403,"Only the owner, principals and the bursar can send fee reminders");
+   let ids;
+   if(action==="fees.remind")ids=[validateUuid(body.studentId,"student")];
+   else ids=(await checked(db.from("school_students").select("id").eq("school_id",sid).eq("status","active").limit(5000))).map(x=>x.id);
+   const bal=await studentBalances(db,sid,ids);
+   if(action==="fees.remind"&&!bal.get(ids[0]))throw new ApiError(400,"This student owes nothing, so there is nothing to remind");
+   const owing=[...bal.keys()];
+   const names=new Map();
+   for(let i=0;i<owing.length;i+=400)for(const st of await checked(db.from("school_students").select("id,first_name,last_name").eq("school_id",sid).in("id",owing.slice(i,i+400))))names.set(st.id,st.first_name+" "+st.last_name);
+   const sent=await notifyFamilies(db,sid,user.id,owing.map(id=>({studentId:id,body:reminderText(names.get(id)||"your child",bal.get(id),school.name)})));
+   if(action==="fees.remind"&&!sent)throw new ApiError(400,"This student has no parent with a login yet. Add a parent first.");
+   result={owing:owing.length,sent,noParent:owing.length-sent};
   }else if(action==="photo.set"||action==="photo.remove"){
    // Passport photo: the owner, principals and office staff who keep student records.
    if(!(ctx.manager||ctx.staff))throw new ApiError(403,"You cannot change student photos");
