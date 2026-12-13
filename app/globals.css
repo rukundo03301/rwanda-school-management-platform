@@ -266,6 +266,10 @@ kbd {font-family:monospace;font-size:11px;padding:2px 5px;background:#f2f5f8;bor
 .school-admin-steps{display:grid;gap:7px;margin-top:20px}
 .school-admin-steps p{margin:0;padding:12px;background:#f7f9fc;border-radius:8px;display:grid;gap:5px}
 .school-admin-steps p strong{font-size:13px}
+.school-admin-step{margin:0;padding:12px;background:#f7f9fc;border-radius:8px;display:grid;gap:5px;text-align:left;font:inherit;color:inherit;text-decoration:none;border:1px solid transparent;cursor:pointer;width:100%}
+.school-admin-step strong{font-size:13px}.school-admin-step span{font-size:12px;color:#718398}
+.school-admin-step:hover,.school-admin-step:focus-visible,.school-admin-metric.clickable:hover,.school-admin-metric.clickable:focus-visible{border-color:#2f6fe4;box-shadow:0 4px 14px rgba(47,111,228,.12)}
+.school-admin-metric.clickable{cursor:pointer;text-align:left;font:inherit;color:inherit;text-decoration:none}
 .school-admin-steps p span{font-size:12px;color:#728396}
 .school-admin-year{font-size:24px;font-weight:800;color:var(--school-color);margin:15px 0}
 .school-admin-section-head{display:flex;justify-content:space-between;align-items:center;gap:15px;margin:28px 0 15px}
@@ -1241,7 +1245,7 @@ body:has(.school-role-landing),body:has(.adm-family){
 .role-card{display:flex;flex-direction:column;gap:3px;text-align:left;background:#f7faff;border:1px solid #dbe6f5;border-radius:12px;padding:12px 14px;font:inherit;color:#14243d;cursor:pointer}
 .role-card:hover:not(:disabled){border-color:#2f6fe4;box-shadow:0 4px 14px rgba(47,111,228,.12)}
 .role-card:disabled{cursor:default}
-.role-card.system{background:#fff;cursor:default}
+.role-card.system{background:#fff}
 .role-card small{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#5b6f8c}
 .role-card strong{font-size:15px}.role-card span{font-size:12px;color:#2f6fe4;font-weight:700}
 .role-card em{font-style:normal;font-size:11.5px;color:#5b6f8c;line-height:1.35}
