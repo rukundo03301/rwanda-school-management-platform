@@ -126,8 +126,8 @@ export default function RoleHome({code}){
    <div className="ds-span8" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:14,alignContent:"start"}}>
     <div className="ds-stats" style={{margin:0}}>
      <Stat icon="cap" tone="blue" value={ov?ov.people.students:"—"} label="Students enrolled" href={"/s/"+code+"/admissions"}/>
-     <Stat icon="users" tone="purple" value={ov?.people.teachers??"—"} label="Teachers" href={"/s/"+code+"/admin"}/>
-     <Stat icon="book" tone="orange" value={ov?ov.classes.length:"—"} label="Active classes" href={"/s/"+code+"/admin"}/>
+     <Stat icon="users" tone="purple" value={ov?.people.teachers??"—"} label="Teachers" href={"/s/"+code+"/admin?tab=team&role=teacher"}/>
+     <Stat icon="book" tone="orange" value={ov?ov.classes.length:"—"} label="Active classes" href={"/s/"+code+"/admin?tab=academics"}/>
      <Stat icon="user" tone="green" value={ov?.people.guardians??"—"} label="Parent links" href={"/s/"+code+"/admissions"}/>
     </div>
     <div className="ds-grid" style={{margin:0}}>
