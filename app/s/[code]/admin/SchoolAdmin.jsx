@@ -54,6 +54,50 @@ function Metric({title,value,description,onClick,href}){
 // Every position a school uses, grouped by account type: the school's own roles first, then the standard
 // list. Picking a position from another group also changes the person's account type.
 const GROUPS=[["school_admin","Leadership & administration"],["teacher","Teaching"],["staff","Support staff"]];
+// Turns a Position choice ("base:teacher", "role:<id>", "cat:Matron") into its account type and job role.
+function decodePosition(v,roles){
+ const [kind,...rest]=(v||"").split(":");const val=rest.join(":");
+ if(kind==="role"){const r=roles.find(x=>x.id===val);return r?{role:r.baseRole,customRoleId:r.id,label:r.name}:null;}
+ if(kind==="cat"){const p=POSITION_CATALOG.find(x=>x.name===val);return p?{role:p.baseRole,position:p.name,label:p.name,description:p.description}:null;}
+ if(kind==="base"&&["school_admin","teacher","staff"].includes(val))return {role:val,label:roleLabel(val)};
+ return null;
+}
+function PositionGroups({roles,bases,owner}){
+ const have=new Set(roles.map(r=>r.name.toLowerCase()));
+ return GROUPS.filter(([k])=>bases.includes(k)).map(([k,l])=><optgroup key={k} label={l+" · "+roleLabel(k)+" account"}>
+  <option value={"base:"+k}>{roleLabel(k)} (no job role)</option>
+  {owner&&roles.filter(r=>r.baseRole===k).map(r=><option key={r.id} value={"role:"+r.id}>{r.name}</option>)}
+  {owner&&POSITION_CATALOG.filter(p=>p.baseRole===k&&!have.has(p.name.toLowerCase())).map(p=><option key={p.name} value={"cat:"+p.name}>{p.name}</option>)}
+ </optgroup>);
+}
+// One place to add anyone who works at the school: name, position, and how they sign in.
+function AddStaff({form,setForm,roles,owner,busy,onSubmit,onNewRole}){
+ const pick=decodePosition(form.position,roles);
+ const byEmail=form.signIn==="email";
+ return <form onSubmit={e=>{e.preventDefault();if(pick)onSubmit(pick);}}>
+  <ol className="add-staff-steps"><li className={form.firstName?"done":""}>Name</li><li className={pick?"done":""}>Position</li><li>Sign-in</li></ol>
+  <div className="row" style={{gap:12,alignItems:"flex-start"}}>
+   <div style={{flex:1,minWidth:160}}><Field label="First name"><input className="input" required maxLength={60} value={form.firstName||""} onChange={e=>setForm({...form,firstName:e.target.value})}/></Field></div>
+   <div style={{flex:1,minWidth:160}}><Field label="Last name"><input className="input" required maxLength={60} value={form.lastName||""} onChange={e=>setForm({...form,lastName:e.target.value})}/></Field></div>
+  </div>
+  <Field label="Position"><select className="input" required value={form.position||""} onChange={e=>{if(e.target.value==="custom"){onNewRole();return;}setForm({...form,position:e.target.value,permissions:[]});}}>
+   <option value="" disabled>Choose what they do at the school…</option>
+   <PositionGroups roles={roles} bases={owner?["school_admin","teacher","staff"]:["teacher","staff"]} owner={owner}/>
+   {owner&&<optgroup label="Not in the list?"><option value="custom">+ Create a new custom role…</option></optgroup>}
+  </select></Field>
+  {pick&&<p className="micro">{pick.description||roles.find(r=>r.id===pick.customRoleId)?.description||""} Account: <strong>{roleLabel(pick.role)}</strong>.</p>}
+  {pick?.role==="school_admin"&&!pick.customRoleId&&!pick.position&&<><h3>What this administrator can do</h3>
+   <Permissions value={form.permissions||[]} onChange={(permission,on)=>setForm({...form,permissions:on?[...(form.permissions||[]),permission]:(form.permissions||[]).filter(x=>x!==permission)})}/></>}
+  <Field label="How will they sign in?"><div className="add-staff-signin">
+   <label><input type="radio" name="signin" checked={!byEmail} onChange={()=>setForm({...form,signIn:"login"})}/>
+    <span><strong>Username and password</strong><small>No email needed. We make them now and show them to you once, to give to the person.</small></span></label>
+   <label><input type="radio" name="signin" checked={byEmail} onChange={()=>setForm({...form,signIn:"email"})}/>
+    <span><strong>Invitation to their email</strong><small>They get an email and choose their own password.</small></span></label>
+  </div></Field>
+  {byEmail&&<Field label="Their email"><input className="input" required type="email" autoComplete="off" value={form.email||""} onChange={e=>setForm({...form,email:e.target.value})}/></Field>}
+  <button className="button" type="submit" disabled={busy||!pick}>{busy?"Adding…":byEmail?"Add and send invitation":"Add and make their login"}</button>
+ </form>;
+}
 function PositionPicker({member,self,roles,value,busy,keepTeaching,onChange,onKeepTeaching,onSave,onEditSwitches,onRevoke}){
  const have=new Set(roles.map(r=>r.name.toLowerCase()));
  const [kind,...rest]=(value||"").split(":");const val=rest.join(":");
@@ -136,6 +180,7 @@ export default function SchoolAdmin({code}){
   if(["overview","team","academics","activity"].includes(t))setTab(t);
   const base=BASE_ROLES.find(([k])=>k===r);
   if(t==="team"&&base)open("roleMembers",{baseRole:base[0],roleName:base[1]});
+  else if(t==="team"&&q.get("add")==="1"&&(data.actor?.isOwner||data.actor?.permissions?.includes("people.invite")))open("add",{signIn:"login",permissions:[]});
  },[data]);
  function showRole(k){const base=BASE_ROLES.find(([x])=>x===k);setTab("team");open("roleMembers",{baseRole:k,roleName:base?.[1]||k});}
  function open(name,payload={}){setModal(name);setForm(payload);setMessage("");setError("");}
@@ -148,6 +193,13 @@ export default function SchoolAdmin({code}){
      setModal(null);setForm({});setMessage("Role created and given to "+(member.name||member.email||"the person")+".");
      await reload();
    }catch(e){setError(e.message);}
+   finally{setBusy(false);}
+ }
+ // Create a role from the "Add a staff member" dialog, then go back to it with that role chosen.
+ async function roleThenAdd(roleBody,saved){
+   setBusy(true);setError("");
+   try{const made=await call(roleBody);await reload();setModal("add");setForm({...saved,position:"role:"+made.result.id});}
+   catch(e){setError(e.message);}
    finally{setBusy(false);}
  }
  async function act(body){
@@ -272,9 +324,14 @@ export default function SchoolAdmin({code}){
      {tab==="team"&&peopleRead&&<>
        <div className="school-admin-section-head"><div><h2>School team</h2><p className="muted">Only people approved for this school appear here.</p></div>
          {allowed("people.invite")&&<div className="row">
-           <button className="button" onClick={()=>open("login",{role:"teacher",permissions:[]})}>+ Generate login</button>
-           <button className="button secondary" onClick={()=>open("invite",{role:owner?"school_admin":"teacher",permissions:[]})}>+ Invite by email</button></div>}
+           <button className="button" onClick={()=>open("add",{signIn:"login",permissions:[]})}>+ Add staff member</button></div>}
        </div>
+       {allowed("people.invite")&&<ol className="panel add-staff-howto">
+         <li><strong>Add staff member</strong><span>Type their name.</span></li>
+         <li><strong>Choose their position</strong><span>Teacher, Bursar, Matron, Driver… This decides what they can open.</span></li>
+         <li><strong>Give them their login</strong><span>Username and password, or an email invitation.</span></li>
+         <li><strong>Change it any time</strong><span>Click a role card or a person to change their position, password or access.</span></li>
+       </ol>}
        <section className="panel school-roles">
          <div className="school-admin-section-head"><div><h2>School roles</h2>
            <p className="muted">Every school has its own jobs. Create a role once (Bursar, Librarian, Deputy Headteacher...), choose what it can do, then give it to people.</p></div>
@@ -351,7 +408,7 @@ export default function SchoolAdmin({code}){
      </section>}
      <p className="school-admin-footer">School-specific management · No SaaS subscription or private platform billing data.</p>
    </main>
-   {modal&&<Dialog title={({roleMembers:form.roleName||"Role",login:"Generate a login",issued:"Sign-in details",invite:"Invite school colleague",role:form.id?"Edit role":"New school role",person:form.member?.name||form.member?.email||"School member",permissions:"Edit administrator permissions",revoke:"Revoke school access",
+   {modal&&<Dialog title={({roleMembers:form.roleName||"Role",login:"Generate a login",add:"Add a staff member",issued:"Sign-in details",invite:"Invite school colleague",role:form.id?"Edit role":"New school role",person:form.member?.name||form.member?.email||"School member",permissions:"Edit administrator permissions",revoke:"Revoke school access",
      year:"Create academic year",class:"Create class",subject:"Create subject",assignment:"Assign subject to class"})[modal]} close={()=>{setModal(null);setError("");}}>
      {error&&<div className="notice error" role="alert">{error}</div>}
      {modal==="roleMembers"&&(()=>{
@@ -376,6 +433,11 @@ export default function SchoolAdmin({code}){
            {owner&&form.customRole&&<button type="button" className="button secondary" onClick={()=>open("role",{...form.customRole})}>Edit this role</button>}
          </div>
        </div>;})()}
+     {modal==="add"&&<AddStaff form={form} setForm={setForm} roles={data.customRoles||[]} owner={owner} busy={busy}
+       onNewRole={()=>open("role",{baseRole:"staff",adminPermissions:[],admissionsPermissions:[],reportPermissions:[],addAfter:{...form}})}
+       onSubmit={pick=>{const job={customRoleId:pick.customRoleId||null,position:pick.position||undefined};
+         if(form.signIn==="email")act({action:"member.invite",email:form.email,role:pick.role,permissions:form.permissions||[],...job});
+         else loginAct({action:"member.createLogin",firstName:form.firstName,lastName:form.lastName,role:pick.role,permissions:form.permissions||[],...job});}}/>}
      {modal==="login"&&<form onSubmit={e=>{e.preventDefault();loginAct({action:"member.createLogin",firstName:form.firstName,lastName:form.lastName,
        role:form.role,permissions:form.permissions||[],customRoleId:form.customRoleId||null});}}>
        <p className="muted">We make the username (first initial + last name, like <kbd>jdoe</kbd>) and an 8-character password. Give them to the person; they choose their own password at first sign-in.</p>
@@ -396,7 +458,7 @@ export default function SchoolAdmin({code}){
        <button className="button" disabled={busy} type="submit">{busy?"Generating…":"Generate username and password"}</button>
      </form>}
      {modal==="issued"&&<div className="person-card">
-       {form.kind==="member.createLogin"&&<p><strong>{form.issued.name}</strong> can now sign in at this school's login page.</p>}
+       {form.kind==="member.createLogin"&&<p><strong>{form.issued.name}</strong> can now sign in at <kbd>{typeof window!=="undefined"?window.location.origin:""}/s/{school.code}/login</kbd></p>}
        <dl className="person-facts">
          <dt>Username</dt><dd><kbd>{form.issued.username}</kbd></dd>
          {form.issued.password&&<><dt>Password</dt><dd><kbd>{form.issued.password}</kbd></dd></>}
@@ -404,7 +466,7 @@ export default function SchoolAdmin({code}){
        {form.issued.password?<p className="micro">Shown once. Write it down or copy it now. They will choose their own password at first sign-in.</p>:
          <p className="micro">Their password did not change. Tell them the new username.</p>}
        <div className="row">
-         <button type="button" className="button secondary" onClick={()=>navigator.clipboard?.writeText("Username: "+form.issued.username+(form.issued.password?"\nPassword: "+form.issued.password:"")).then(()=>setMessage("Copied."))}>Copy</button>
+         <button type="button" className="button secondary" onClick={()=>navigator.clipboard?.writeText("Sign in: "+window.location.origin+"/s/"+school.code+"/login\nUsername: "+form.issued.username+(form.issued.password?"\nPassword: "+form.issued.password:"")).then(()=>setMessage("Copied."))}>Copy</button>
          <button type="button" className="button" onClick={()=>{setModal(null);setForm({});}}>Done</button>
        </div>
      </div>}
@@ -438,7 +500,7 @@ export default function SchoolAdmin({code}){
      </form>}
      {modal==="role"&&<form onSubmit={e=>{e.preventDefault();const body={action:"role.save",id:form.id||undefined,name:form.name,description:form.description||"",
        baseRole:form.baseRole,adminPermissions:form.adminPermissions||[],admissionsPermissions:form.admissionsPermissions||[],reportPermissions:form.reportPermissions||[]};
-       if(form.assignTo)roleThenAssign(body,form.assignTo);else act(body);}}>
+       if(form.assignTo)roleThenAssign(body,form.assignTo);else if(form.addAfter)roleThenAdd(body,form.addAfter);else act(body);}}>
        {form.assignTo&&<p className="micro">The new role will be given to <strong>{form.assignTo.name||form.assignTo.email||"this person"}</strong> when you create it.</p>}
        <Field label="Role name"><input className="input" required minLength={2} maxLength={60} placeholder="e.g. Bursar, Librarian, Deputy Headteacher" value={form.name||""} onChange={e=>setForm({...form,name:e.target.value})}/></Field>
        <Field label="What this person does (optional)"><input className="input" maxLength={300} value={form.description||""} onChange={e=>setForm({...form,description:e.target.value})}/></Field>
