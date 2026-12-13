@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useMemo,useState} from "react";
+import useTabParam from "../../../ui/useTabParam.js";
 import {browserSupabase} from "../../../../lib/client.js";
 import {displayRwf,FEE_CATEGORIES,PAYMENT_METHODS,FINANCE_RIGHTS,
  REVIEW_EVIDENCE} from "../../../../lib/school-fees.mjs";
@@ -42,6 +43,7 @@ export default function SchoolFees({code}){
  const [session,setSession]=useState(null),[loading,setLoading]=useState(true);
  const [data,setData]=useState(null),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [tab,setTab]=useState("overview"),[modal,setModal]=useState(null);
+ useTabParam(["overview","catalog","invoices","payments","family","receipts","access"],setTab);
  const [form,setForm]=useState({}),[busy,setBusy]=useState(false);
  const [selectedReceipt,setSelectedReceipt]=useState("");
  const [search,setSearch]=useState(""),[invoiceStatus,setInvoiceStatus]=useState("all");
