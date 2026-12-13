@@ -12,6 +12,20 @@ const hhmm=t=>String(t||"").slice(0,5);
 const tones=["blue","purple","orange","green","pink","red"];
 const days=["Mon","Tue","Wed","Thu","Fri","Sat"];
 
+// Messages the school office wrote about one of this parent's children. Showing them marks them read.
+function SchoolMessages({list,call}){
+ const [seen]=useState(()=>new Set(list.filter(m=>!m.read).map(m=>m.id)));
+ useEffect(()=>{if(seen.size)call({action:"messages.read",ids:[...seen]}).catch(()=>{});},[seen,call]);
+ if(!list.length)return null;
+ return <Card title="Messages from the school" icon="chat">
+  <ul className="ds-list">{list.slice(0,6).map(m=><li key={m.id} className={seen.has(m.id)?"fam-msg new":"fam-msg"}>
+   <span className="ds-ico purple"><Icon name="chat"/></span>
+   <div><strong>{m.child?"About "+m.child:"From the school"}{seen.has(m.id)?" · New":""}</strong>
+    <p style={{margin:"4px 0",whiteSpace:"pre-wrap"}}>{m.body}</p>
+    <small>{new Date(m.at).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Kigali"})}</small></div></li>)}</ul>
+ </Card>;
+}
+
 export default function FamilyDashboard({code}){
  const [client,setClient]=useState(null),[ready,setReady]=useState(false),[session,setSession]=useState(null);
  const [data,setData]=useState(null),[com,setCom]=useState(null),[fees,setFees]=useState(null);
@@ -165,6 +179,7 @@ export default function FamilyDashboard({code}){
     </div>
    </div>
    <div className="ds-span4" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:14,alignContent:"start"}}>
+    <SchoolMessages list={data.schoolMessages||[]} call={call}/>
     <Card title="School Notices" icon="megaphone" link={<a href={"/s/"+code+"/communications"}>All →</a>}>
      {notices.length?<ul className="ds-list">{notices.map(n=><Item key={n.id} href={"/s/"+code+"/communications?tab=announcements&notice="+n.id}><span className="ds-ico purple"><Icon name="megaphone"/></span>
       <div><strong>{n.title}</strong><small>{when(n.published_at)}</small></div></Item>)}</ul>:<p className="ds-empty">No notices have been published.</p>}</Card>
