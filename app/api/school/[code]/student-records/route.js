@@ -1,5 +1,6 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {kigaliToday} from "../../../../../lib/school-fees.mjs";
+import {linkParentByPhone,normalPhone,resetParentPassword,usernameOf} from "../../../../../lib/family-logins.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -20,13 +21,14 @@ async function context(request,code){
  const roles=rows.map(r=>r.role);
  const owner=roles.includes("school_owner"),manager=owner||roles.includes("school_admin"),staff=roles.includes("staff");
  if(!manager&&!staff)throw new ApiError(403,"Student records are for the school owner, principals and office staff");
- let finance=owner;
- if(!finance){
+ let finance=owner,record=owner;
+ if(!owner){
   const grant=await checked(db.from("school_finance_permissions").select("permissions").eq("school_id",school.id).eq("auth_user_id",user.id).maybeSingle());
-  finance=Array.isArray(grant?.permissions)&&grant.permissions.includes("finance.read");
+  const p=Array.isArray(grant?.permissions)?grant.permissions:[];
+  finance=p.includes("finance.read");record=p.includes("payments.record");
  }
  const year=await checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).eq("status","current").maybeSingle());
- return {...base,owner,manager,staff,finance,year};
+ return {...base,owner,manager,staff,finance,record,year};
 }
 const applies=(item,band)=>item.level_band==="all"||item.level_band===band;
 
@@ -105,12 +107,25 @@ export async function GET(request,{params}){
    phones=(await checked(db.from("school_student_contacts").select("phone,label").eq("school_id",sid).eq("student_id",studentId).order("created_at").limit(10))).map(p=>({phone:p.phone,label:p.label}));
    const links=await checked(db.from("school_guardian_links").select("auth_user_id,relationship,active").eq("school_id",sid).eq("student_id",studentId).eq("active",true).limit(10));
    guardians=await Promise.all(links.map(async l=>{const {data}=await db.auth.admin.getUserById(l.auth_user_id);const u=data?.user;const m=u?.user_metadata||{};
-    return {relationship:l.relationship,name:String(m.display_name||m.full_name||"").trim()||u?.email||"Parent",email:u?.email||""};}));
+    const username=usernameOf(school.school_code,u?.email);
+    return {userId:l.auth_user_id,relationship:l.relationship,name:String(m.display_name||m.full_name||"").trim()||username||u?.email||"Parent",
+     email:username?"":(u?.email||""),username,lastSignIn:u?.last_sign_in_at||null};}));
+  }
+  let login=undefined,messages=undefined;
+  if(studentId){
+   const acc=await checked(db.from("school_student_accounts").select("active").eq("school_id",sid).eq("student_id",studentId).maybeSingle());
+   login={hasLogin:!!acc,active:acc?.active===true,username:students[0]?.student_code||""};
+   try{
+    const rows=await checked(db.from("school_family_notices").select("id,body,sent_by,created_at").eq("school_id",sid).eq("student_id",studentId).order("created_at",{ascending:false}).limit(30));
+    const reads=rows.length?await checked(db.from("school_family_notice_reads").select("notice_id").eq("school_id",sid).in("notice_id",rows.map(r=>r.id)).limit(500)):[];
+    messages=rows.map(r=>({id:r.id,body:r.body,at:r.created_at,mine:r.sent_by===user.id,reads:reads.filter(x=>x.notice_id===r.id).length}));
+   }catch{messages=null;}
   }
   return Response.json({
-   school:{name:school.name},year,can:{finance:ctx.finance,manage:ctx.manager,mark:ctx.manager||ctx.staff},
+   school:{name:school.name},year,can:{finance:ctx.finance,manage:ctx.manager,mark:ctx.manager||ctx.staff,
+    record:ctx.record,logins:ctx.manager,parents:ctx.manager,message:ctx.manager||ctx.finance||ctx.record},
    items,classes:classes.map(c=>({id:c.id,name:[c.name,c.section].filter(Boolean).join(" "),levelBand:c.level_band})).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),
-   students:studentId?undefined:rows,student:studentId?{...rows[0],guardians,phones}:undefined,
+   students:studentId?undefined:rows,student:studentId?{...rows[0],guardians,phones,login,messages}:undefined,
    options:{categories:CATEGORIES,levels:LEVELS}
   },{headers:noStore});
  }catch(e){return jsonError(e);}
@@ -156,8 +171,31 @@ export async function POST(request,{params}){
    const up=await db.from("school_student_requirements").upsert(ids.map(id=>({school_id:sid,student_id:id,item_id:itemId,status,note,updated_by:user.id,updated_at:new Date().toISOString()})),{onConflict:"student_id,item_id"});
    if(up.error)throw new ApiError(400,"The checklist could not be saved");
    result={count:ids.length,status};
+  }else if(action==="parent.add"){
+   if(!ctx.manager)throw new ApiError(403,"Only the school owner or a principal can add a parent");
+   const studentId=validateUuid(body.studentId,"student");
+   const phone=normalPhone(body.phone);if(!phone)throw new ApiError(400,"Enter the parent's phone number like 0788123456");
+   const relationship=["parent","legal_guardian"].includes(body.relationship)?body.relationship:"parent";
+   const r=await linkParentByPhone(db,user.id,{school,studentId,phone,name:body.name,relationship});
+   result={username:r.username,password:r.password,name:r.name,existing:r.existing};
+  }else if(action==="parent.reset"){
+   if(!ctx.manager)throw new ApiError(403,"Only the school owner or a principal can reset a parent's password");
+   result=await resetParentPassword(db,{school,studentId:validateUuid(body.studentId,"student"),userId:validateUuid(body.userId,"parent")});
+  }else if(action==="message.send"){
+   // The owner, principals and the people who handle fees (bursar, cashier) write to parents.
+   if(!(ctx.manager||ctx.finance||ctx.record))throw new ApiError(403,"Only the school owner, a principal or the bursar can message parents");
+   const studentId=validateUuid(body.studentId,"student");
+   const st=await checked(db.from("school_students").select("id").eq("school_id",sid).eq("id",studentId).maybeSingle());
+   if(!st)throw new ApiError(404,"Student not found");
+   const msg=text(body.text,"The message",2,2000);
+   const parents=await checked(db.from("school_guardian_links").select("auth_user_id").eq("school_id",sid).eq("student_id",studentId).eq("active",true).limit(10));
+   if(!parents.length)throw new ApiError(400,"This student has no parent with a login yet. Add a parent first.");
+   const ins=await db.from("school_family_notices").insert({school_id:sid,student_id:studentId,body:msg,sent_by:user.id}).select("id").single();
+   if(ins.error)throw new ApiError(400,"The message could not be sent");
+   result={id:ins.data.id,parents:parents.length};
   }else throw new ApiError(400,"Unknown student records action");
-  await db.from("school_admin_audit").insert({school_id:sid,actor_id:user.id,event:"student_records."+action,metadata:{result}});
+  const {password:_pw,...safe}=result||{};
+  await db.from("school_admin_audit").insert({school_id:sid,actor_id:user.id,event:"student_records."+action,metadata:{result:safe}});
   return Response.json({ok:true,result},{headers:noStore});
  }catch(e){return jsonError(e);}
 }
