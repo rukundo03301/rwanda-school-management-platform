@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
+import EmailLogin from "../../../ui/EmailLogin.jsx";
 import {browserSupabase} from "../../../../lib/client.js";
 
 // The school owner hands out and resets passwords for the staff, teacher and
@@ -48,7 +49,8 @@ export default function StaffLogins({code}){
     {error&&<div className="notice error" role="alert">{error}</div>}
     {issued&&<div className="notice ok" role="status"><strong>New sign-in details</strong>
       <p>Login: <kbd>{issued.login}</kbd><br/>New password: <kbd>{issued.temporaryPassword}</kbd></p>
-      <p className="micro">Shown once. The person must replace it at next sign-in.</p></div>}
+      <p className="micro">Shown once. The person must replace it at next sign-in.</p>
+      <EmailLogin code={code} who={issued.name||""} username={issued.login} password={issued.temporaryPassword} kind="staff"/></div>}
     {data&&<div className="table-wrap"><table><thead><tr><th>Login</th><th>Role</th><th>Action</th></tr></thead>
       <tbody>{data.members.map(m=><tr key={m.userId}><td><kbd>{m.login}</kbd>{m.name&&<div className="micro">{m.name}</div>}</td>
         <td>{m.roles.map(r=>ROLE_NAMES[r]||r).join(", ")}</td>
