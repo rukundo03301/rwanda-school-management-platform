@@ -163,6 +163,7 @@ export default function RoleHome({code}){
     <SendNotice client={client} code={code} classes={(ov?.classes||[]).map(c=>({id:c.id,name:c.name}))}/>
     <Card title="Quick Actions" icon="bolt"><div className="ds-actions">
      <a className="ds-action blue" href={"/s/"+code+"/admissions"}>Admissions</a>
+     <a className="ds-action green" href={"/s/"+code+"/admin?tab=team&add=1"}>Add staff member</a>
      <a className="ds-action purple" href={"/s/"+code+"/settings?section=teachers"}>Add a teacher</a>
      <a className="ds-action orange" href={"/s/"+code+"/money?tab=expenses"}>Record an expense</a>
      <a className="ds-action green" href={"/s/"+code+"/money?tab=payroll"}>Pay salaries</a>
