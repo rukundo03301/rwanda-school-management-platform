@@ -32,6 +32,20 @@ export async function GET(request,{params}){
     base+"communications?tab=messages&thread="+n.thread_id+"&notification="+n.id,n.created_at,"purple");
   }
 
+  // Parents: unread messages from the school office about their own children.
+  if(ctx.parent&&ctx.childIds.length){
+   try{
+    const rows=await checked(db.from("school_family_notices").select("id,student_id,body,created_at").eq("school_id",school.id)
+     .in("student_id",ctx.childIds).order("created_at",{ascending:false}).limit(20));
+    if(rows.length){
+     const read=new Set((await checked(db.from("school_family_notice_reads").select("notice_id").eq("school_id",school.id)
+      .eq("auth_user_id",user.id).in("notice_id",rows.map(r=>r.id)))).map(r=>r.notice_id));
+     const names=await students(rows.map(r=>r.student_id));
+     for(const r of rows.filter(r=>!read.has(r.id)).slice(0,10))
+      add("school-msg:"+r.id,"Message from the school about "+(names.get(r.student_id)||"your child"),r.body,base+"family?tab=dashboard",r.created_at,"purple");
+    }
+   }catch{}
+  }
   // Unread announcements this account is allowed to see.
   const notices=await checked(db.from("school_announcements").select("id,audience,class_id,title,status,published_at,expires_at")
    .eq("school_id",school.id).eq("status","published").order("published_at",{ascending:false}).limit(40));
