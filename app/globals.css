@@ -1271,3 +1271,5 @@ body:has(.school-role-landing),body:has(.adm-family){
 .add-staff-signin label{display:flex;gap:10px;align-items:flex-start;border:1px solid #e2e8f0;border-radius:10px;padding:10px;cursor:pointer}
 .add-staff-signin label:has(input:checked){border-color:#2563eb;background:#eff6ff}
 .add-staff-signin small{display:block;color:#64748b;font-weight:400}
+a.role-card{text-decoration:none;color:inherit;display:block}
+.role-card.family{border-style:dashed}
