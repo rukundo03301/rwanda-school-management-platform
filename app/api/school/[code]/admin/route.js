@@ -334,7 +334,8 @@ export async function POST(request,{params}){
     // or just an account type). If the job uses a different account type, the account type changes too.
     requireSchoolOwner(actor);
     const target=validateUuid(body.userId,"staff");
-    if(target===actor.id)throw new ApiError(400,"You cannot change your own position");
+    // The owner may give themself a job too; their existing access is never removed (they cannot revoke themself).
+    const self=target===actor.id;
     const fromRole=String(body.fromRole||"");
     if(!["school_admin","teacher","staff"].includes(fromRole))throw new ApiError(400,"Choose the person's current account");
     const current=await checked(db.from("school_memberships").select("role").eq("school_id",school.id).eq("auth_user_id",target).eq("active",true).in("role",["school_admin","teacher","staff"]));
@@ -361,7 +362,7 @@ export async function POST(request,{params}){
       const reason="Position changed to "+(role?.name||roleLabel(newBase));
       if(newBase!==fromRole){
         await checked(db.from("school_memberships").upsert({school_id:school.id,auth_user_id:target,role:newBase,active:true},{onConflict:"school_id,auth_user_id,role"}));
-        if(!(fromRole==="teacher"&&body.keepTeaching===true)){
+        if(!self&&!(fromRole==="teacher"&&body.keepTeaching===true)){
           if(fromRole==="school_admin"){
             await checked(db.rpc("school_set_admin_permissions",{p_school_id:school.id,p_target:target,p_permissions:[],p_reason:reason,p_actor:actor.id}));
             await checked(db.rpc("school_set_admissions_permissions",{p_school_id:school.id,p_target:target,p_permissions:[],p_reason:reason,p_actor:actor.id}));
