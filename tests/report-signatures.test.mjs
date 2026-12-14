@@ -16,13 +16,20 @@ test("a signature must be a real PNG with a printed name",()=>{
  assert.equal(cleanSignature({image:png,name:"Eric",method:"type"}).value.method,"type");
 });
 
-test("TVET marks are optional and never decide competence automatically",()=>{
- const c=cleanContent("tvet",{modules:[{name:"Bar operations",formative:38,summative:37,competence:"",hours:90},{name:"English",competence:"competent"}]});
+test("TVET competence follows the marks unless the teacher chooses it",()=>{
+ const c=cleanContent("tvet",{modules:[{name:"Bar operations",formative:38,summative:37,competence:"",hours:90},{name:"English",competence:"competent"},{name:"ICT",code:"CCMICT",fa:10,ia:"",ca:""}]});
  assert.equal(c.modules[0].total,75);
- assert.equal(c.modules[0].competence,"");
+ assert.equal(c.modules[0].competence,"competent");
+ assert.equal(c.modules[0].competenceAuto,true);
  assert.equal(c.modules[1].total,null);
- assert.equal(c.average,75);
- assert.deepEqual(missingForSubmit("tvet",c),["Bar operations competence"]);
+ assert.equal(c.modules[1].competenceAuto,false);
+ assert.deepEqual(missingForSubmit("tvet",c),["ICT marks (FA, IA and CA)"]);
+ // Specific modules need 70%, general and complementary 50%.
+ const d=cleanContent("tvet",{modules:[{name:"Cooking",fa:20,ia:20,ca:25},{name:"English",code:"CCMEN",fa:20,ia:20,ca:15},{name:"Maths",code:"GENAT",fa:20,ia:20,ca:15,competence:"not_yet_competent"}]});
+ assert.deepEqual(d.modules.map(m=>m.competence),["not_yet_competent","competent","not_yet_competent"]);
+ // An automatic decision is worked out again when the marks change.
+ const e=cleanContent("tvet",{modules:[{...d.modules[0],ca:35}]});
+ assert.equal(e.modules[0].competence,"competent");
  assert.throws(()=>cleanContent("tvet",{modules:[{name:"X",formative:60}]}),/formative/);
 });
 
