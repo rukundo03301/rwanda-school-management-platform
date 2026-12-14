@@ -70,3 +70,8 @@
 .tc-box{background:#fff;border-radius:16px;padding:18px 20px;width:min(620px,100%);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(10,20,40,.3)}
 .tc-box h3{margin:0;font-size:18px;color:#0f1f3d}
 @media (max-width:640px){.tc-row{flex-direction:column;gap:4px}.tc-row>b{flex:none;padding:0}.tc-two{grid-template-columns:1fr}.tc-grid{grid-template-columns:1fr}}
+.tc-grid>*{min-width:0}
+.tc-classtab{table-layout:fixed}
+.tc-classtab td{overflow-wrap:anywhere}
+.tc-classtab td:first-child{width:55%}
+.tc-classtab .tc-who{display:inline-block;margin:0 6px 2px 0}

@@ -136,7 +136,7 @@ function ByClass({d,v,run,busy,setDialog}){
       <option value="">No class teacher</option>
       {d.teachers.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
      </select></label>
-    <table className="tc-table"><tbody>
+    <table className="tc-table tc-classtab"><tbody>
      {subs.map(s=>{const here=v.rows.filter(a=>a.class_id===c.id&&a.subject_id===s.id);
       return <tr key={s.id}><td>{s.name}</td><td>
        {here.length?here.map(a=><span key={a.teacher_id} className={"tc-who "+(a.kind==="cover"?"cover":a.state==="paused"?"paused":"")}>
