@@ -2,10 +2,11 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
-import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,TVET_CATEGORIES,DELIBERATION,categoryFor,cleanContent,contentProblems} from "../../../../lib/report-templates.mjs";
+import {TEMPLATE_LABEL,NURSERY_AREAS,NURSERY_DESCRIPTORS,COMPETENCE,TVET_CATEGORIES,DELIBERATION,categoryFor,cleanContent,contentProblems,missingForSubmit} from "../../../../lib/report-templates.mjs";
 import TermReportView from "../../../ui/TermReportView.jsx";
 import {applyMarkSources} from "../../../../lib/report-mark-sources.mjs";
 import ReportStudio from "./ReportStudio.jsx";
+import {commentGroups,MODULE_COMMENTS} from "../../../../lib/report-comments.mjs";
 import {studioLevels} from "../../../../lib/report-studio.mjs";
 import SignaturePad from "../../../ui/SignaturePad.jsx";
 import "../../../ui/signature.css";
@@ -25,10 +26,21 @@ function blankContent(level,subjects){
 function Rows({list,cols,onChange,addLabel,blank}){
  const set=(i,k,v)=>onChange(list.map((r,j)=>j===i?{...r,[k]:v}:r));
  return <div><table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr>{cols.map(c=><th key={c.k} style={{textAlign:"left",padding:4}}>{c.l}</th>)}<th/></tr></thead>
-  <tbody>{list.map((r,i)=><tr key={i}>{cols.map(c=><td key={c.k} style={{padding:4}}>{c.opts?<select {...inp} value={r[c.k]||""} onChange={e=>set(i,c.k,e.target.value)}><option value="">Choose</option>{c.opts.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
-   :<input {...inp} type={c.num?"number":"text"} min={c.num?0:undefined} max={c.max} step="any" value={r[c.k]??""} onChange={e=>set(i,c.k,e.target.value)}/>}</td>)}
+  <tbody>{list.map((r,i)=><tr key={i}>{cols.map(c=><td key={c.k} style={{padding:4}}>{c.opts?<select {...inp} value={r[c.k]||""} onChange={e=>set(i,c.k,e.target.value)}><option value="">{c.empty||"Choose"}</option>{c.opts.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+   :<input {...inp} list={c.list} type={c.num?"number":"text"} min={c.num?0:undefined} max={c.max} step="any" value={r[c.k]??""} onChange={e=>set(i,c.k,e.target.value)}/>}</td>)}
    <td><button type="button" className="button small secondary" onClick={()=>onChange(list.filter((_,j)=>j!==i))}>Remove</button></td></tr>)}</tbody></table>
   <button type="button" className="button small secondary" onClick={()=>onChange([...list,{...blank}])}>{addLabel}</button></div>;
+}
+
+// Short ready-made comments for each module or subject; teachers pick one or type their own.
+const ModuleComments=()=><datalist id="tr-module-comments">{MODULE_COMMENTS.map(x=><option key={x} value={x}/>)}</datalist>;
+
+// A ready-made teacher comment, with the learner's own result band suggested first.
+function CommentPicker({pct,onPick,label="Pick a ready comment"}){
+ return <select className="input" value="" aria-label={label} onChange={e=>{if(e.target.value)onPick(e.target.value);}}>
+  <option value="">{label}</option>
+  {commentGroups(pct).map(([g,list])=><optgroup key={g} label={g}>{list.map(x=><option key={x} value={x}>{x}</option>)}</optgroup>)}
+ </select>;
 }
 
 function ReportForm({level,content,setContent}){
@@ -45,16 +57,18 @@ function ReportForm({level,content,setContent}){
     blank={{name:"",unit:"",project:"",end_term:"",comment:""}}
     cols={[{k:"name",l:"Subject"},{k:"unit",l:"End-of-unit /25",num:1,max:25},
       {k:"project",l:"Project /25",num:1,max:25},{k:"end_term",l:"Term exam /50",num:1,max:50},
-      {k:"comment",l:"Comment"}]}/>:
+      {k:"comment",l:"Comment",list:"tr-module-comments"}]}/>:
    <Rows list={c.subjects} onChange={v=>setContent({...c,subjects:v})} addLabel="+ Add subject"
     blank={{name:"",continuous:"",exam:"",comment:""}}
     cols={[{k:"name",l:"Subject"},{k:"continuous",l:"Continuous %",num:1,max:100},
-     {k:"exam",l:"Exam %",num:1,max:100},{k:"comment",l:"Comment"}]}/>}
+     {k:"exam",l:"Exam %",num:1,max:100},{k:"comment",l:"Comment",list:"tr-module-comments"}]}/>}
+  <ModuleComments/>
   <label>Conduct<input {...inp} maxLength={300} value={c.conduct||""} onChange={e=>setContent({...c,conduct:e.target.value})}/></label></>;
  if(level==="tvet")return <>
-  <p className="rem-resource-banner">Learner's assessment report (RTB layout): enter FA, IA and CA marks out of each module's maximum. TO is their total. Your earlier terms print next to this one automatically. The decision C or NYC is yours to choose.</p>
+  <p className="rem-resource-banner">Learner's assessment report (RTB layout): enter FA, IA and CA marks out of each module's maximum. TO is their total. Your earlier terms print next to this one automatically. The decision fills itself once FA, IA and CA are entered: Competent (C) from 70% for specific modules and 50% for general and complementary modules, otherwise Not yet competent (NYC). You can still change it. Modules this learner did not take this term: press Remove.</p>
+  <ModuleComments/>
   <div className="table-wrap"><Rows list={c.modules} onChange={v=>setContent({...c,modules:v})} addLabel="+ Add module" blank={{code:"",name:"",category:"specific",max:100,fa:"",ia:"",ca:"",competence:"",comment:""}}
-   cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"category",l:"Group",opts:TVET_CATEGORIES},{k:"max",l:"Max",num:1,max:1000},{k:"fa",l:"FA",num:1,max:1000},{k:"ia",l:"IA",num:1,max:1000},{k:"ca",l:"CA",num:1,max:1000},{k:"competence",l:"Decision",opts:COMPETENCE},{k:"comment",l:"Comment"}]}/></div>
+   cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"category",l:"Group",opts:TVET_CATEGORIES},{k:"max",l:"Max",num:1,max:1000},{k:"fa",l:"FA",num:1,max:1000},{k:"ia",l:"IA",num:1,max:1000},{k:"ca",l:"CA",num:1,max:1000},{k:"competence",l:"Decision",opts:COMPETENCE,empty:"Auto (from marks)"},{k:"comment",l:"Comment",list:"tr-module-comments"}]}/></div>
   <div className="rem-resource-toolbar">
    <label>Conduct marks (out of 40)<input {...inp} type="number" min={0} max={40} step="any" value={c.conductMarks??""} onChange={e=>setContent({...c,conductMarks:e.target.value})}/></label>
    <label>Position this term<input {...inp} maxLength={30} placeholder="e.g. 4 out of 32" value={c.classPosition||""} onChange={e=>setContent({...c,classPosition:e.target.value})}/></label>
@@ -108,7 +122,9 @@ export default function TermReports({code}){
  if(deep.current.student&&cv&&cv.id===classId&&!deep.current.opened){const s=cv.students.find(x=>x.id===deep.current.student);deep.current.opened=true;
   if(s)setTimeout(()=>openStudent(s),0);}
  const openStudent=s=>{setOpen(s.id);setNote("");const r=s.report;setComment(r?.teacher_comment||"");
-  const base=blankContent(level,level==="tvet"&&cv.modules?.length?cv.modules:cv.subjects);setContent(r?{...base,...r.content}:base);};
+  const base=blankContent(level,level==="tvet"&&cv.modules?.length?cv.modules:cv.subjects);const loaded=r?{...base,...r.content}:base;
+  if(level==="tvet")loaded.modules=(loaded.modules||[]).map(m=>m.competenceAuto?{...m,competence:"",competenceAuto:false}:m);
+  setContent(loaded);};
  const editable=r=>!r||r.status==="draft"||r.status==="returned";
  const queue=(data.queue||[]).filter(q=>filter==="all"||q.status===filter);
  const can=p=>data.me.perms.includes(p);
@@ -135,6 +151,22 @@ export default function TermReports({code}){
    {cv&&level&&studioLevels.includes(level)&&mode==="studio"&&<ReportStudio key={classId+"-"+term} data={data} cv={cv} classId={classId} term={term} level={level} call={call} reload={load}
      setNote={setNote} needSignature={()=>{setSigOpen(true);setNote("Add your e-signature first, then generate.");}} blankContent={blankContent}/>}
    {cv&&level&&(!studioLevels.includes(level)||mode==="single")&&<><p><strong>Template:</strong> {TEMPLATE_LABEL[level]}</p>
+    {(()=>{const drafts=cv.students.filter(s=>s.report&&editable(s.report));if(!drafts.length)return null;
+     const submitAll=async()=>{if(!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then sign the reports.");return;}
+      const ready=[],skipped=[];
+      for(const s of drafts){const content=s.report.content||{},clean=(()=>{try{return cleanContent(level,content);}catch(e){return null;}})();
+       const miss=clean?missingForSubmit(level,clean):["marks that need correcting"];
+       if(miss.length||String(s.report.teacher_comment||"").trim().length<5){skipped.push(s.name+" ("+(miss.length?miss.slice(0,2).join(", "):"teacher comment")+")");continue;}
+       ready.push({studentId:s.id,content,teacherComment:s.report.teacher_comment});}
+      if(!ready.length){setNote("No draft is complete yet. Still missing: "+skipped.slice(0,4).join("; ")+".");return;}
+      setBusy(true);let sent=0;const failed=[];
+      try{for(let i=0;i<ready.length;i+=40){const res=(await call({action:"saveMany",classId,term,submit:true,items:ready.slice(i,i+40)})).result.results;
+        for(const r of res){if(r.ok)sent++;else failed.push((cv.students.find(x=>x.id===r.studentId)?.name||"Student")+": "+r.error);}}}
+      catch(e){failed.push(e.message);}finally{setBusy(false);}
+      await load();
+      setNote(sent+(sent===1?" report":" reports")+" signed by you and sent for review."+(skipped.length?" Still drafts, not complete: "+skipped.slice(0,4).join("; ")+(skipped.length>4?" and "+(skipped.length-4)+" more":"")+".":"")+(failed.length?" Not sent: "+failed.slice(0,3).join("; "):""));};
+     return <div className="rem-resource-toolbar"><button type="button" className="button" disabled={busy} onClick={submitAll}>Sign and submit all drafts ({drafts.length})</button>
+      <small>Signs every finished draft in this class with your e-signature in one go. Drafts that are not complete stay as drafts and are listed.</small></div>;})()}
     <div className="table-wrap"><table><thead><tr><th>Student</th><th>Status</th><th/></tr></thead><tbody>{cv.students.map(s=><tr key={s.id}>
      <td>{s.name}</td><td>{s.report?STATUS[s.report.status]:"Not started"}</td>
      <td><button type="button" className="button small" onClick={()=>openStudent(s)}>{editable(s.report)?(s.report?"Continue":"Write report"):"View"}</button></td></tr>)}</tbody></table></div>
@@ -148,7 +180,9 @@ export default function TermReports({code}){
        <ReportForm level={level} content={content} setContent={setContent}/>
        <div className="rem-resource-toolbar"><label>Days present<input {...inp} type="number" min={0} value={content.attendance?.present??""} onChange={e=>setContent({...content,attendance:{...content.attendance,present:e.target.value}})}/></label>
         <label>School days<input {...inp} type="number" min={0} value={content.attendance?.total??""} onChange={e=>setContent({...content,attendance:{...content.attendance,total:e.target.value}})}/></label></div>
-       <label>Teacher comment<textarea {...inp} maxLength={1500} value={comment} onChange={e=>setComment(e.target.value)}/></label>
+       <label>Teacher comment
+        {["primary","secondary","tvet"].includes(level)&&<CommentPicker pct={cleanContent(level,content,[]).average} onPick={setComment}/>}
+        <textarea {...inp} maxLength={1500} value={comment} onChange={e=>setComment(e.target.value)} placeholder="Pick a ready comment above, or type your own"/></label>
        {(()=>{const p=contentProblems(level,content);return p.length?<div className="rem-resource-banner" role="alert" style={{borderColor:"#dc2626",color:"#991b1b"}}><strong>Please correct before saving:</strong><ul style={{margin:"6px 0 0 18px"}}>{p.map(x=><li key={x}>{x}</li>)}</ul></div>:null;})()}
        <div className="rem-resource-links">
         <button type="button" className="button secondary" disabled={busy||contentProblems(level,content).length>0} onClick={()=>act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment},"Draft saved.")}>Save draft</button>

@@ -55,3 +55,5 @@
 }
 .rs-prev{display:block;margin-top:3px;border:0;background:none;color:#1d4ed8;font-size:12px;padding:0;cursor:pointer;text-decoration:underline}
 .rs-grid .rs-sticky{box-shadow:inset -1px 0 0 #d6deea}
+
+.rs-pickc{display:block;width:100%;max-width:260px;margin:0 0 4px;font-size:12px;padding:3px 4px;border:1px solid #cfd8e6;border-radius:6px;background:#fff}

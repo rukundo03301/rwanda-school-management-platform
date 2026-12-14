@@ -6,6 +6,7 @@ import {applyMarkSources} from "../../../../lib/report-mark-sources.mjs";
 import {xlsxToRows} from "../../../../lib/xlsx-read.mjs";
 import {PASS_LINE} from "../../../../lib/tvet-annual.mjs";
 import {cleanContent,contentProblems,missingForSubmit} from "../../../../lib/report-templates.mjs";
+import {commentGroups} from "../../../../lib/report-comments.mjs";
 import "./report-studio.css";
 
 const STATUS={draft:"Draft",submitted:"Waiting for review",reviewed:"Waiting for approval",approved:"Approved, not published",published:"Published",returned:"Returned to you"};
@@ -207,7 +208,9 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
      <input value={v} disabled={r.locked} inputMode="decimal" title={p||c.header} aria-label={r.name+", "+c.header}
       onFocus={()=>setSel({r:list.filter(x=>!x.locked).indexOf(r),c:ci})} onPaste={e=>onCellPaste(e,list.filter(x=>!x.locked).indexOf(r),ci)}
       onChange={e=>setMark(r.studentId,c.id,e.target.value)} onBlur={e=>setMark(r.studentId,c.id,cleanCell(e.target.value))}/></td>;})}
-    <td><textarea rows={2} value={r.comment||""} disabled={r.locked} maxLength={1500} aria-label={"Comment for "+r.name} onChange={e=>setComment(r.studentId,e.target.value)}/></td>
+    <td>{!r.locked&&<select className="rs-pickc" value="" aria-label={"Ready comment for "+r.name} onChange={e=>{if(e.target.value)setComment(r.studentId,e.target.value);}}>
+     <option value="">Pick a ready comment</option>{commentGroups(k?k.pct:null).map(([g,l])=><optgroup key={g} label={g}>{l.map(x=><option key={x} value={x}>{x}</option>)}</optgroup>)}</select>}
+     <textarea rows={2} value={r.comment||""} disabled={r.locked} maxLength={1500} aria-label={"Comment for "+r.name} onChange={e=>setComment(r.studentId,e.target.value)}/></td>
     </tr>;})}</tbody>
   </table></div>
 
