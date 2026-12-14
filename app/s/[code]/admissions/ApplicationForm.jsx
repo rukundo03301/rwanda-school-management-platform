@@ -1,0 +1,216 @@
+"use client";
+import {useState} from "react";
+import {DOC_KINDS,RELATIONS} from "../../../../lib/admission-constants.mjs";
+import "./admission-form.css";
+
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const LEVELS=["Nursery 1","Nursery 2","Nursery 3","P1","P2","P3","P4","P5","P6","S1","S2","S3","S4","S5","S6","Level 3","Level 4","Level 5","Year 1","Year 2","Year 3"];
+const SECTIONS=["Nursery","Primary","O-Level (S1–S3)","MCB","MPC","PCB","PCM","MEG","HEG","HGL","LKK","MCE","Tourism","Accounting","Software Development","Computer Systems & Architecture","Networking","Multimedia","Electricity","Electronics & Telecommunication","Building Construction","Automobile Technology","Food & Beverage Operations","Culinary Arts","Fashion Design","Agriculture"];
+const ACCEPT=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp";
+const kb=n=>n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+const emptyParent=r=>({name:"",relationship:r,phone:"",email:""});
+
+// Uploads each chosen document straight to private storage, then lets the server check and record it.
+export async function uploadDocuments({api,client,applicationId,docs,onStep}){
+ const failed=[];
+ for(const [i,d] of docs.entries()){
+  onStep&&onStep(i+1,docs.length);
+  const meta={applicationId,fileName:d.file.name,mimeType:d.file.type,size:d.file.size,kind:d.kind};
+  try{
+   const init=(await api({action:"doc.init",...meta})).result;
+   const up=await client.storage.from(init.bucket).uploadToSignedUrl(init.path,init.token,d.file,{contentType:d.file.type});
+   if(up.error)throw Error("upload");
+   await api({action:"doc.finish",...meta,path:init.path});
+  }catch(e){failed.push(d.file.name+(e.message&&e.message!=="upload"?" ("+e.message+")":""));}
+ }
+ return failed;
+}
+
+function DocPicker({docs,setDocs}){
+ const add=files=>{const list=[...files].map(file=>({file,kind:/report|bulletin|result/i.test(file.name)?"report":/certif/i.test(file.name)?"certificate":/birth/i.test(file.name)?"birth":"other",key:Math.random()}));setDocs([...docs,...list].slice(0,12));};
+ return <div className="af-docs">
+  <label className="af-drop"><input type="file" multiple accept={ACCEPT} onChange={e=>{add(e.target.files||[]);e.target.value="";}}/>
+   <strong>+ Add documents</strong><span>School reports, certificates, birth certificate, transfer letter… PDF or photo, up to 10 MB each. On a phone you can take a photo.</span></label>
+  {docs.map((d,i)=><div className="af-doc" key={d.key}>
+   <span className="af-doc-name">{d.file.name}<small>{kb(d.file.size)}</small></span>
+   <select className="input" value={d.kind} onChange={e=>setDocs(docs.map((x,j)=>j===i?{...x,kind:e.target.value}:x))}>{DOC_KINDS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
+   <button type="button" className="button secondary small" onClick={()=>setDocs(docs.filter((_,j)=>j!==i))}>Remove</button>
+  </div>)}
+ </div>;
+}
+
+// The full admission form: the child, where they come from, what they apply for, parents and documents.
+// "application" is given when editing an existing application.
+export default function ApplicationForm({api,client,years:initialYears,canAddYear,application,onDone,onCancel}){
+ const d=application?.details||{};
+ const dob=(application?.date_of_birth||"").split("-");
+ const [years,setYears]=useState(initialYears.filter(y=>y.status!=="closed"));
+ const [f,setF]=useState({firstName:application?.first_name||"",lastName:application?.last_name||"",
+  day:dob[2]?String(+dob[2]):"",month:dob[1]?String(+dob[1]):"",year:dob[0]||"",
+  yearId:application?.academic_year_id||initialYears.find(y=>y.status==="current")?.id||initialYears[0]?.id||"",
+  coming:d.coming||"new",previous:{school:"",location:"",level:"",section:"",yearLeft:"",...(d.previous||{})},
+  applyingFor:{level:"",section:"",...(d.applyingFor||{})},notes:d.notes||"",
+  parents:d.parents?.length?d.parents.map(p=>({...emptyParent("guardian"),...p})):[emptyParent("father"),emptyParent("mother")]});
+ const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState("");
+ const [newYear,setNewYear]=useState(null);
+ const set=(k,v)=>setF(o=>({...o,[k]:v}));
+ const setIn=(k,sub,v)=>setF(o=>({...o,[k]:{...o[k],[sub]:v}}));
+ const setParent=(i,k,v)=>setF(o=>({...o,parents:o.parents.map((p,j)=>j===i?{...p,[k]:v}:p)}));
+ const admitted=application?.status==="admitted";
+ const thisYear=new Date().getFullYear();
+ const dobValue=()=>{
+  if(!f.day&&!f.month&&!f.year)return null;
+  if(!f.day||!f.month||!f.year)throw Error("Choose the day, month and year of birth, or leave all three empty");
+  const v=f.year+"-"+String(f.month).padStart(2,"0")+"-"+String(f.day).padStart(2,"0");
+  const t=new Date(v+"T00:00:00Z");if(t.toISOString().slice(0,10)!==v)throw Error("That date of birth does not exist");
+  return v;
+ };
+ async function addYear(){
+  setErr("");setBusy("year");
+  try{const r=(await api({action:"year.create",name:newYear.name,startsOn:newYear.startsOn,endsOn:newYear.endsOn})).result;
+   setYears(y=>[...y,r]);set("yearId",r.id);setNewYear(null);}
+  catch(e){setErr(e.message);}finally{setBusy("");}
+ }
+ async function save(e){
+  e.preventDefault();setErr("");
+  let dateOfBirth;try{dateOfBirth=dobValue();}catch(x){setErr(x.message);return;}
+  const details={coming:f.coming,previous:f.coming==="transfer"?f.previous:null,applyingFor:f.applyingFor,parents:f.parents,notes:f.notes};
+  setBusy("save");
+  try{
+   const base={firstName:f.firstName,lastName:f.lastName,dateOfBirth,yearId:f.yearId,details};
+   const r=application?await api({action:"application.update",applicationId:application.id,...base})
+    :await api({action:"application.submit",...base});
+   const id=application?.id||r.result?.id;
+   let failed=[];
+   if(docs.length)failed=await uploadDocuments({api,client,applicationId:id,docs,onStep:(i,n)=>setBusy("Uploading document "+i+" of "+n+"…")});
+   onDone((application?"Application updated.":"Application "+(r.result?.application_code||"")+" saved.")+(docs.length?" "+(docs.length-failed.length)+" document(s) attached.":"")+(failed.length?" Not uploaded: "+failed.join(", ")+". Open the application to try again.":""));
+  }catch(x){setErr(x.message);}finally{setBusy("");}
+ }
+ return <form className="af" onSubmit={save}>
+  <datalist id="af-levels">{LEVELS.map(x=><option key={x} value={x}/>)}</datalist>
+  <datalist id="af-sections">{SECTIONS.map(x=><option key={x} value={x}/>)}</datalist>
+
+  <fieldset><legend><b>1</b> The child</legend>
+   <div className="af-grid">
+    <label>First name<input className="input" required maxLength={90} disabled={admitted} value={f.firstName} onChange={e=>set("firstName",e.target.value)}/></label>
+    <label>Last name<input className="input" required maxLength={90} disabled={admitted} value={f.lastName} onChange={e=>set("lastName",e.target.value)}/></label>
+   </div>
+   <div className="af-label">Date of birth</div>
+   <div className="af-dob">
+    <select className="input" aria-label="Day of birth" disabled={admitted} value={f.day} onChange={e=>set("day",e.target.value)}><option value="">Day</option>{Array.from({length:31},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select>
+    <select className="input" aria-label="Month of birth" disabled={admitted} value={f.month} onChange={e=>set("month",e.target.value)}><option value="">Month</option>{MONTHS.map((m,i)=><option key={m} value={i+1}>{m}</option>)}</select>
+    <select className="input" aria-label="Year of birth" disabled={admitted} value={f.year} onChange={e=>set("year",e.target.value)}><option value="">Year</option>{Array.from({length:40},(_,i)=><option key={i} value={thisYear-2-i}>{thisYear-2-i}</option>)}</select>
+   </div>
+  </fieldset>
+
+  <fieldset><legend><b>2</b> Where the child is coming from</legend>
+   <div className="af-seg" role="radiogroup" aria-label="Where the child is coming from">
+    <button type="button" role="radio" aria-checked={f.coming==="new"} className={f.coming==="new"?"on":""} onClick={()=>set("coming","new")}>Starting school / first school</button>
+    <button type="button" role="radio" aria-checked={f.coming==="transfer"} className={f.coming==="transfer"?"on":""} onClick={()=>set("coming","transfer")}>Coming from another school</button>
+   </div>
+   {f.coming==="transfer"&&<div className="af-grid">
+    <label className="af-wide">Previous school<input className="input" required maxLength={120} placeholder="e.g. GS Kacyiru" value={f.previous.school} onChange={e=>setIn("previous","school",e.target.value)}/></label>
+    <label>Location of that school<input className="input" maxLength={120} placeholder="District, sector" value={f.previous.location} onChange={e=>setIn("previous","location",e.target.value)}/></label>
+    <label>Year they left<input className="input" maxLength={20} placeholder={String(thisYear)} value={f.previous.yearLeft} onChange={e=>setIn("previous","yearLeft",e.target.value)}/></label>
+    <label>Last class completed<input className="input" list="af-levels" maxLength={40} placeholder="e.g. S3" value={f.previous.level} onChange={e=>setIn("previous","level",e.target.value)}/></label>
+    <label>Section / combination / trade<input className="input" list="af-sections" maxLength={80} placeholder="e.g. Tourism, Accounting, PCM" value={f.previous.section} onChange={e=>setIn("previous","section",e.target.value)}/></label>
+   </div>}
+  </fieldset>
+
+  <fieldset><legend><b>3</b> Applying for</legend>
+   <div className="af-grid">
+    <label className="af-wide">Academic year
+     <div className="af-year">
+      <select className="input" required value={f.yearId} onChange={e=>{if(e.target.value==="__new"){setNewYear({name:"",startsOn:"",endsOn:""});return;}set("yearId",e.target.value);}}>
+       <option value="">Choose academic year</option>
+       {years.map(y=><option key={y.id} value={y.id}>{y.name}{y.status==="current"?" (current)":""}</option>)}
+       {canAddYear&&<option value="__new">+ Add a new academic year…</option>}
+      </select>
+     </div></label>
+    {newYear&&<div className="af-newyear af-wide">
+     <label>New academic year<input className="input" autoFocus maxLength={40} placeholder="e.g. 2027-2028" value={newYear.name} onChange={e=>setNewYear({...newYear,name:e.target.value})}/></label>
+     {newYear.name&&!/^\d{4}(\s*[-/–]\s*\d{2,4})?$/.test(newYear.name.trim())&&<>
+      <label>Starts<input className="input" type="date" value={newYear.startsOn} onChange={e=>setNewYear({...newYear,startsOn:e.target.value})}/></label>
+      <label>Ends<input className="input" type="date" value={newYear.endsOn} onChange={e=>setNewYear({...newYear,endsOn:e.target.value})}/></label></>}
+     <div className="af-row"><button type="button" className="button small" disabled={busy==="year"||newYear.name.trim().length<3} onClick={addYear}>{busy==="year"?"Adding…":"Add year"}</button>
+      <button type="button" className="button secondary small" onClick={()=>setNewYear(null)}>Cancel</button></div>
+     <small className="muted">"2027-2028" runs 1 September 2027 to 31 July 2028. You can change the dates later in School Settings.</small>
+    </div>}
+    <label>Class applied for<input className="input" list="af-levels" maxLength={40} placeholder="e.g. S4" value={f.applyingFor.level} onChange={e=>setIn("applyingFor","level",e.target.value)}/></label>
+    <label>Section / combination / trade<input className="input" list="af-sections" maxLength={80} placeholder="e.g. Tourism" value={f.applyingFor.section} onChange={e=>setIn("applyingFor","section",e.target.value)}/></label>
+   </div>
+  </fieldset>
+
+  <fieldset><legend><b>4</b> Parents and guardians</legend>
+   <p className="af-hint">At least one with a phone number. When the child is admitted, the Rwandan numbers are added to the student's account so the school can reach them.</p>
+   {f.parents.map((p,i)=><div className="af-parent" key={i}>
+    <select className="input" aria-label="Relationship" value={p.relationship} onChange={e=>setParent(i,"relationship",e.target.value)}>{RELATIONS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
+    <input className="input" aria-label="Full name" placeholder="Full name" maxLength={90} value={p.name} onChange={e=>setParent(i,"name",e.target.value)}/>
+    <input className="input" aria-label="Phone" placeholder="078 123 4567" inputMode="tel" maxLength={20} value={p.phone} onChange={e=>setParent(i,"phone",e.target.value)}/>
+    <input className="input" aria-label="Email (optional)" placeholder="Email (optional)" type="email" maxLength={254} value={p.email} onChange={e=>setParent(i,"email",e.target.value)}/>
+    {f.parents.length>1&&<button type="button" className="af-x" aria-label="Remove this person" onClick={()=>set("parents",f.parents.filter((_,j)=>j!==i))}>✕</button>}
+   </div>)}
+   {f.parents.length<4&&<button type="button" className="button secondary small" onClick={()=>set("parents",[...f.parents,emptyParent("guardian")])}>+ Add another person</button>}
+  </fieldset>
+
+  <fieldset><legend><b>5</b> Documents brought</legend>
+   {application&&(d.documents||[]).length>0&&<p className="af-hint">{d.documents.length} document(s) already attached. Add more here.</p>}
+   <DocPicker docs={docs} setDocs={setDocs}/>
+  </fieldset>
+
+  <fieldset><legend><b>6</b> Notes (optional)</legend>
+   <textarea className="input" rows={3} maxLength={1000} placeholder="Anything the school should remember: health, boarding, how they heard of the school…" value={f.notes} onChange={e=>set("notes",e.target.value)}/>
+  </fieldset>
+
+  {err&&<div className="notice error" role="alert">{err}</div>}
+  <div className="af-actions">
+   <button type="submit" className="button" disabled={!!busy||!f.yearId}>{busy&&busy!=="year"?(busy==="save"?"Saving…":busy):application?"Save changes":"Submit application"}</button>
+   {onCancel&&<button type="button" className="button secondary" onClick={onCancel}>Cancel</button>}
+  </div>
+  {!application&&<p className="af-hint">This records the application only. The child becomes a student, with a Student ID and a class, when the application is admitted.</p>}
+ </form>;
+}
+
+// Read-only view of an application: everything recorded, the documents, and buttons for the next step.
+export function ApplicationFile({code,client,api,application:a,yearName,canManage,onEdit,onReview,onChanged}){
+ const d=a.details||{},rel=Object.fromEntries(RELATIONS),kind=Object.fromEntries(DOC_KINDS);
+ const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState(""),[note,setNote]=useState("");
+ const dmy=v=>v?new Date(v+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}):"—";
+ async function openDoc(doc){
+  setErr("");const w=window.open("","_blank");if(w)w.opener=null;
+  try{const {data:{session}}=await client.auth.getSession();
+   const r=await fetch("/api/school/"+code+"/admissions?application="+a.id+"&doc="+doc.id,{cache:"no-store",headers:{Authorization:"Bearer "+session.access_token}});
+   const j=await r.json();if(!r.ok)throw Error(j.error||"Could not open");if(w)w.location.href=j.url;else window.location.href=j.url;}
+  catch(x){if(w)w.close();setErr(x.message);}
+ }
+ async function upload(){
+  setErr("");setNote("");
+  const failed=await uploadDocuments({api,client,applicationId:a.id,docs,onStep:(i,n)=>setBusy("Uploading "+i+" of "+n+"…")});
+  setBusy("");setDocs([]);
+  if(failed.length)setErr("Not uploaded: "+failed.join(", "));else setNote("Documents attached.");
+  onChanged();
+ }
+ async function remove(doc){
+  if(!window.confirm("Remove "+doc.name+" from this application?"))return;
+  setBusy("remove");setErr("");
+  try{await api({action:"doc.remove",applicationId:a.id,docId:doc.id});onChanged();}catch(x){setErr(x.message);}finally{setBusy("");}
+ }
+ const Row=({k,v})=>v?<div className="af-kv"><span>{k}</span><b>{v}</b></div>:null;
+ return <div className="af-file">
+  <div className="af-file-head"><div><h3>{a.first_name} {a.last_name}</h3><small>{a.application_code} · {yearName} · {String(a.status).replace("_"," ")}</small></div>
+   <div className="af-row">{canManage&&a.status!=="rejected"&&<button className="button secondary small" onClick={onEdit}>Edit details</button>}
+    {canManage&&["submitted","under_review"].includes(a.status)&&<button className="button small" onClick={onReview}>Decide: admit or not</button>}</div></div>
+  <div className="af-cols">
+   <section><h4>The child</h4><Row k="Date of birth" v={dmy(a.date_of_birth)}/><Row k="Class applied for" v={[d.applyingFor?.level,d.applyingFor?.section].filter(Boolean).join(" · ")||"—"}/></section>
+   <section><h4>Coming from</h4>{d.previous?<><Row k="School" v={d.previous.school}/><Row k="Location" v={d.previous.location}/><Row k="Last class" v={[d.previous.level,d.previous.section].filter(Boolean).join(" · ")}/><Row k="Year left" v={d.previous.yearLeft}/></>:<p className="muted">{d.coming?"Starting school / first school":"Not recorded"}</p>}</section>
+  </div>
+  <section><h4>Parents and guardians</h4>{(d.parents||[]).length?<ul className="af-people">{d.parents.map((p,i)=><li key={i}><b>{p.name}</b><span>{rel[p.relationship]||"Guardian"}</span>{p.phone&&<a href={"tel:"+p.phone}>{p.phone}</a>}{p.email&&<a href={"mailto:"+p.email}>{p.email}</a>}</li>)}</ul>:<p className="muted">None recorded yet.{canManage?" Use Edit details.":""}</p>}</section>
+  <section><h4>Documents</h4>
+   {(d.documents||[]).length?<ul className="af-doclist">{d.documents.map(x=><li key={x.id}><button type="button" className="af-link" onClick={()=>openDoc(x)}>{x.name}</button><span>{kind[x.kind]||"Document"} · {kb(x.size)}</span>
+    {canManage&&<button type="button" className="button secondary small" disabled={!!busy} onClick={()=>remove(x)}>Remove</button>}</li>)}</ul>:<p className="muted">No documents attached yet.</p>}
+   {canManage&&a.status!=="rejected"&&<><DocPicker docs={docs} setDocs={setDocs}/>{docs.length>0&&<button type="button" className="button small" disabled={!!busy} onClick={upload}>{busy||"Attach "+docs.length+" document"+(docs.length>1?"s":"")}</button>}</>}
+  </section>
+  {d.notes&&<section><h4>Notes</h4><p>{d.notes}</p></section>}
+  {err&&<div className="notice error" role="alert">{err}</div>}{note&&<div className="notice ok" role="status">{note}</div>}
+ </div>;
+}
