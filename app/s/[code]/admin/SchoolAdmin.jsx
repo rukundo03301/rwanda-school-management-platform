@@ -261,7 +261,7 @@ export default function SchoolAdmin({code}){
        {(owner||["admissions.read","admissions.manage","enrollments.manage","guardians.manage"]
          .some(p=>actor.admissionsPermissions?.includes(p)))&&
          <a className="school-admin-nav-link" href={"/s/"+code+"/admissions"}><span aria-hidden="true">✧</span>Admissions & Students</a>}
-       {(owner||actor.permissions?.includes("people.manage"))&&<a className="school-admin-nav-link" href={"/s/"+code+"/student-logins"}><span aria-hidden="true">☷</span>Student ID Logins</a>}
+       {(owner||actor.permissions?.includes("people.manage"))&&<a className="school-admin-nav-link" href={"/s/"+code+"/admissions?tab=students"}><span aria-hidden="true">☷</span>Student registration</a>}
        {owner&&<a className="school-admin-nav-link" href={"/s/"+code+"/staff-logins"}><span aria-hidden="true">☷</span>Staff & Parent Logins</a>}
        {owner&&<a className="school-admin-nav-link" href={"/s/"+code+"/security"}><span aria-hidden="true">⚿</span>Account Security</a>}
        {true&&<a className="school-admin-nav-link" href={"/s/"+code+"/password"}><span aria-hidden="true">⚿</span>Change My Password</a>}
