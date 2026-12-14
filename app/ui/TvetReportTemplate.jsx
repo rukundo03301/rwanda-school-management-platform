@@ -73,7 +73,7 @@ export default function TvetReportTemplate({report,yearTerms,student,studentCode
   <table className="tvr-grid">
    <colgroup><col className="c-code"/><col className="c-name"/><col className="c-max"/>{Array.from({length:16},(_,i)=><col key={i} className="c-n"/>)}</colgroup>
    <thead>
-    <tr><th rowSpan={2}>Code</th><th rowSpan={2} className="tvr-name">Module</th><th rowSpan={2}>Max</th>
+    <tr><th rowSpan={2}>Code</th><th rowSpan={2} className="tvr-name">Module</th><th rowSpan={2}>Weight</th>
      {T.map(t=><th key={t} colSpan={4} className="tvr-sep">TERM {t}</th>)}<th colSpan={4} className="tvr-sep">ANNUAL</th></tr>
     <tr>{T.map(t=>["fa","ia","ca","to"].map(k=><th key={t+k} className={k==="fa"?"tvr-sep":""}>{L[k]}</th>))}<th className="tvr-sep">{L.at}</th><th>%</th><th>Rk</th><th>Dc</th></tr>
    </thead>
