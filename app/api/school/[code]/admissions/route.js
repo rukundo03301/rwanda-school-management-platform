@@ -4,6 +4,7 @@ import {
 } from "../../../../../lib/school-admissions.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
 import {requireSchoolPermission,schoolAdminText} from "../../../../../lib/school-admin.mjs";
+import {saveStudentPhoto} from "../../../../../lib/student-photos.mjs";
 import {cleanDetails,docInput,docBytesOk,contactsFromParents,yearDates,DOC_LIMIT,DOC_MAX_BYTES} from "../../../../../lib/admission-details.mjs";
 
 export const runtime="nodejs";
@@ -11,6 +12,18 @@ export const dynamic="force-dynamic";
 const noStore={"Cache-Control":"no-store"};
 const permittedDecisions=["under_review","admit","reject"];
 const DOCS="admission-documents";
+// The newest "Student passport photo" in an application becomes the student's photo.
+async function photoToStudent(db,school,application,studentId){
+  const photo=[...(application.details?.documents||[])].reverse().find(x=>x.kind==="photo");
+  if(!photo||!studentId)return false;
+  try{
+    const dl=await db.storage.from(DOCS).download(photo.path);
+    if(!dl.data)return false;
+    const b64=Buffer.from(await dl.data.arrayBuffer()).toString("base64");
+    await saveStudentPhoto(db,school.id,studentId,"data:"+(photo.mime||"image/jpeg")+";base64,"+b64);
+    return true;
+  }catch{return false;}
+}
 async function docBucket(db){
  const {data}=await db.storage.getBucket(DOCS);
  if(data)return;
@@ -148,6 +161,7 @@ export async function POST(request,{params}){
       const rows=contactsFromParents(a.details?.parents).map(c=>({school_id:school.id,student_id:result.student_id,phone:c.phone,label:c.label,created_by:actor.id}));
       if(rows.length){const {error}=await db.from("school_student_contacts").upsert(rows,{onConflict:"student_id,phone",ignoreDuplicates:true});
         result={...result,contactsAdded:error?0:rows.length};}
+      result={...result,photoCopied:await photoToStudent(db,school,a,result.student_id)};
     }
   }else if(action==="application.update"){
     requireAdmissions(actor,"admissions.manage");
@@ -191,6 +205,10 @@ export async function POST(request,{params}){
     await checked(db.from("school_admission_applications").update({details:{...(fresh.details||{}),documents}}).eq("school_id",school.id).eq("id",a.id).select("id").single());
     await audit(db,school,actor,"application.document_added",a.id,{kind:d.kind,label:d.label||null});
     result={id:doc.id};
+    if(d.kind==="photo"&&fresh.status==="admitted"){
+      const st=await checked(db.from("school_students").select("id").eq("school_id",school.id).eq("source_application_id",a.id).maybeSingle());
+      if(st)result.photoCopied=await photoToStudent(db,school,{details:{documents}},st.id);
+    }
   }else if(action==="doc.remove"){
     requireAdmissions(actor,"admissions.manage");
     const a=await oneApplication(db,school,body.applicationId);
