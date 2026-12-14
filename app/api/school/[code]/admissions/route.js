@@ -178,11 +178,11 @@ export async function POST(request,{params}){
       await db.storage.from(DOCS).remove([path]);
       throw new ApiError(400,"The document did not upload correctly or is not a real PDF or photo. Try again.");
     }
-    const doc={id:crypto.randomUUID(),kind:d.kind,name:d.name,mime:d.mime,size:bytes.length,path,addedAt:new Date().toISOString(),addedBy:actor.id};
+    const doc={id:crypto.randomUUID(),kind:d.kind,label:d.label,name:d.name,mime:d.mime,size:bytes.length,path,addedAt:new Date().toISOString(),addedBy:actor.id};
     const fresh=await oneApplication(db,school,a.id);
     const documents=[...docsOf(fresh),doc].slice(-DOC_LIMIT);
     await checked(db.from("school_admission_applications").update({details:{...(fresh.details||{}),documents}}).eq("school_id",school.id).eq("id",a.id).select("id").single());
-    await audit(db,school,actor,"application.document_added",a.id,{kind:d.kind});
+    await audit(db,school,actor,"application.document_added",a.id,{kind:d.kind,label:d.label||null});
     result={id:doc.id};
   }else if(action==="doc.remove"){
     requireAdmissions(actor,"admissions.manage");
