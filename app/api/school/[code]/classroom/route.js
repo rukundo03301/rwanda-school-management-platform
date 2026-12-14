@@ -26,7 +26,7 @@ export async function GET(request,{params}){
      .select("teacher_id,class_id,subject_id,active,assigned_at")
      .eq("school_id",school.id).eq("active",true).limit(700)):[];
    const teacherAssignments=role.teacher?await checked(db.from("school_teacher_assignments")
-     .select("teacher_id,class_id,subject_id,active")
+     .select("teacher_id,class_id,subject_id,active,kind,ends_on")
      .eq("school_id",school.id).eq("teacher_id",actorId)
      .eq("active",true).limit(700)):[];
    const assignedClasses=new Set(teacherAssignments
