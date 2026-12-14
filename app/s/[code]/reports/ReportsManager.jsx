@@ -18,7 +18,7 @@ const ADMIN_PERMS=[
 ];
 const TRACKS=[
  ["general","General Education"],["professional","Professional Education"],
- ["tvet","TVET (separate rules needed)"],["nursery","Nursery (separate rules needed)"],
+ ["tvet","TSS (separate rules needed)"],["nursery","Nursery (separate rules needed)"],
  ["international","International (school-specific rules)"],
  ["higher_education","Higher Education (institutional rules)"]
 ];
@@ -27,7 +27,7 @@ const LEVEL_BANDS={
   ["upper_primary","Upper Primary P4–P6"],["ordinary_secondary","Ordinary Level S1–S3"],
   ["advanced_secondary","Advanced Level S4–S6"]],
  professional:[["professional","Professional Education"]],
- tvet:[["tvet","TVET"]],nursery:[["nursery","Nursery"]],
+ tvet:[["tvet","TSS"]],nursery:[["nursery","Nursery"]],
  international:[["international","International"]],
  higher_education:[["higher_education","Higher Education"]]
 };
@@ -162,7 +162,7 @@ export default function ReportsManager({code}){
        <div><strong>50%</strong><small>End-of-term</small></div></div>
       <p>Subject maximum marks = teaching periods per week × 10. A report's overall percentage weights subjects by their available marks.</p>
       <p className="repm-source">Source: <a href="https://www.nesa.gov.rw/fileadmin/user_upload/NESA/Ressources/Assessment_Standards_and_Guidelines/Guidelines_on_Recording_Marks_in_CA-MIS_December_2023__Signed_.pdf" target="_blank" rel="noreferrer">NESA Guidelines on Recording Marks in CA-MIS (2023)</a></p>
-      <div className="repm-info">Lower Primary P1–P3 (including LEGRA Kinyarwanda), TVET, nursery, higher education and international programmes require separate verified report rules. Their general-education publication is blocked in this version.</div>
+      <div className="repm-info">Lower Primary P1–P3 (including LEGRA Kinyarwanda), TSS, nursery, higher education and international programmes require separate verified report rules. Their general-education publication is blocked in this version.</div>
       <p><b>Current academic year:</b> {year?.name||"Not configured"}</p>
      </article></div>
    </>}
@@ -292,7 +292,7 @@ export default function ReportsManager({code}){
     <Field label="Policy or syllabus version"><input required className="input" maxLength={120} value={form.policyVersion||""} onChange={e=>setForm({...form,policyVersion:e.target.value})}/></Field>
     <Field label="Official source document title"><input required className="input" maxLength={240} value={form.sourceTitle||""} onChange={e=>setForm({...form,sourceTitle:e.target.value})}/></Field>
     <Field label="Source HTTPS URL"><input required type="url" className="input" value={form.sourceUrl||""} onChange={e=>setForm({...form,sourceUrl:e.target.value})}/></Field>
-    <div className="repm-info">Upper-secondary pathways announced by MINEDUC are included for version tracking. Their academic-year applicability and exact subjects still require school verification. TVET and other track publication stays blocked until separately verified.</div>
+    <div className="repm-info">Upper-secondary pathways announced by MINEDUC are included for version tracking. Their academic-year applicability and exact subjects still require school verification. TSS and other track publication stays blocked until separately verified.</div>
     <button className="button" type="submit" disabled={busy}>Save curriculum draft</button>
    </form>}
    {modal==="map"&&<form onSubmit={e=>{e.preventDefault();act({action:"curriculum.map",
