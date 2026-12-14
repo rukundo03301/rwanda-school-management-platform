@@ -211,8 +211,8 @@ export default function AdmissionsDashboard({code}){
    </div>
    {modal&&<Modal wide={["newApplication","editApplication","application","registered","student"].includes(modal)} title={({newApplication:"Register a new application",editApplication:"Edit application",application:"Application",registered:"Student registration",student:"Student registration",review:"Review student application",inviteGuardian:"Invite verified guardian",revokeGuardian:"Revoke guardian relationship",permissions:"Administrator Admissions Permissions"})[modal]} onClose={()=>{setModal(null);setError("");}}>
       {error&&<div className="notice error" role="alert">{error}</div>}
-      {modal==="newApplication"&&<ApplicationForm api={api} client={client} years={years} canAddYear={canAddYear} onDone={formDone} onCancel={()=>{setModal(null);setError("");}}/>}
-      {modal==="editApplication"&&<ApplicationForm api={api} client={client} years={years} canAddYear={canAddYear} application={liveApp} onDone={formDone} onCancel={()=>open("application",{application:liveApp})}/>}
+      {modal==="newApplication"&&<ApplicationForm code={code} api={api} client={client} years={years} canAddYear={canAddYear} onDone={formDone} onCancel={()=>{setModal(null);setError("");}}/>}
+      {modal==="editApplication"&&<ApplicationForm code={code} api={api} client={client} years={years} canAddYear={canAddYear} application={liveApp} onDone={formDone} onCancel={()=>open("application",{application:liveApp})}/>}
       {(modal==="registered"||modal==="student")&&form.studentId&&<StudentBox code={code} client={client} studentId={form.studentId} admittedNow={!!form.admittedNow} autoLogin={!!form.admittedNow}/>}
       {modal==="application"&&liveApp&&<ApplicationFile code={code} client={client} api={api} application={liveApp} yearName={applicantsYear(liveApp)}
         canManage={allowed("admissions.manage")} onChanged={()=>refresh(true)}

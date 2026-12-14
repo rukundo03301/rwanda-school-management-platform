@@ -1,5 +1,6 @@
 "use client";
-import {useState} from "react";
+import {useEffect,useState} from "react";
+import {shrink} from "../students/StudentRecords.jsx";
 import {DOC_KINDS,RELATIONS} from "../../../../lib/admission-constants.mjs";
 import "./admission-form.css";
 
@@ -27,6 +28,41 @@ export async function uploadDocuments({api,client,applicationId,docs,onStep}){
  return failed;
 }
 
+// Passport photo of the child: shrunk in the browser to a JPG, uploaded with the documents,
+// and copied onto the student when the child is admitted.
+async function photoFile(file){
+ const url=await shrink(file);
+ const blob=await (await fetch(url)).blob();
+ return {file:new File([blob],"student-photo.jpg",{type:"image/jpeg"}),url};
+}
+function PhotoPick({photo,setPhoto,current,disabled}){
+ const [err,setErr]=useState("");
+ async function pick(e){const f=e.target.files?.[0];e.target.value="";if(!f)return;setErr("");
+  try{const {file,url}=await photoFile(f);setPhoto({file,url,kind:"photo",label:"",key:Math.random()});}catch(x){setErr(x.message);}}
+ const shown=photo?.url||current;
+ return <div className="af-photo">
+  <div className="af-photo-box">{shown?<img src={shown} alt="Student photo"/>:<span>No photo yet</span>}</div>
+  <div className="af-photo-side">
+   <b>Student passport photo</b>
+   <small>A clear face photo. On a phone this opens the camera. It becomes the student's photo when admitted.</small>
+   <label className={"button secondary small"+(disabled?" disabled":"")}>{shown?"Change photo":"Add student photo"}
+    <input type="file" accept="image/*" capture="user" hidden disabled={disabled} onChange={pick}/></label>
+   {photo&&<button type="button" className="af-link" onClick={()=>setPhoto(null)}>Remove the new photo</button>}
+   {err&&<small role="alert" className="af-err">{err}</small>}
+  </div>
+ </div>;
+}
+function usePhotoUrl(code,client,application){
+ const doc=[...(application?.details?.documents||[])].reverse().find(x=>x.kind==="photo");
+ const [url,setUrl]=useState("");
+ useEffect(()=>{let live=true;setUrl("");if(!doc||!application)return;
+  (async()=>{try{const {data:{session}}=await client.auth.getSession();
+   const r=await fetch("/api/school/"+code+"/admissions?application="+application.id+"&doc="+doc.id,{cache:"no-store",headers:{Authorization:"Bearer "+session.access_token}});
+   const j=await r.json();if(live&&r.ok)setUrl(j.url);}catch{}})();
+  return()=>{live=false;};},[code,client,application?.id,doc?.id]);// eslint-disable-line react-hooks/exhaustive-deps
+ return url;
+}
+
 function DocPicker({docs,setDocs}){
  const add=files=>{const list=[...files].map(file=>({file,kind:/report|bulletin|result/i.test(file.name)?"report":/certif/i.test(file.name)?"certificate":/birth/i.test(file.name)?"birth":"other",label:"",key:Math.random()}));setDocs([...docs,...list].slice(0,12));};
  return <div className="af-docs">
@@ -43,8 +79,9 @@ function DocPicker({docs,setDocs}){
 
 // The full admission form: the child, where they come from, what they apply for, parents and documents.
 // "application" is given when editing an existing application.
-export default function ApplicationForm({api,client,years:initialYears,canAddYear,application,onDone,onCancel}){
+export default function ApplicationForm({code,api,client,years:initialYears,canAddYear,application,onDone,onCancel}){
  const d=application?.details||{};
+ const currentPhoto=usePhotoUrl(code,client,application);
  const dob=(application?.date_of_birth||"").split("-");
  const [years,setYears]=useState(initialYears.filter(y=>y.status!=="closed"));
  const [f,setF]=useState({firstName:application?.first_name||"",lastName:application?.last_name||"",
@@ -54,7 +91,7 @@ export default function ApplicationForm({api,client,years:initialYears,canAddYea
   applyingFor:{level:"",section:"",...(d.applyingFor||{})},notes:d.notes||"",
   extra:Array.isArray(d.extra)?d.extra.map(x=>({...x})):[],
   parents:d.parents?.length?d.parents.map(p=>({...emptyParent("guardian"),...p})):[emptyParent("father"),emptyParent("mother")]});
- const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState("");
+ const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState(""),[photo,setPhoto]=useState(null);
  const [newYear,setNewYear]=useState(null);
  const set=(k,v)=>setF(o=>({...o,[k]:v}));
  const setIn=(k,sub,v)=>setF(o=>({...o,[k]:{...o[k],[sub]:v}}));
@@ -85,8 +122,9 @@ export default function ApplicationForm({api,client,years:initialYears,canAddYea
     :await api({action:"application.submit",...base});
    const id=application?.id||r.result?.id;
    let failed=[];
-   if(docs.length)failed=await uploadDocuments({api,client,applicationId:id,docs,onStep:(i,n)=>setBusy("Uploading document "+i+" of "+n+"…")});
-   onDone((application?"Application updated.":"Application "+(r.result?.application_code||"")+" saved.")+(docs.length?" "+(docs.length-failed.length)+" document(s) attached.":"")+(failed.length?" Not uploaded: "+failed.join(", ")+". Open the application to try again.":""));
+   const all=photo?[photo,...docs]:docs;
+   if(all.length)failed=await uploadDocuments({api,client,applicationId:id,docs:all,onStep:(i,n)=>setBusy("Uploading "+(photo&&i===1?"photo":"document "+i+" of "+n)+"…")});
+   onDone((application?"Application updated.":"Application "+(r.result?.application_code||"")+" saved.")+(photo&&!failed.some(x=>x.startsWith("student-photo.jpg"))?" Photo attached.":"")+(docs.length?" "+(all.length-failed.length-(photo&&!failed.some(x=>x.startsWith("student-photo.jpg"))?1:0))+" document(s) attached.":"")+(failed.length?" Not uploaded: "+failed.join(", ")+". Open the application to try again.":""));
   }catch(x){setErr(x.message);}finally{setBusy("");}
  }
  return <form className="af" onSubmit={save}>
@@ -94,6 +132,8 @@ export default function ApplicationForm({api,client,years:initialYears,canAddYea
   <datalist id="af-sections">{SECTIONS.map(x=><option key={x} value={x}/>)}</datalist>
 
   <fieldset><legend><b>1</b> The child</legend>
+   <PhotoPick photo={photo} setPhoto={setPhoto} current={currentPhoto} disabled={!!busy}/>
+   <p className="af-hint">Student ID: given automatically when the child is admitted. The login (username = Student ID, plus a first password) is created at the same time.</p>
    <div className="af-grid">
     <label>First name<input className="input" required maxLength={90} disabled={admitted} value={f.firstName} onChange={e=>set("firstName",e.target.value)}/></label>
     <label>Last name<input className="input" required maxLength={90} disabled={admitted} value={f.lastName} onChange={e=>set("lastName",e.target.value)}/></label>
@@ -189,6 +229,7 @@ export default function ApplicationForm({api,client,years:initialYears,canAddYea
 export function ApplicationFile({code,client,api,application:a,yearName,canManage,onEdit,onReview,onChanged,student,onStudent}){
  const d=a.details||{},rel=Object.fromEntries(RELATIONS),kind=Object.fromEntries(DOC_KINDS);
  const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState(""),[note,setNote]=useState("");
+ const photoUrl=usePhotoUrl(code,client,a);
  const dmy=v=>v?new Date(v+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}):"—";
  async function openDoc(doc){
   setErr("");const w=window.open("","_blank");if(w)w.opener=null;
@@ -216,7 +257,7 @@ export function ApplicationFile({code,client,api,application:a,yearName,canManag
     {canManage&&["submitted","under_review"].includes(a.status)&&<button className="button small" onClick={onReview}>Decide: admit or not</button>}</div></div>
   {student&&<button type="button" className="af-student" onClick={()=>onStudent(student)}><span>Student ID</span><b>{student.student_code}</b><em>Photo, login and printable sign-in card →</em></button>}
   <div className="af-cols">
-   <section><h4>The child</h4><Row k="Date of birth" v={dmy(a.date_of_birth)}/><Row k="Class applied for" v={[d.applyingFor?.level,d.applyingFor?.section].filter(Boolean).join(" · ")||"—"}/></section>
+   <section><h4>The child</h4>{photoUrl&&<img className="af-file-photo" src={photoUrl} alt={"Photo of "+a.first_name}/>}<Row k="Date of birth" v={dmy(a.date_of_birth)}/><Row k="Class applied for" v={[d.applyingFor?.level,d.applyingFor?.section].filter(Boolean).join(" · ")||"—"}/></section>
    <section><h4>Coming from</h4>{d.previous?<><Row k="School" v={d.previous.school}/><Row k="Location" v={d.previous.location}/><Row k="Last class" v={[d.previous.level,d.previous.section].filter(Boolean).join(" · ")}/><Row k="Year left" v={d.previous.yearLeft}/></>:<p className="muted">{d.coming?"Starting school / first school":"Not recorded"}</p>}</section>
   </div>
   <section><h4>Parents and guardians</h4>{(d.parents||[]).length?<ul className="af-people">{d.parents.map((p,i)=><li key={i}><b>{p.name}</b><span>{rel[p.relationship]||"Guardian"}</span>{p.phone&&<a href={"tel:"+p.phone}>{p.phone}</a>}{p.email&&<a href={"mailto:"+p.email}>{p.email}</a>}</li>)}</ul>:<p className="muted">None recorded yet.{canManage?" Use Edit details.":""}</p>}</section>
