@@ -3,16 +3,43 @@ import {
  validName,validBirthDate
 } from "../../../../../lib/school-admissions.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
+import {requireSchoolPermission,schoolAdminText} from "../../../../../lib/school-admin.mjs";
+import {cleanDetails,docInput,docBytesOk,contactsFromParents,yearDates,DOC_LIMIT,DOC_MAX_BYTES} from "../../../../../lib/admission-details.mjs";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const noStore={"Cache-Control":"no-store"};
 const permittedDecisions=["under_review","admit","reject"];
+const DOCS="admission-documents";
+async function docBucket(db){
+ const {data}=await db.storage.getBucket(DOCS);
+ if(data)return;
+ const {error}=await db.storage.createBucket(DOCS,{public:false,fileSizeLimit:DOC_MAX_BYTES,allowedMimeTypes:["application/pdf","image/jpeg","image/png","image/webp"]});
+ if(error&&!/exist/i.test(error.message||""))throw new ApiError(503,"Document storage could not be prepared");
+}
+async function oneApplication(db,school,id){
+ const a=await checked(db.from("school_admission_applications").select("id,status,details")
+  .eq("school_id",school.id).eq("id",validateUuid(id,"application")).maybeSingle());
+ if(!a)throw new ApiError(404,"Application not found");
+ return a;
+}
+const docsOf=a=>Array.isArray(a?.details?.documents)?a.details.documents:[];
+const audit=(db,school,actor,event,id,metadata={})=>checked(db.from("school_admissions_audit").insert({school_id:school.id,actor_id:actor.id,event,resource_id:id,metadata}));
 
 export async function GET(request,{params}){
  try{
   const {code}=await params;
   const {db,school,actor}=await admissionsContext(request,code);
+  const docQ=new URL(request.url).searchParams;
+  if(docQ.get("doc")){
+    requireAdmissions(actor,"admissions.read");
+    const a=await oneApplication(db,school,docQ.get("application"));
+    const d=docsOf(a).find(x=>x.id===docQ.get("doc"));
+    if(!d)throw new ApiError(404,"Document not found");
+    const signed=await db.storage.from(DOCS).createSignedUrl(d.path,120);
+    if(signed.error||!signed.data?.signedUrl)throw new ApiError(500,"The document could not be opened right now");
+    return Response.json({url:signed.data.signedUrl,name:d.name},{headers:noStore});
+  }
   const [published,draft]=await Promise.all([
     checked(db.from("platform_school_sites").select("logo_url,primary_color")
       .eq("school_id",school.id).maybeSingle()),
@@ -32,7 +59,7 @@ export async function GET(request,{params}){
   if(admissionCan(actor,"admissions.read")){
     [result.applications,result.students,result.enrollments,result.years,result.classes]=await Promise.all([
       checked(db.from("school_admission_applications").select(
-        "id,application_code,first_name,last_name,date_of_birth,academic_year_id,status,submitted_at,reviewed_at"
+        "id,application_code,first_name,last_name,date_of_birth,academic_year_id,status,submitted_at,reviewed_at,details"
       ).eq("school_id",school.id).order("submitted_at",{ascending:false}).limit(250)),
       checked(db.from("school_students").select(
         "id,student_code,first_name,last_name,date_of_birth,status,created_at"
@@ -90,10 +117,13 @@ export async function POST(request,{params}){
     const first=validName(body.firstName),last=validName(body.lastName);
     const dob=validBirthDate(body.dateOfBirth);
     const yearId=validateUuid(body.yearId,"academic year");
+    const details=cleanDetails(body.details);
     result=await checked(db.rpc("school_submit_admission",{
       p_school_id:school.id,p_first:first,p_last:last,
       p_dob:dob,p_year_id:yearId,p_actor:actor.id
     }));
+    await checked(db.from("school_admission_applications").update({details:{...details,documents:[]}})
+      .eq("school_id",school.id).eq("id",result.id).select("id").single());
   }else if(action==="application.review"){
     requireAdmissions(actor,"admissions.manage");
     const decision=String(body.decision||"");
@@ -106,6 +136,73 @@ export async function POST(request,{params}){
       p_school_id:school.id,p_application_id:appId,p_class_id:classId,
       p_decision:decision,p_actor:actor.id
     }));
+    if(result?.status==="admitted"&&result.student_id){
+      const a=await oneApplication(db,school,appId);
+      const rows=contactsFromParents(a.details?.parents).map(c=>({school_id:school.id,student_id:result.student_id,phone:c.phone,label:c.label,created_by:actor.id}));
+      if(rows.length){const {error}=await db.from("school_student_contacts").upsert(rows,{onConflict:"student_id,phone",ignoreDuplicates:true});
+        result={...result,contactsAdded:error?0:rows.length};}
+    }
+  }else if(action==="application.update"){
+    requireAdmissions(actor,"admissions.manage");
+    const a=await oneApplication(db,school,body.applicationId);
+    if(!["submitted","under_review"].includes(a.status)&&a.status!=="admitted")throw new ApiError(409,"A rejected application cannot be changed");
+    const details={...cleanDetails(body.details,{requireParent:false}),documents:docsOf(a)};
+    const patch={details};
+    if(a.status!=="admitted"){
+      patch.first_name=validName(body.firstName);patch.last_name=validName(body.lastName);
+      patch.date_of_birth=validBirthDate(body.dateOfBirth);
+      if(body.yearId)patch.academic_year_id=validateUuid(body.yearId,"academic year");
+    }
+    await checked(db.from("school_admission_applications").update(patch).eq("school_id",school.id).eq("id",a.id).select("id").single());
+    await audit(db,school,actor,"application.updated",a.id);
+    result={id:a.id};
+  }else if(action==="doc.init"){
+    requireAdmissions(actor,"admissions.manage");
+    const a=await oneApplication(db,school,body.applicationId);
+    if(docsOf(a).length>=DOC_LIMIT)throw new ApiError(400,"This application already has "+DOC_LIMIT+" documents");
+    const d=docInput(body);
+    await docBucket(db);
+    const path=school.id+"/"+a.id+"/"+crypto.randomUUID()+"."+d.ext;
+    const up=await db.storage.from(DOCS).createSignedUploadUrl(path);
+    if(up.error||!up.data?.token)throw new ApiError(500,"Document storage is not ready");
+    result={path,token:up.data.token,bucket:DOCS};
+  }else if(action==="doc.finish"){
+    requireAdmissions(actor,"admissions.manage");
+    const a=await oneApplication(db,school,body.applicationId);
+    const path=String(body.path||"");
+    if(!path.startsWith(school.id+"/"+a.id+"/")||!/^[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]{36}\.(pdf|png|jpe?g|webp)$/.test(path))throw new ApiError(400,"Unknown document");
+    const d=docInput(body);
+    const dl=await db.storage.from(DOCS).download(path);
+    const bytes=dl.data?Buffer.from(await dl.data.arrayBuffer()):null;
+    if(!bytes||!bytes.length||bytes.length>DOC_MAX_BYTES||!docBytesOk(path.split(".").pop(),bytes)){
+      await db.storage.from(DOCS).remove([path]);
+      throw new ApiError(400,"The document did not upload correctly or is not a real PDF or photo. Try again.");
+    }
+    const doc={id:crypto.randomUUID(),kind:d.kind,name:d.name,mime:d.mime,size:bytes.length,path,addedAt:new Date().toISOString(),addedBy:actor.id};
+    const fresh=await oneApplication(db,school,a.id);
+    const documents=[...docsOf(fresh),doc].slice(-DOC_LIMIT);
+    await checked(db.from("school_admission_applications").update({details:{...(fresh.details||{}),documents}}).eq("school_id",school.id).eq("id",a.id).select("id").single());
+    await audit(db,school,actor,"application.document_added",a.id,{kind:d.kind});
+    result={id:doc.id};
+  }else if(action==="doc.remove"){
+    requireAdmissions(actor,"admissions.manage");
+    const a=await oneApplication(db,school,body.applicationId);
+    const d=docsOf(a).find(x=>x.id===body.docId);
+    if(!d)throw new ApiError(404,"Document not found");
+    await checked(db.from("school_admission_applications").update({details:{...a.details,documents:docsOf(a).filter(x=>x.id!==d.id)}}).eq("school_id",school.id).eq("id",a.id).select("id").single());
+    await db.storage.from(DOCS).remove([d.path]);
+    await audit(db,school,actor,"application.document_removed",a.id,{kind:d.kind});
+    result={removed:true};
+  }else if(action==="year.create"){
+    requireAdmissions(actor,"admissions.manage");
+    requireSchoolPermission(actor,"academics.manage");
+    const name=schoolAdminText(body.name||"",40);
+    const dates=yearDates(name)||{startsOn:String(body.startsOn||""),endsOn:String(body.endsOn||"")};
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dates.startsOn)||!/^\d{4}-\d{2}-\d{2}$/.test(dates.endsOn)||dates.startsOn>dates.endsOn)
+      throw new ApiError(400,"Write the year like 2027-2028, or give its start and end dates");
+    const {data,error}=await db.from("school_academic_years").insert({school_id:school.id,name,starts_on:dates.startsOn,ends_on:dates.endsOn,status:"planned",created_by:actor.id}).select("id,name,status").single();
+    if(error)throw new ApiError(error.code==="23505"?409:400,error.code==="23505"?"That academic year already exists":"The academic year could not be added");
+    result=data;
   }else if(action==="guardian.invite"){
     requireAdmissions(actor,"guardians.manage");
     const studentId=validateUuid(body.studentId,"student");
