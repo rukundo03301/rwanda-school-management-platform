@@ -186,7 +186,7 @@ export default function ApplicationForm({api,client,years:initialYears,canAddYea
 }
 
 // Read-only view of an application: everything recorded, the documents, and buttons for the next step.
-export function ApplicationFile({code,client,api,application:a,yearName,canManage,onEdit,onReview,onChanged}){
+export function ApplicationFile({code,client,api,application:a,yearName,canManage,onEdit,onReview,onChanged,student,onStudent}){
  const d=a.details||{},rel=Object.fromEntries(RELATIONS),kind=Object.fromEntries(DOC_KINDS);
  const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState(""),[note,setNote]=useState("");
  const dmy=v=>v?new Date(v+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}):"—";
@@ -214,6 +214,7 @@ export function ApplicationFile({code,client,api,application:a,yearName,canManag
   <div className="af-file-head"><div><h3>{a.first_name} {a.last_name}</h3><small>{a.application_code} · {yearName} · {String(a.status).replace("_"," ")}</small></div>
    <div className="af-row">{canManage&&a.status!=="rejected"&&<button className="button secondary small" onClick={onEdit}>Edit details</button>}
     {canManage&&["submitted","under_review"].includes(a.status)&&<button className="button small" onClick={onReview}>Decide: admit or not</button>}</div></div>
+  {student&&<button type="button" className="af-student" onClick={()=>onStudent(student)}><span>Student ID</span><b>{student.student_code}</b><em>Photo, login and printable sign-in card →</em></button>}
   <div className="af-cols">
    <section><h4>The child</h4><Row k="Date of birth" v={dmy(a.date_of_birth)}/><Row k="Class applied for" v={[d.applyingFor?.level,d.applyingFor?.section].filter(Boolean).join(" · ")||"—"}/></section>
    <section><h4>Coming from</h4>{d.previous?<><Row k="School" v={d.previous.school}/><Row k="Location" v={d.previous.location}/><Row k="Last class" v={[d.previous.level,d.previous.section].filter(Boolean).join(" · ")}/><Row k="Year left" v={d.previous.yearLeft}/></>:<p className="muted">{d.coming?"Starting school / first school":"Not recorded"}</p>}</section>

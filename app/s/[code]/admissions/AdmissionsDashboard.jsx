@@ -3,6 +3,7 @@ import {useCallback,useEffect,useState} from "react";
 import {browserSupabase} from "../../../../lib/client.js";
 import {ADMISSIONS_ACTIONS} from "../../../../lib/school-admissions-permissions.mjs";
 import ApplicationForm,{ApplicationFile} from "./ApplicationForm.jsx";
+import StudentBox from "./StudentBox.jsx";
 
 const TABS=[
  {id:"overview",label:"Overview"},
@@ -78,6 +79,9 @@ export default function AdmissionsDashboard({code}){
         "Email was not confirmed. The verified family can sign in using the school link."):
        "School admissions record saved successfully.");
      await refresh();
+     // Admitting = official registration: show the Student ID, create the login, add the photo.
+     const newStudent=result.result?.student_id;
+     if(body.action==="application.review"&&body.decision==="admit"&&newStudent){setForm({studentId:newStudent,admittedNow:true});setModal("registered");}
    }catch(e){setError(e.message);}
    finally{setBusy(false);}
  }
@@ -167,13 +171,14 @@ export default function AdmissionsDashboard({code}){
       </>}
       {tab==="students"&&allowed("admissions.read")&&<>
         <div className="adm-section-title"><div><h2>Student registry</h2><p>Students appear after an approved admission and class enrollment.</p></div></div>
-        <article className="adm-panel"><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Status</th><th>Family links</th><th>Actions</th></tr></thead><tbody>
+        <article className="adm-panel"><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Login</th><th>Status</th><th>Family links</th><th>Actions</th></tr></thead><tbody>
         {data.students.map(s=>{const e=studentEnrollment(s.id),cls=e?classes.find(c=>c.id===e.class_id):null;
           const links=data.guardianLinks.filter(g=>g.student_id===s.id&&g.active).length;
-          return <tr key={s.id}><td><kbd>{s.student_code}</kbd></td>
-          <td><a href={"/s/"+code+"/students?student="+s.id}><strong>{s.first_name} {s.last_name}</strong></a></td><td>{cls?classLabel(cls):"Not assigned"}</td>
+          return <tr key={s.id} className="adm-click" title="Student ID, photo and login" onClick={()=>open("student",{studentId:s.id})}><td><kbd>{s.student_code}</kbd></td>
+          <td><strong>{s.first_name} {s.last_name}</strong></td><td>{cls?classLabel(cls):"Not assigned"}</td>
+          <td><span className={"adm-login "+(s.login||"none")}>{s.login==="active"?"Active":s.login==="off"?"Turned off":"Not created"}</span></td>
           <td><Pill value={s.status}/></td><td>{allowed("guardians.manage")?links+" verified":"Restricted"}</td>
-          <td>{allowed("guardians.manage")&&s.status==="active"&&<button className="button secondary small" onClick={()=>open("inviteGuardian",{student:s,relationship:"parent",verificationAttested:false})}>Link Guardian</button>}</td>
+          <td onClick={e=>e.stopPropagation()}><button className="button small" onClick={()=>open("student",{studentId:s.id})}>{s.login==="none"?"Create login · photo":"ID · photo · login"}</button> {allowed("guardians.manage")&&s.status==="active"&&<button className="button secondary small" onClick={()=>open("inviteGuardian",{student:s,relationship:"parent",verificationAttested:false})}>Link Guardian</button>}</td>
           </tr>})}
         </tbody></table>{!data.students.length&&<Empty title="No enrolled students" subtitle="Approve an application into a real class to create the first Student ID."/>}</div></article>
       </>}
@@ -204,13 +209,16 @@ export default function AdmissionsDashboard({code}){
       <footer className="adm-footer">Private school data · Strict tenant boundaries · No platform subscription or payment details · No public child application form in this module</footer>
     </section>
    </div>
-   {modal&&<Modal wide={["newApplication","editApplication","application"].includes(modal)} title={({newApplication:"Register a new application",editApplication:"Edit application",application:"Application",review:"Review student application",inviteGuardian:"Invite verified guardian",revokeGuardian:"Revoke guardian relationship",permissions:"Administrator Admissions Permissions"})[modal]} onClose={()=>{setModal(null);setError("");}}>
+   {modal&&<Modal wide={["newApplication","editApplication","application","registered","student"].includes(modal)} title={({newApplication:"Register a new application",editApplication:"Edit application",application:"Application",registered:"Student registration",student:"Student registration",review:"Review student application",inviteGuardian:"Invite verified guardian",revokeGuardian:"Revoke guardian relationship",permissions:"Administrator Admissions Permissions"})[modal]} onClose={()=>{setModal(null);setError("");}}>
       {error&&<div className="notice error" role="alert">{error}</div>}
       {modal==="newApplication"&&<ApplicationForm api={api} client={client} years={years} canAddYear={canAddYear} onDone={formDone} onCancel={()=>{setModal(null);setError("");}}/>}
       {modal==="editApplication"&&<ApplicationForm api={api} client={client} years={years} canAddYear={canAddYear} application={liveApp} onDone={formDone} onCancel={()=>open("application",{application:liveApp})}/>}
+      {(modal==="registered"||modal==="student")&&form.studentId&&<StudentBox code={code} client={client} studentId={form.studentId} admittedNow={!!form.admittedNow} autoLogin={!!form.admittedNow}/>}
       {modal==="application"&&liveApp&&<ApplicationFile code={code} client={client} api={api} application={liveApp} yearName={applicantsYear(liveApp)}
         canManage={allowed("admissions.manage")} onChanged={()=>refresh(true)}
         onEdit={()=>open("editApplication",{application:liveApp})}
+        student={data.students.find(st=>st.source_application_id===liveApp.id)}
+        onStudent={st=>open("student",{studentId:st.id})}
         onReview={()=>open("review",{application:liveApp,decision:"under_review",classId:classes.find(c=>c.academic_year_id===liveApp.academic_year_id&&c.status==="active")?.id||""})}/>}
       {modal==="review"&&<form onSubmit={e=>{e.preventDefault();submit({action:"application.review",
         applicationId:form.application.id,decision:form.decision,classId:form.decision==="admit"?form.classId:null});}}>
