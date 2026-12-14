@@ -7,7 +7,7 @@ const label=(list,v)=>(list.find(([k])=>k===v)||[,v||"Not recorded"])[1];
 const cell={padding:"6px 8px",borderBottom:"1px solid #e3e9f2",textAlign:"left",verticalAlign:"top",whiteSpace:"normal",overflowWrap:"break-word"};
 
 // The printed term report for any level. Used by staff while reviewing and by families once published.
-export default function TermReportView({report,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,bare,photo,tagline,yearTerms,district,email,phone}){
+export default function TermReportView({report,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,bare,photo,tagline,yearTerms,district,email,phone,design}){
  const t=report.template,c=report.content||{};
  if(t==="secondary")return <SecondaryReportTemplate report={report} student={student}
   studentCode={studentCode} className={className} schoolName={schoolName}
@@ -15,7 +15,7 @@ export default function TermReportView({report,student,studentCode,className,sch
  if(t==="tvet"&&!bare)return <TvetReportTemplate report={report} student={student}
   studentCode={studentCode} className={className} schoolName={schoolName}
   schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} tagline={tagline}
-  yearTerms={yearTerms||report.yearTerms||report.year_terms} district={district} email={email} phone={phone}/>;
+  yearTerms={yearTerms||report.yearTerms||report.year_terms} district={district} email={email} phone={phone} design={design}/>;
  if(t==="primary"&&!bare)return <PrimaryReportTemplate report={report} student={student}
   studentCode={studentCode} className={className} schoolName={schoolName}
   schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} tagline={tagline}
