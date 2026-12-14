@@ -20,7 +20,7 @@ export default function ReportDesign({data,call,reload,setNote}){
  const clean=useMemo(()=>cleanDesign(d),[d]);
  const save=async()=>{setBusy(true);setNote("");
   try{const r=(await call({action:"design.save",design:d,applyToDrafts:drafts})).result;setD(copy(r.design));
-   setNote("Report design saved."+(drafts?" "+r.updated+(r.updated===1?" draft report":" draft reports")+" now use the new Max.":" New reports use it from now on."));await reload();}
+   setNote("Report design saved."+(drafts?" "+r.updated+(r.updated===1?" draft report":" draft reports")+" now use the new Weight.":" New reports use it from now on."));await reload();}
   catch(e){setNote(e.message);}finally{setBusy(false);}};
  // A sample learner so the school sees its design with real numbers.
  const sample=useMemo(()=>{
@@ -39,15 +39,15 @@ export default function ReportDesign({data,call,reload,setNote}){
    </div>
   </div>
   <div className="rem-resource-card">
-   <h2>Marks out of (Max)</h2>
-   <p>FA, IA and CA are each marked out of the module's Max. Set the Max your school uses, for example 20, 15 or 100.</p>
-   <label>Default Max for every module<input {...inp} type="number" min={1} max={1000} step="any" value={d.defaultMax??""} onChange={e=>set("defaultMax",e.target.value)}/></label>
-   {mods.length>0&&<div className="table-wrap"><table><thead><tr><th>Code</th><th>Module</th><th>Max</th></tr></thead><tbody>
-    {mods.map(m=><tr key={m.code}><td>{m.code}</td><td>{m.name}</td><td><input {...inp} type="number" min={1} max={1000} step="any" aria-label={"Max for "+m.name}
+   <h2>Weight (marks out of)</h2>
+   <p>FA, IA and CA are each marked out of the module's Weight. Set the Weight your school uses, for example 20, 15 or 100.</p>
+   <label>Default Weight for every module<input {...inp} type="number" min={1} max={1000} step="any" value={d.defaultMax??""} onChange={e=>set("defaultMax",e.target.value)}/></label>
+   {mods.length>0&&<div className="table-wrap"><table><thead><tr><th>Code</th><th>Module</th><th>Weight</th></tr></thead><tbody>
+    {mods.map(m=><tr key={m.code}><td>{m.code}</td><td>{m.name}</td><td><input {...inp} type="number" min={1} max={1000} step="any" aria-label={"Weight for "+m.name}
      placeholder={String(clean.defaultMax)} value={d.moduleMax?.[m.code]??""} onChange={e=>setIn("moduleMax",m.code,e.target.value)}/></td></tr>)}
    </tbody></table></div>}
-   <label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={drafts} onChange={e=>setDrafts(e.target.checked)}/> Also give this year's draft reports (not yet submitted) the new Max for each module</label>
-   <small>Submitted, approved and published reports are never changed. Teachers can still change the Max on any draft.</small>
+   <label style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={drafts} onChange={e=>setDrafts(e.target.checked)}/> Also give this year's draft reports (not yet submitted) the new Weight for each module</label>
+   <small>Submitted, approved and published reports are never changed. Teachers can still change the Weight on any draft.</small>
   </div>
   <div className="rem-resource-card">
    <h2>Rules</h2>

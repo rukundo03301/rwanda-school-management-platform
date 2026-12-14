@@ -13,7 +13,7 @@ import SignaturePad from "../../../ui/SignaturePad.jsx";
 import ReportDesign from "./ReportDesign.jsx";
 import {maxFor} from "../../../../lib/report-design.mjs";
 import "../../../ui/signature.css";
-const LEVEL={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
+const LEVEL={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
 const STATUS={draft:"Draft",submitted:"Waiting for review",reviewed:"Reviewed, waiting for approval",approved:"Approved, ready to publish",published:"Published to family",returned:"Returned to teacher"};
 const PERM_LABEL={"reports.review":"Review","reports.approve":"Approve","reports.publish":"Publish"};
 const inp={className:"input"};
@@ -72,7 +72,7 @@ function ReportForm({level,content,setContent,design}){
   <p className="rem-resource-banner">Learner's assessment report (RTB layout): enter FA, IA and CA marks out of each module's maximum. TO is their total. Your earlier terms print next to this one automatically. The decision fills itself once FA, IA and CA are entered: Competent (C) from {pl.specific}% for specific modules, {pl.general}% for general and {pl.complementary}% for complementary modules, otherwise Not yet competent (NYC). Percentages and positions are worked out from the marks. You can still change it. Modules this learner did not take this term: press Remove.</p>
   <ModuleComments/>
   <div className="table-wrap"><Rows list={c.modules} onChange={v=>setContent({...c,modules:v})} addLabel="+ Add module" blank={{code:"",name:"",category:"specific",max:maxFor(design,""),fa:"",ia:"",ca:"",competence:"",comment:""}}
-   cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"category",l:"Group",opts:TVET_CATEGORIES},{k:"max",l:"Max",num:1,max:1000},{k:"fa",l:"FA",num:1,max:1000},{k:"ia",l:"IA",num:1,max:1000},{k:"ca",l:"CA",num:1,max:1000},{k:"competence",l:"Decision",opts:COMPETENCE,empty:"Auto (from marks)"},{k:"comment",l:"Comment",list:"tr-module-comments"}]}/></div>
+   cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"category",l:"Group",opts:TVET_CATEGORIES},{k:"max",l:"Weight",num:1,max:1000},{k:"fa",l:"FA",num:1,max:1000},{k:"ia",l:"IA",num:1,max:1000},{k:"ca",l:"CA",num:1,max:1000},{k:"competence",l:"Decision",opts:COMPETENCE,empty:"Auto (from marks)"},{k:"comment",l:"Comment",list:"tr-module-comments"}]}/></div>
   <div className="rem-resource-toolbar">
    <label>Conduct marks (out of {design?.conductMax||40})<input {...inp} type="number" min={0} max={design?.conductMax||40} step="any" value={c.conductMarks??""} onChange={e=>setContent({...c,conductMarks:e.target.value})}/></label>
    {auto?<p style={{margin:0}}><strong>Position this term:</strong> {c.classPosition||"after saving"} · <strong>Year so far:</strong> {c.annualPosition||"after saving"}<br/><small>Worked out from the saved marks of the whole class. Save the draft to update.</small></p>:<>

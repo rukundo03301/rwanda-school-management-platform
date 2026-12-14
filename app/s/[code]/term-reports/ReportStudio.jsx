@@ -196,7 +196,7 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
      onChange={e=>setChosen(e.target.checked?list.filter(r=>!r.locked).map(r=>r.studentId):[])}/> Student</th>
     <th rowSpan={2}>Total</th><th rowSpan={2}>Position</th><th rowSpan={2}>Band</th>
     {groups.map(g=>{const n=visible.filter(c=>c.subject===g.subject).length;return <th key={g.subject} colSpan={n} className="rs-group" title={g.name}>
-     <span>{g.code||g.name}</span>{level==="tvet"&&<label className="rs-max">Max<input type="number" min={1} max={1000} value={maxes[g.subject]??maxFor(design,g.code)}
+     <span>{g.code||g.name}</span>{level==="tvet"&&<label className="rs-max">Weight<input type="number" min={1} max={1000} value={maxes[g.subject]??maxFor(design,g.code)}
       onChange={e=>setMaxes({...maxes,[g.subject]:e.target.value})} aria-label={"Maximum for "+g.name}/></label>}</th>;})}
     <th rowSpan={2} className="rs-comment-h">Teacher comment</th></tr>
     <tr>{visible.map(c=><th key={c.id} className="rs-f">{c.label}<small>/{c.max}</small></th>)}</tr></thead>
