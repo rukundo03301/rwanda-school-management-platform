@@ -60,7 +60,7 @@ function CourseList({code,call,go}){
  if(sort==="progress")list=[...list].sort((a,b)=>(a.progress[0]?.percent??101)-(b.progress[0]?.percent??101));
  return <div className="cr-wrap">
   <header className="cr-head"><div><h2>{data.canManage?"Courses":"My Courses"}</h2><small>{data.year?"Academic year "+data.year+" · ":""}{data.courses.length} course{data.courses.length===1?"":"s"}. A course is one subject taught to one class.</small></div>
-   {data.canManage&&<div className="cr-headbtns"><a className="button" href={"/s/"+code+"/settings?section=courses"}>Set up courses</a><a className="button secondary" href={"/s/"+code+"/settings?section=teachers"}>Assign teachers</a></div>}</header>
+   {data.canManage&&<div className="cr-headbtns"><a className="button" href={"/s/"+code+"/settings?section=courses"}>Set up courses</a><a className="button secondary" href={"/s/"+code+"/teachers"}>Assign teachers</a></div>}</header>
   {bands.length>1&&<div className="cr-bands" role="tablist" aria-label="Level">{[["all","All levels"],...bands.map(b=>[b,BAND[b]])].map(([k,l])=>
    <button key={k} role="tab" aria-selected={band===k} className={band===k?"on":""} onClick={()=>setBand(k)}>{l} <small>{k==="all"?data.courses.length:data.courses.filter(c=>c.levelBand===k).length}</small></button>)}</div>}
   <div className="cr-tools">
