@@ -17,7 +17,7 @@ test("a school can change every word, Max, pass line and the conduct maximum; bl
  assert.equal(deliberationLines(d)[0],"My rule one");assert.match(deliberationLines(d)[2],/specific modules is 60%/);
  assert.match(abbreviationsText(d),/^F\.A: Formative/);
  assert.deepEqual(cleanDesign(null),cleanDesign(DEFAULT_DESIGN));
- assert.deepEqual(designProblems({defaultMax:0,passLines:{general:120}}),["Default Max must be a number from 1 to 1000.","Pass line for general modules must be a number from 0 to 100."]);
+ assert.deepEqual(designProblems({defaultMax:0,passLines:{general:120}}),["Default Weight must be a number from 1 to 1000.","Pass line for general modules must be a number from 0 to 100."]);
 });
 
 test("marks follow the school's Max, pass lines and conduct maximum, and never pass 100%",()=>{
