@@ -57,3 +57,12 @@
 .rs-grid .rs-sticky{box-shadow:inset -1px 0 0 #d6deea}
 
 .rs-pickc{display:block;width:100%;max-width:260px;margin:0 0 4px;font-size:12px;padding:3px 4px;border:1px solid #cfd8e6;border-radius:6px;background:#fff}
+
+/* A problem message that says what to do; it stays until Cancel is pressed. */
+.tr-help{position:fixed;right:24px;bottom:24px;z-index:60;max-width:460px;background:#fff;border:1px solid #f0b35a;border-left:5px solid #d97706;border-radius:10px;padding:14px 16px;box-shadow:0 10px 30px rgba(20,40,80,.25);font-size:14px;color:#13233f}
+.tr-help>strong{display:block;font-size:15px;margin-bottom:4px;color:#92400e}
+.tr-help p{margin:0 0 8px;color:#4b5a73}
+.tr-help ol{margin:4px 0 10px 18px;padding:0}
+.tr-help li{margin:2px 0}
+.tr-help-actions{display:flex;gap:8px;justify-content:flex-end}
+@media print{.tr-help{display:none}}

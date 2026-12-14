@@ -7,6 +7,7 @@ import TermReportView from "../../../ui/TermReportView.jsx";
 import {applyMarkSources} from "../../../../lib/report-mark-sources.mjs";
 import ReportStudio from "./ReportStudio.jsx";
 import {commentGroups,MODULE_COMMENTS} from "../../../../lib/report-comments.mjs";
+import {reportHelp} from "../../../../lib/report-help.mjs";
 import {studioLevels} from "../../../../lib/report-studio.mjs";
 import SignaturePad from "../../../ui/SignaturePad.jsx";
 import "../../../ui/signature.css";
@@ -88,6 +89,8 @@ export default function TermReports({code}){
  const [tab,setTab]=useState(""),[classId,setClassId]=useState(deep.current.class||""),[term,setTerm]=useState(()=>[1,2,3].includes(Number(deep.current.term))?Number(deep.current.term):1),[open,setOpen]=useState(null);
  const [content,setContent]=useState(null),[comment,setComment]=useState(""),[filter,setFilter]=useState("submitted"),[stepText,setStepText]=useState({});
  const [sigOpen,setSigOpen]=useState(()=>deep.current.sig==="1");
+ // My saved signature, shown in report previews where it will be applied.
+ const [mySig,setMySig]=useState(null),[sigVersion,setSigVersion]=useState(0);
  const [mode,setMode]=useState(()=>deep.current.student?"single":"studio"),[picked,setPicked]=useState([]);
  const call=useCallback(async(body,query="")=>{
   const c=browserSupabase();const {data:{session}}=await c.auth.getSession();
@@ -107,7 +110,13 @@ export default function TermReports({code}){
  useEffect(()=>{const d=deep.current;if(!data)return;const ok={write:data.me.teacher,queue:data.me.perms.length>0,roles:data.me.owner};
   if(d.tab&&ok[d.tab])setTab(d.tab);if(d.class&&d.class!==classId)setClassId(d.class);if([1,2,3].includes(Number(d.term)))setTerm(Number(d.term));
   if(d.report){const q=(data.queue||[]).find(x=>x.id===d.report);if(q)setFilter(q.status);}},[qs]);
- useEffect(()=>{if(!note)return;const t=setTimeout(()=>setNote(""),8000);return()=>clearTimeout(t);},[note]);
+ // Confirmations close by themselves; a problem stays until the person reads it and presses Cancel.
+ useEffect(()=>{if(!note||reportHelp(note))return;const t=setTimeout(()=>setNote(""),8000);return()=>clearTimeout(t);},[note]);
+ useEffect(()=>{if(!data?.me?.hasSignature){setMySig(null);return;}let alive=true;
+  (async()=>{try{const c=browserSupabase();const {data:{session}}=await c.auth.getSession();if(!session)return;
+   const r=await fetch("/api/school/"+code+"/signature",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});const d=await r.json();
+   if(alive)setMySig(d.signature?.image?{image:d.signature.image,name:d.signature.name,title:d.signature.title}:null);}catch{if(alive)setMySig(null);}})();
+  return()=>{alive=false;};},[data?.me?.hasSignature,code,sigVersion]);
  useEffect(()=>{if(open)setTimeout(()=>document.getElementById("tr-form")?.scrollIntoView({behavior:"smooth",block:"start"}),50);},[open]);
  // After a step succeeds its comment box is cleared, so the text is never reused for the next step.
  // Pulls graded homework, quizzes and assessment marks into the empty cells of the open report.
@@ -136,8 +145,18 @@ export default function TermReports({code}){
    <div><strong>My e-signature</strong><small>{data.me.hasSignature?"Saved. It is applied when you "+(data.me.teacher?"submit":"approve")+" a report.":"Not set up yet. You need it to "+(data.me.teacher?"submit":"approve")+" reports."}</small></div>
    <button type="button" className={"button small"+(data.me.hasSignature?" secondary":"")} onClick={()=>setSigOpen(true)}>{data.me.hasSignature?"View or change":"Set up my e-signature"}</button>
   </div>}
-  {sigOpen&&<SignaturePad code={code} onClose={()=>setSigOpen(false)} onSaved={load}/>}
-  {note&&<p className="rem-resource-banner" role="status" style={{position:"fixed",right:24,bottom:24,zIndex:50,maxWidth:420,margin:0,display:"flex",gap:12,alignItems:"flex-start",boxShadow:"0 8px 24px rgba(20,40,80,.2)"}}><span style={{flex:1}}>{note}</span><button type="button" className="button small secondary" aria-label="Dismiss message" onClick={()=>setNote("")}>Close</button></p>}
+  {sigOpen&&<SignaturePad code={code} onClose={()=>setSigOpen(false)} onSaved={()=>{setSigVersion(v=>v+1);load();}}/>}
+  {note&&(()=>{const help=reportHelp(note);
+   if(!help)return <p className="rem-resource-banner" role="status" style={{position:"fixed",right:24,bottom:24,zIndex:50,maxWidth:420,margin:0,display:"flex",gap:12,alignItems:"flex-start",boxShadow:"0 8px 24px rgba(20,40,80,.2)"}}><span style={{flex:1}}>{note}</span><button type="button" className="button small secondary" aria-label="Dismiss message" onClick={()=>setNote("")}>Close</button></p>;
+   return <div role="alert" className="tr-help">
+    <strong>{help.title}</strong>
+    <p>{note}</p>
+    <b>What to do</b>
+    <ol>{help.steps.map(x=><li key={x}>{x}</li>)}</ol>
+    <div className="tr-help-actions">
+     {help.action==="signature"&&!sigOpen&&<button type="button" className="button small" onClick={()=>{setSigOpen(true);setNote("");}}>Set up my e-signature</button>}
+     <button type="button" className="button small secondary" onClick={()=>setNote("")}>Cancel</button>
+    </div></div>;})()}
 
   {tab==="write"&&<section>
    <div className="rem-resource-toolbar">
@@ -149,7 +168,7 @@ export default function TermReports({code}){
     <button type="button" className={"button small"+(mode==="studio"?"":" secondary")} onClick={()=>{setMode("studio");setOpen(null);}}>Whole class (Report Studio)</button>
     <button type="button" className={"button small"+(mode==="single"?"":" secondary")} onClick={()=>setMode("single")}>One student at a time</button></div>}
    {cv&&level&&studioLevels.includes(level)&&mode==="studio"&&<ReportStudio key={classId+"-"+term} data={data} cv={cv} classId={classId} term={term} level={level} call={call} reload={load}
-     setNote={setNote} needSignature={()=>{setSigOpen(true);setNote("Add your e-signature first, then generate.");}} blankContent={blankContent}/>}
+     setNote={setNote} mySig={mySig} needSignature={()=>{setSigOpen(true);setNote("Add your e-signature first, then generate.");}} blankContent={blankContent}/>}
    {cv&&level&&(!studioLevels.includes(level)||mode==="single")&&<><p><strong>Template:</strong> {TEMPLATE_LABEL[level]}</p>
     {(()=>{const drafts=cv.students.filter(s=>s.report&&editable(s.report));if(!drafts.length)return null;
      const submitAll=async()=>{if(!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then sign the reports.");return;}
@@ -190,7 +209,8 @@ export default function TermReports({code}){
         <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button>
        </div>
        <h3>Preview</h3>{["primary","secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print draft / Save PDF</button>}<TermReportView
-        report={{template:level,content:cleanContent(level,content,[]),teacher_comment:comment,term_number:term,status:"draft"}}
+        report={{template:level,content:cleanContent(level,content,[]),teacher_comment:comment,term_number:term,status:"draft",
+         teacher_signature:mySig?{...mySig,preview:"applied when you submit"}:null}}
         student={s.name} studentCode={s.code} className={cv?.name||data.classes.find(x=>x.id===classId)?.name||""}
         yearName={data.year?.name} schoolName={data.school?.name} schoolCode={data.school?.code}
         logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo}
@@ -222,7 +242,7 @@ export default function TermReports({code}){
    {queue.map(q=><details key={q.id} id={"rep-"+q.id} open={q.id===deep.current.report||undefined} ref={el=>{if(el&&q.id===deep.current.report&&!deep.current.scrolled){deep.current.scrolled=true;setTimeout(()=>el.scrollIntoView({behavior:"smooth",block:"start"}),100);}}} className="rem-resource-card" style={{marginBottom:10,scrollMarginTop:80,...(q.id===deep.current.report?{outline:"3px solid #f5b400"}:{})}}>
     <summary><input type="checkbox" aria-label={"Select report for "+q.student} checked={picked.includes(q.id)} onClick={e=>e.stopPropagation()} onChange={e=>setPicked(e.target.checked?[...picked,q.id]:picked.filter(x=>x!==q.id))}/> <strong>{q.student}</strong> · {q.className} · Term {q.term_number} · {LEVEL[q.template]} · {STATUS[q.status]}</summary>
     {["secondary","tvet"].includes(q.template)&&<button type="button" className="button small secondary" onClick={()=>window.print()}>Print report preview / Save PDF</button>}
-    <TermReportView report={q} student={q.student} studentCode={q.studentCode}
+    <TermReportView report={!q.headteacher_signature&&mySig&&can("reports.approve")&&["submitted","reviewed"].includes(q.status)?{...q,headteacher_signature:{...mySig,preview:"applied when you approve"}}:q} student={q.student} studentCode={q.studentCode}
      className={q.className} yearName={data.year?.name} schoolName={data.school?.name}
      schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={q.photo} yearTerms={q.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone}/>
     {q.return_reason&&q.status==="returned"&&<p>Returned: {q.return_reason}</p>}

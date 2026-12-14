@@ -17,7 +17,7 @@ const merge=(rows,updates,locked)=>{const next={...rows};for(const [id,up] of Ob
 // Report Studio: the whole class on one marks grid. Teachers type, paste from Excel or upload the
 // CSV template, pull marks from homework and assessments, preview and download each report, and
 // generate every report at once, signed and sent for review.
-export default function ReportStudio({data,cv,classId,term,level,call,reload,setNote,needSignature,blankContent}){
+export default function ReportStudio({data,cv,classId,term,level,call,reload,setNote,needSignature,blankContent,mySig}){
  const subjects=level==="tvet"&&cv.modules?.length?cv.modules:cv.subjects;
  const byId=useMemo(()=>new Map(cv.students.map(s=>[s.id,s])),[cv]);
  const [setup,setSetup]=useState({mode:"all",count:10,picked:[],source:"saved"});
@@ -129,7 +129,7 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
 
  const view=id=>{const s=byId.get(id),row=rows[id],r=s.report;
   const report=row.locked?{...r,term_number:term}:{...(r||{}),template:level,content:cleanContent(level,contentOf(id),[]),teacher_comment:row.comment,term_number:term,status:r?.status||"draft",
-   teacher_signature:null,headteacher_signature:null,parent_signature:null};
+   teacher_signature:mySig?{...mySig,preview:"applied when you generate"}:null,headteacher_signature:null,parent_signature:null};
   return <TermReportView report={report} student={s.name} studentCode={s.code} className={className} yearName={data.year?.name}
    schoolName={data.school?.name} schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor}
    tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone}/>;};
