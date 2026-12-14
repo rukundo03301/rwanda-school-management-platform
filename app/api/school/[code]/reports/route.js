@@ -182,7 +182,7 @@ export async function POST(request,{params}){
     }else if(profile.track==="tvet"){
       moduleCredits=Number(body.moduleCredits);
       if(!Number.isInteger(moduleCredits)||moduleCredits<1||moduleCredits>100)
-        throw new ApiError(400,"Provide approved TVET module credits");
+        throw new ApiError(400,"Provide approved TSS module credits");
     }
     result=await checked(db.from("school_curriculum_class_subjects").insert({
       school_id:school.id,class_id:classId,subject_id:subjectId,
