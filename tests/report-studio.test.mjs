@@ -29,7 +29,7 @@ test("Excel paste, the CSV template and imports match students by ID, never by p
 });
 
 test("positions share ties, bands and comments come from the marks",()=>{
- const g=[{...rows[0],marks:{"CCMEN402|fa":9,"CCMEN402|ia":9,"CCMEN402|ca":12}},{...rows[1],marks:{"CCMEN402|fa":9,"CCMEN402|ia":9,"CCMEN402|ca":12}},{...rows[2],marks:{"CCMEN402|fa":3}}];
+ const g=[{...rows[0],marks:{"CCMEN402|fa":30,"CCMEN402|ia":30,"CCMEN402|ca":30}},{...rows[1],marks:{"CCMEN402|fa":30,"CCMEN402|ia":30,"CCMEN402|ca":30}},{...rows[2],marks:{"CCMEN402|fa":3}}];
  const r=rankRows(g,cols);
  assert.deepEqual([r.a.position,r.b.position,r.c.position,r.a.of],[1,1,3,3]);assert.equal(r.a.pct,100);
  assert.equal(bandFor(100),"Excellent");assert.equal(bandFor(49.9),"Needs support");assert.equal(bandFor(null),"");
@@ -38,7 +38,7 @@ test("positions share ties, bands and comments come from the marks",()=>{
 
 test("a grid row becomes valid report content with position and automatic competence",()=>{
  const base={modules:mods.map(m=>({...m,category:m.code.startsWith("CCM")?"complementary":"specific",max:100,fa:"",ia:"",ca:"",competence:""}))};
- const row={...rows[0],marks:{"CCMEN402|fa":9,"CCMEN402|ia":9,"CCMEN402|ca":12,"FBOBK401|fa":20,"FBOBK401|ia":20,"FBOBK401|ca":20}};
+ const row={...rows[0],marks:{"CCMEN402|fa":18,"CCMEN402|ia":18,"CCMEN402|ca":24,"FBOBK401|fa":20,"FBOBK401|ia":20,"FBOBK401|ca":20}};
  const c=contentFromRow("tvet",base,row,cols,{position:2,of:19},cat=>cat==="specific"?70:50);
  assert.equal(c.classPosition,"2 out of 19");
  assert.deepEqual(c.modules.map(m=>[m.max,m.competence]),[[30,"competent"],[100,"not_yet_competent"]]);
@@ -52,8 +52,9 @@ test("the server saves a class in one request, row by row, and the queue can sig
  assert.match(ui,/Sign and approve selected/);assert.match(ui,/<ReportStudio /);
 });
 
-test("TVET flags a module whose FA + IA + CA goes above its maximum",async()=>{
+test("TVET: FA, IA and CA are each out of the module maximum (RTB report)",async()=>{
  const {rowCellProblem}=await import("../lib/report-studio.mjs");
- const row={marks:{"CCMEN402|fa":12,"CCMEN402|ia":12,"CCMEN402|ca":12}};
- assert.equal(rowCellProblem(row,cols[2],cols),"FA + IA + CA is 36, above the maximum 30");
+ const row={marks:{"CCMEN402|fa":25,"CCMEN402|ia":25,"CCMEN402|ca":25}};
+ assert.equal(rowCellProblem(row,cols[2],cols),"");
+ assert.equal(rowCellProblem({marks:{"CCMEN402|ca":31}},cols[2],cols),"Must be 0 to 30");
 });

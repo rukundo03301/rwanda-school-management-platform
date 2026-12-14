@@ -16,8 +16,8 @@ test("marks are combined by total score over total maximum, and missing sources 
 test("TVET: credits set the maximum, FA IA CA are filled from homework, projects and exams, typed marks are kept",()=>{
  const {content,filled}=applyMarkSources("tvet",{modules:[{code:"CCMEN402",name:"English",max:100,fa:"",ia:"",ca:""},{code:"FBOBS401",name:"Beverage service",max:100,fa:15,ia:"",ca:""}]},subjects,summary);
  const [en,bev]=content.modules;
- assert.equal(en.max,30);assert.equal(en.fa,6);assert.equal(en.ia,7.2);assert.equal(en.ca,7.2);
- assert.equal(bev.max,70);assert.equal(bev.fa,15);assert.equal(bev.ia,"");assert.equal(bev.ca,25.2);
+ assert.equal(en.max,30);assert.equal(en.fa,20);assert.equal(en.ia,24);assert.equal(en.ca,18);
+ assert.equal(bev.max,70);assert.equal(bev.fa,15);assert.equal(bev.ia,"");assert.equal(bev.ca,63);
  assert.ok(filled.includes("CA Beverage service"));assert.ok(!filled.some(f=>f==="FA Beverage service"));
 });
 

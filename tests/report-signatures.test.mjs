@@ -25,10 +25,10 @@ test("TVET competence follows the marks unless the teacher chooses it",()=>{
  assert.equal(c.modules[1].competenceAuto,false);
  assert.deepEqual(missingForSubmit("tvet",c),["ICT marks (FA, IA and CA)"]);
  // Specific modules need 70%, general and complementary 50%.
- const d=cleanContent("tvet",{modules:[{name:"Cooking",fa:20,ia:20,ca:25},{name:"English",code:"CCMEN",fa:20,ia:20,ca:15},{name:"Maths",code:"GENAT",fa:20,ia:20,ca:15,competence:"not_yet_competent"}]});
+ const d=cleanContent("tvet",{modules:[{name:"Cooking",fa:70,ia:70,ca:60},{name:"English",code:"CCMEN",fa:60,ia:50,ca:45},{name:"Maths",code:"GENAT",fa:60,ia:50,ca:45,competence:"not_yet_competent"}]});
  assert.deepEqual(d.modules.map(m=>m.competence),["not_yet_competent","competent","not_yet_competent"]);
  // An automatic decision is worked out again when the marks change.
- const e=cleanContent("tvet",{modules:[{...d.modules[0],ca:35}]});
+ const e=cleanContent("tvet",{modules:[{...d.modules[0],ca:75}]});
  assert.equal(e.modules[0].competence,"competent");
  assert.throws(()=>cleanContent("tvet",{modules:[{name:"X",formative:60}]}),/formative/);
 });
