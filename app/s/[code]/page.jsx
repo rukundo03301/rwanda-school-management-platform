@@ -12,7 +12,7 @@ export const dynamic="force-dynamic";
 const NEUTRAL={title:"School website",description:"Official school website.",robots:{index:false,follow:false}};
 // Only levels a school selected itself are listed. These are level names, not
 // invented course lists.
-const LEVEL_LABELS={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
+const LEVEL_LABELS={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
 
 // One loader serves both the browser metadata and the page, so the title,
 // logo, colour and content always come from the same school row.
