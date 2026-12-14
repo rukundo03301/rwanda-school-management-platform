@@ -67,7 +67,7 @@ export default function TeachersHub({code}){
    {[["teachers","By teacher",d.teachers.length],["classes","By class",d.classes.length],["away","Away & covers",d.absences.length],["requests","Requests",pending.length]].map(([k,l,n])=>
     <button key={k} role="tab" aria-selected={tab===k} className={tab===k?"on":""} onClick={()=>go(k)}>{l}<b className={k==="requests"&&n?"hot":""}>{n}</b></button>)}
   </nav>}
-  {tab==="teachers"&&<ByTeacher {...shared} q={q} setQ={setQ}/>}
+  {tab==="teachers"&&<ByTeacher {...shared} q={q} setQ={setQ} call={call} setErr={setErr}/>}
   {tab==="classes"&&<ByClass {...shared}/>}
   {tab==="away"&&<Away {...shared}/>}
   {tab==="requests"&&<Requests {...shared}/>}
@@ -87,7 +87,26 @@ function coverNote(a,v,mine){
  return " · Cover "+until+forWho;
 }
 
-function ByTeacher({d,v,setDialog,q,setQ}){
+const when=iso=>{if(!iso)return "never";const d=Math.floor((Date.now()-Date.parse(iso))/86400000);return d<=0?"today":d===1?"yesterday":d+" days ago";};
+// Opens the teacher's own workspace in a new tab, view only, so the owner or principal sees exactly what they see.
+async function viewAccount(t,code,call,setErr){
+ const w=window.open("about:blank","_blank");
+ try{
+  const r=(await call({action:"viewAs",teacherId:t.id})).result;
+  const url="/s/"+code+"/viewas#"+encodeURIComponent(JSON.stringify({pass:r.pass,name:r.name,role:r.role,path:r.path,exp:r.expiresAt,back:r.back}));
+  if(w)w.location.href=url;else window.location.href=url;
+ }catch(e){if(w)w.close();setErr(e.message);}
+}
+function Activity({a,t}){
+ if(!a)return null;
+ const r=a.reports;
+ return <div className="tc-row"><b>This year</b><div className="tc-chips">
+  <span className="tc-chip">Reports: {r.draft} draft · {r.waiting} waiting for review · {r.approved+r.published} approved or published</span>
+  <span className="tc-chip">Homework: {a.homework.total} set ({a.homework.last30} in the last 30 days)</span>
+  <span className="tc-chip">Last signed in {when(t.lastSignIn)} · last work {when(a.lastWork)}</span>
+ </div></div>;
+}
+function ByTeacher({d,v,setDialog,q,setQ,code,call,setErr}){
  const list=d.teachers.filter(t=>!q||(t.name+" "+t.email).toLowerCase().includes(q.toLowerCase()));
  return <div className="tc-list">
   <input className="tc-search" placeholder="Search a teacher" value={q} onChange={e=>setQ(e.target.value)}/>
@@ -100,6 +119,7 @@ function ByTeacher({d,v,setDialog,q,setQ}){
    return <article key={t.id} className={"tc-card"+(away?" away":"")}>
     <div className="tc-card-top">
      <div><h3>{t.name}</h3><small>{t.email}</small></div>
+     <button className="tc-btn ghost" title="See this teacher's workspace exactly as they see it. View only." onClick={()=>viewAccount(t,code,call,setErr)}>View their account</button>
      {away?<span className="tc-badge away">Away until {niceDate(away.ends_on)}</span>:null}
      {away?<button className="tc-btn ghost" onClick={()=>setDialog({kind:"absence",absence:away})}>Change absence</button>
       :<button className="tc-btn warn" disabled={!regular.length} title={regular.length?"":"This teacher has no classes to cover"} onClick={()=>setDialog({kind:"away",teacher:t})}>Away / sick</button>}
@@ -114,6 +134,7 @@ function ByTeacher({d,v,setDialog,q,setQ}){
       </span></Chip>):<span className="tc-muted">No classes yet</span>}
      <button className="tc-btn small" onClick={()=>setDialog({kind:"add",teacher:t})}>+ Add class</button>
     </div></div>
+    <Activity a={d.activity?.[t.id]} t={t}/>
     {classTeacher.length>0&&<div className="tc-row"><b>Class teacher of</b><div className="tc-chips">{classTeacher.map(c=><span key={c.id} className="tc-chip ct">{cname(c)}</span>)}</div></div>}
     {covers.length>0&&<div className="tc-row"><b>Covering</b><div className="tc-chips">{covers.map(a=><Chip key={a.class_id+a.subject_id} a={a} v={v}>
      <em>{coverNote(a,v,false)}</em>
