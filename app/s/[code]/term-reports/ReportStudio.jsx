@@ -5,12 +5,12 @@ import {studioColumns,rowFromReport,maxesFromReports,rankRows,bandFor,rowCellPro
 import {applyMarkSources} from "../../../../lib/report-mark-sources.mjs";
 import {xlsxToRows} from "../../../../lib/xlsx-read.mjs";
 import {PASS_LINE} from "../../../../lib/tvet-annual.mjs";
+import {maxFor} from "../../../../lib/report-design.mjs";
 import {cleanContent,contentProblems,missingForSubmit} from "../../../../lib/report-templates.mjs";
 import {commentGroups} from "../../../../lib/report-comments.mjs";
 import "./report-studio.css";
 
 const STATUS={draft:"Draft",submitted:"Waiting for review",reviewed:"Waiting for approval",approved:"Approved, not published",published:"Published",returned:"Returned to you"};
-const passLine=cat=>PASS_LINE[cat]??70;
 const merge=(rows,updates,locked)=>{const next={...rows};for(const [id,up] of Object.entries(updates)){const r=next[id];if(!r||r.locked){if(r)locked.push(r.name);continue;}
  next[id]={...r,marks:{...r.marks,...up.marks},...(up.comment!==undefined?{comment:up.comment}:{})};}return next;};
 
@@ -36,6 +36,10 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
  const [busy,setBusy]=useState("");
  const fileRef=useRef(null);
  const className=cv.name||data.classes.find(c=>c.id===classId)?.name||"Class";
+ // The school's report design: pass lines for the automatic decision and each module's starting Max.
+ const design=data.design;
+ const passLine=cat=>design?.passLines?.[cat]??PASS_LINE[cat]??70;
+ const designMaxes=()=>level==="tvet"?Object.fromEntries(subjects.map(s=>[s.code||s.name,maxFor(design,s.code)])):{};
 
  const columns=useMemo(()=>studioColumns(level,subjects,maxes),[level,subjects,maxes]);
  const visible=focus?columns.filter(c=>c.subject===focus):columns;
@@ -50,7 +54,7 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
   document.title=printIds.length===1?(rows[printIds[0]]?.name||"Report")+" - "+className+" Term "+term:className+" Term "+term+" reports";
   const t=setTimeout(()=>{window.print();document.title=old;setPrintIds([]);},400);return()=>clearTimeout(t);},[printIds]);
 
- const baseContent=id=>{const s=byId.get(id),r=s?.report,base=blankContent(level,subjects);return r?{...base,...r.content}:base;};
+ const baseContent=id=>{const s=byId.get(id),r=s?.report,base=blankContent(level,subjects,design);return r?{...base,...r.content}:base;};
  const contentOf=id=>contentFromRow(level,baseContent(id),rows[id],columns,rank[id],passLine);
 
  const start=async()=>{
@@ -59,7 +63,7 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
   if(!pick.length){setNote("Choose at least one student.");return;}
   const built={};for(const id of pick)built[id]=rowFromReport(level,byId.get(id),byId.get(id).report);
   setRows(built);setIds(pick);setChosen(pick.filter(id=>!built[id].locked));
-  setMaxes(maxesFromReports(pick.map(id=>byId.get(id).report).filter(Boolean)));
+  setMaxes({...designMaxes(),...maxesFromReports(pick.map(id=>byId.get(id).report).filter(Boolean))});
   setStarted(true);setProblems([]);setRowErrors({});
   if(setup.source==="homework")setTimeout(()=>fillFromMarks(pick,built),0);
   if(setup.source==="paste")setPaste({text:""});
@@ -109,9 +113,9 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
   if(submit&&!data.me.hasSignature){needSignature();return;}
   const items=target.map(id=>({studentId:id,content:contentOf(id),teacherComment:rows[id].comment||""}));
   const errors={},ready=[],drafts=[];
-  for(const it of items){const p=contentProblems(level,it.content);if(p.length){errors[it.studentId]=p.slice(0,3).join(" ");continue;}
+  for(const it of items){const p=contentProblems(level,it.content,design);if(p.length){errors[it.studentId]=p.slice(0,3).join(" ");continue;}
    if(!submit){drafts.push(it);continue;}
-   const miss=missingForSubmit(level,cleanContent(level,it.content,[]));
+   const miss=missingForSubmit(level,cleanContent(level,it.content,[],design));
    if(miss.length||String(it.teacherComment).trim().length<5){errors[it.studentId]=(miss.length?"Missing: "+miss.slice(0,4).join(", "):"Write a comment of at least 5 letters")+". Saved as draft.";drafts.push(it);}
    else ready.push(it);}
   setBusy(submit?"Generating and signing reports":"Saving drafts");
@@ -128,11 +132,11 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
  };
 
  const view=id=>{const s=byId.get(id),row=rows[id],r=s.report;
-  const report=row.locked?{...r,term_number:term}:{...(r||{}),template:level,content:cleanContent(level,contentOf(id),[]),teacher_comment:row.comment,term_number:term,status:r?.status||"draft",
+  const report=row.locked?{...r,term_number:term}:{...(r||{}),template:level,content:cleanContent(level,contentOf(id),[],design),teacher_comment:row.comment,term_number:term,status:r?.status||"draft",
    teacher_signature:mySig?{...mySig,preview:"applied when you generate"}:null,headteacher_signature:null,parent_signature:null};
   return <TermReportView report={report} student={s.name} studentCode={s.code} className={className} yearName={data.year?.name}
    schoolName={data.school?.name} schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor}
-   tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone}/>;};
+   tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={design}/>;};
 
  if(!started)return <section className="rs-modal-wrap"><div className="rs-modal" role="dialog" aria-label="Start the Report Studio">
   <h2>{className} · Term {term}</h2>
@@ -192,7 +196,7 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
      onChange={e=>setChosen(e.target.checked?list.filter(r=>!r.locked).map(r=>r.studentId):[])}/> Student</th>
     <th rowSpan={2}>Total</th><th rowSpan={2}>Position</th><th rowSpan={2}>Band</th>
     {groups.map(g=>{const n=visible.filter(c=>c.subject===g.subject).length;return <th key={g.subject} colSpan={n} className="rs-group" title={g.name}>
-     <span>{g.code||g.name}</span>{level==="tvet"&&<label className="rs-max">Max<input type="number" min={1} max={1000} value={maxes[g.subject]??100}
+     <span>{g.code||g.name}</span>{level==="tvet"&&<label className="rs-max">Max<input type="number" min={1} max={1000} value={maxes[g.subject]??maxFor(design,g.code)}
       onChange={e=>setMaxes({...maxes,[g.subject]:e.target.value})} aria-label={"Maximum for "+g.name}/></label>}</th>;})}
     <th rowSpan={2} className="rs-comment-h">Teacher comment</th></tr>
     <tr>{visible.map(c=><th key={c.id} className="rs-f">{c.label}<small>/{c.max}</small></th>)}</tr></thead>
