@@ -5,6 +5,22 @@ import {DOC_KINDS,RELATIONS} from "../../../../lib/admission-constants.mjs";
 import "./admission-form.css";
 
 const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const RW_LEVELS=["Level 1","Level 2","Level 3","Level 4","Level 5","Level 6","TC (Tronc Commun)","S1","S2","S3","S4","S5","S6"];
+// A dropdown of the school's own choices, then common ones, then "Other — type it".
+function Pick({label,value,onChange,school,common=[],placeholder,max=80}){
+ const known=[...school,...common.filter(x=>!school.includes(x))];
+ const [typing,setTyping]=useState(!!value&&!known.includes(value));
+ return <label>{label}
+  {typing?<span className="af-pick"><input className="input" autoFocus maxLength={max} placeholder={placeholder} value={value} onChange={e=>onChange(e.target.value)}/>
+   <button type="button" className="af-link" onClick={()=>{setTyping(false);onChange("");}}>Choose from list</button></span>
+  :<select className="input" value={value} onChange={e=>{if(e.target.value==="__type"){setTyping(true);onChange("");}else onChange(e.target.value);}}>
+   <option value="">Choose…</option>
+   {school.length>0&&<optgroup label="At this school">{school.map(x=><option key={x} value={x}>{x}</option>)}</optgroup>}
+   {common.filter(x=>!school.includes(x)).length>0&&<optgroup label={school.length?"Other":"Choose"}>{common.filter(x=>!school.includes(x)).map(x=><option key={x} value={x}>{x}</option>)}</optgroup>}
+   <option value="__type">Other — type it…</option>
+  </select>}
+ </label>;
+}
 const LEVELS=["Nursery 1","Nursery 2","Nursery 3","P1","P2","P3","P4","P5","P6","S1","S2","S3","S4","S5","S6","Level 3","Level 4","Level 5","Year 1","Year 2","Year 3"];
 const SECTIONS=["Nursery","Primary","O-Level (S1–S3)","MCB","MPC","PCB","PCM","MEG","HEG","HGL","LKK","MCE","Tourism","Accounting","Software Development","Computer Systems & Architecture","Networking","Multimedia","Electricity","Electronics & Telecommunication","Building Construction","Automobile Technology","Food & Beverage Operations","Culinary Arts","Fashion Design","Agriculture"];
 const ACCEPT=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp";
@@ -79,7 +95,7 @@ function DocPicker({docs,setDocs}){
 
 // The full admission form: the child, where they come from, what they apply for, parents and documents.
 // "application" is given when editing an existing application.
-export default function ApplicationForm({code,api,client,years:initialYears,canAddYear,application,onDone,onCancel}){
+export default function ApplicationForm({code,api,client,years:initialYears,classes=[],canAddYear,application,onDone,onCancel}){
  const d=application?.details||{};
  const currentPhoto=usePhotoUrl(code,client,application);
  const dob=(application?.date_of_birth||"").split("-");
@@ -93,6 +109,12 @@ export default function ApplicationForm({code,api,client,years:initialYears,canA
   parents:d.parents?.length?d.parents.map(p=>({...emptyParent("guardian"),...p})):[emptyParent("father"),emptyParent("mother")]});
  const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState(""),[photo,setPhoto]=useState(null);
  const [newYear,setNewYear]=useState(null);
+ // Levels and options come from the school's own classes for the chosen year (all years if none yet).
+ const yearClasses=classes.filter(c=>c.status==="active"&&c.academic_year_id===f.yearId);
+ const pool=yearClasses.length?yearClasses:classes.filter(c=>c.status==="active");
+ const byOrder=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
+ const schoolLevels=[...new Set(pool.map(c=>c.level).filter(Boolean))].sort(byOrder);
+ const schoolOptions=[...new Set(pool.map(c=>c.section).filter(Boolean))].sort(byOrder);
  const set=(k,v)=>setF(o=>({...o,[k]:v}));
  const setIn=(k,sub,v)=>setF(o=>({...o,[k]:{...o[k],[sub]:v}}));
  const setParent=(i,k,v)=>setF(o=>({...o,parents:o.parents.map((p,j)=>j===i?{...p,[k]:v}:p)}));
@@ -128,8 +150,8 @@ export default function ApplicationForm({code,api,client,years:initialYears,canA
   }catch(x){setErr(x.message);}finally{setBusy("");}
  }
  return <form className="af" onSubmit={save}>
-  <datalist id="af-levels">{LEVELS.map(x=><option key={x} value={x}/>)}</datalist>
-  <datalist id="af-sections">{SECTIONS.map(x=><option key={x} value={x}/>)}</datalist>
+  <datalist id="af-levels">{[...new Set([...RW_LEVELS,...LEVELS])].map(x=><option key={x} value={x}/>)}</datalist>
+  <datalist id="af-sections">{[...new Set([...schoolOptions,...SECTIONS])].map(x=><option key={x} value={x}/>)}</datalist>
 
   <fieldset><legend><b>1</b> The child</legend>
    <PhotoPick photo={photo} setPhoto={setPhoto} current={currentPhoto} disabled={!!busy}/>
@@ -155,8 +177,8 @@ export default function ApplicationForm({code,api,client,years:initialYears,canA
     <label className="af-wide">Previous school<input className="input" required maxLength={120} placeholder="e.g. GS Kacyiru" value={f.previous.school} onChange={e=>setIn("previous","school",e.target.value)}/></label>
     <label>Location of that school<input className="input" maxLength={120} placeholder="District, sector" value={f.previous.location} onChange={e=>setIn("previous","location",e.target.value)}/></label>
     <label>Year they left<input className="input" maxLength={20} placeholder={String(thisYear)} value={f.previous.yearLeft} onChange={e=>setIn("previous","yearLeft",e.target.value)}/></label>
-    <label>Last class completed<input className="input" list="af-levels" maxLength={40} placeholder="e.g. S3" value={f.previous.level} onChange={e=>setIn("previous","level",e.target.value)}/></label>
-    <label>Section / combination / trade<input className="input" list="af-sections" maxLength={80} placeholder="e.g. Tourism, Accounting, PCM" value={f.previous.section} onChange={e=>setIn("previous","section",e.target.value)}/></label>
+    <label>Last level completed<input className="input" list="af-levels" maxLength={40} placeholder="e.g. Level 3, S3" value={f.previous.level} onChange={e=>setIn("previous","level",e.target.value)}/></label>
+    <label>Option<input className="input" list="af-sections" maxLength={80} placeholder="e.g. Tourism, Accounting, PCM" value={f.previous.section} onChange={e=>setIn("previous","section",e.target.value)}/></label>
    </div>}
   </fieldset>
 
@@ -179,8 +201,8 @@ export default function ApplicationForm({code,api,client,years:initialYears,canA
       <button type="button" className="button secondary small" onClick={()=>setNewYear(null)}>Cancel</button></div>
      <small className="muted">"2027-2028" runs 1 September 2027 to 31 July 2028. You can change the dates later in School Settings.</small>
     </div>}
-    <label>Class applied for<input className="input" list="af-levels" maxLength={40} placeholder="e.g. S4" value={f.applyingFor.level} onChange={e=>setIn("applyingFor","level",e.target.value)}/></label>
-    <label>Section / combination / trade<input className="input" list="af-sections" maxLength={80} placeholder="e.g. Tourism" value={f.applyingFor.section} onChange={e=>setIn("applyingFor","section",e.target.value)}/></label>
+    <Pick label="Level they are going to" value={f.applyingFor.level} onChange={v=>setIn("applyingFor","level",v)} school={schoolLevels} common={RW_LEVELS} placeholder="e.g. Level 3" max={40}/>
+    <Pick label="Option" value={f.applyingFor.section} onChange={v=>setIn("applyingFor","section",v)} school={schoolOptions} common={schoolOptions.length?[]:SECTIONS} placeholder="e.g. Accounting"/>
    </div>
   </fieldset>
 
@@ -257,8 +279,8 @@ export function ApplicationFile({code,client,api,application:a,yearName,canManag
     {canManage&&["submitted","under_review"].includes(a.status)&&<button className="button small" onClick={onReview}>Decide: admit or not</button>}</div></div>
   {student&&<button type="button" className="af-student" onClick={()=>onStudent(student)}><span>Student ID</span><b>{student.student_code}</b><em>Photo, login and printable sign-in card →</em></button>}
   <div className="af-cols">
-   <section><h4>The child</h4>{photoUrl&&<img className="af-file-photo" src={photoUrl} alt={"Photo of "+a.first_name}/>}<Row k="Date of birth" v={dmy(a.date_of_birth)}/><Row k="Class applied for" v={[d.applyingFor?.level,d.applyingFor?.section].filter(Boolean).join(" · ")||"—"}/></section>
-   <section><h4>Coming from</h4>{d.previous?<><Row k="School" v={d.previous.school}/><Row k="Location" v={d.previous.location}/><Row k="Last class" v={[d.previous.level,d.previous.section].filter(Boolean).join(" · ")}/><Row k="Year left" v={d.previous.yearLeft}/></>:<p className="muted">{d.coming?"Starting school / first school":"Not recorded"}</p>}</section>
+   <section><h4>The child</h4>{photoUrl&&<img className="af-file-photo" src={photoUrl} alt={"Photo of "+a.first_name}/>}<Row k="Date of birth" v={dmy(a.date_of_birth)}/><Row k="Level going to" v={d.applyingFor?.level||"—"}/><Row k="Option" v={d.applyingFor?.section}/></section>
+   <section><h4>Coming from</h4>{d.previous?<><Row k="School" v={d.previous.school}/><Row k="Location" v={d.previous.location}/><Row k="Last level" v={[d.previous.level,d.previous.section].filter(Boolean).join(" · ")}/><Row k="Year left" v={d.previous.yearLeft}/></>:<p className="muted">{d.coming?"Starting school / first school":"Not recorded"}</p>}</section>
   </div>
   <section><h4>Parents and guardians</h4>{(d.parents||[]).length?<ul className="af-people">{d.parents.map((p,i)=><li key={i}><b>{p.name}</b><span>{rel[p.relationship]||"Guardian"}</span>{p.phone&&<a href={"tel:"+p.phone}>{p.phone}</a>}{p.email&&<a href={"mailto:"+p.email}>{p.email}</a>}</li>)}</ul>:<p className="muted">None recorded yet.{canManage?" Use Edit details.":""}</p>}</section>
   <section><h4>Documents</h4>

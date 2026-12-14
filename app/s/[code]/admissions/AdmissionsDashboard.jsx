@@ -97,6 +97,10 @@ export default function AdmissionsDashboard({code}){
  const applications=(data.applications||[]).filter(a=>filter==="all"||a.status===filter);
  const activeStudents=(data.students||[]).filter(s=>s.status==="active");
  const applicantsYear=(app)=>years.find(y=>y.id===app.academic_year_id)?.name||"Academic year";
+ // Admit into the class that matches the level and option asked for, when there is one.
+ const bestClass=app=>{const inYear=classes.filter(c=>c.academic_year_id===app.academic_year_id&&c.status==="active");
+  const want=app.details?.applyingFor||{},same=(x,y)=>String(x||"").trim().toLowerCase()===String(y||"").trim().toLowerCase();
+  return (inYear.find(c=>same(c.level,want.level)&&same(c.section,want.section))||inYear.find(c=>same(c.level,want.level))||inYear[0])?.id||"";};
  const classLabel=(cls)=>cls?cls.name+(cls.section?" · "+cls.section:""):"Class not available";
  const currentYearId=years.find(y=>y.status==="current")?.id;
  const canAddYear=!!(data.actor?.isOwner||data.actor?.permissions?.includes("academics.manage"));
@@ -166,19 +170,19 @@ export default function AdmissionsDashboard({code}){
           <td>{a.details?.previous?.school||(a.details?.coming==="new"?"First school":"—")}</td>
           <td>{[a.details?.applyingFor?.level,a.details?.applyingFor?.section].filter(Boolean).join(" · ")||"—"}<div className="micro">{applicantsYear(a)}</div></td><td><Pill value={a.status}/></td>
           <td>{a.submitted_at?.slice(0,10)}</td>
-          <td onClick={e=>e.stopPropagation()}><button className="button secondary small" onClick={()=>open("application",{application:a})}>Open</button> {allowed("admissions.manage")&&["submitted","under_review"].includes(a.status)&&<button className="button secondary small" onClick={()=>open("review",{application:a,decision:"under_review",classId:classes.find(c=>c.academic_year_id===a.academic_year_id&&c.status==="active")?.id||""})}>Review</button>}</td>
+          <td onClick={e=>e.stopPropagation()}><button className="button secondary small" onClick={()=>open("application",{application:a})}>Open</button> {allowed("admissions.manage")&&["submitted","under_review"].includes(a.status)&&<button className="button secondary small" onClick={()=>open("review",{application:a,decision:"under_review",classId:bestClass(a)})}>Review</button>}</td>
         </tr>)}</tbody></table>{!applications.length&&<Empty title="No matching applications" subtitle="Start with a real student application. No example children have been inserted."/>}</div></article>
       </>}
       {tab==="students"&&allowed("admissions.read")&&<>
         <div className="adm-section-title"><div><h2>Student registry</h2><p>Students appear after an approved admission and class enrollment.</p></div></div>
-        <article className="adm-panel"><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Login</th><th>Status</th><th>Family links</th><th>Actions</th></tr></thead><tbody>
+        <article className="adm-panel"><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student name</th><th>Class level</th><th>Option</th><th>Student login</th><th>Status</th><th>Family link</th><th>Actions</th></tr></thead><tbody>
         {data.students.map(s=>{const e=studentEnrollment(s.id),cls=e?classes.find(c=>c.id===e.class_id):null;
           const links=data.guardianLinks.filter(g=>g.student_id===s.id&&g.active).length;
           return <tr key={s.id} className="adm-click" title="Student ID, photo and login" onClick={()=>open("student",{studentId:s.id})}><td><kbd>{s.student_code}</kbd></td>
-          <td><strong>{s.first_name} {s.last_name}</strong></td><td>{cls?classLabel(cls):"Not assigned"}</td>
+          <td><strong>{s.first_name} {s.last_name}</strong></td><td>{cls?<>{cls.level||cls.name}<div className="micro">{cls.name}</div></>:"Not assigned"}</td><td>{cls?.section||"—"}</td>
           <td><span className={"adm-login "+(s.login||"none")}>{s.login==="active"?"Active":s.login==="off"?"Turned off":"Not created"}</span></td>
           <td><Pill value={s.status}/></td><td>{allowed("guardians.manage")?links+" verified":"Restricted"}</td>
-          <td onClick={e=>e.stopPropagation()}><button className="button small" onClick={()=>open("student",{studentId:s.id})}>{s.login==="none"?"Create login · photo":"ID · photo · login"}</button> {allowed("guardians.manage")&&s.status==="active"&&<button className="button secondary small" onClick={()=>open("inviteGuardian",{student:s,relationship:"parent",verificationAttested:false})}>Link Guardian</button>}</td>
+          <td onClick={e=>e.stopPropagation()}><button className="button small" onClick={()=>open("student",{studentId:s.id})}>{s.login==="none"?"Create login · photo":"ID card · photo · login"}</button> {allowed("guardians.manage")&&s.status==="active"&&<button className="button secondary small" onClick={()=>open("inviteGuardian",{student:s,relationship:"parent",verificationAttested:false})}>Link Guardian</button>}</td>
           </tr>})}
         </tbody></table>{!data.students.length&&<Empty title="No enrolled students" subtitle="Approve an application into a real class to create the first Student ID."/>}</div></article>
       </>}
@@ -211,15 +215,17 @@ export default function AdmissionsDashboard({code}){
    </div>
    {modal&&<Modal wide={["newApplication","editApplication","application","registered","student"].includes(modal)} title={({newApplication:"Register a new application",editApplication:"Edit application",application:"Application",registered:"Student registration",student:"Student registration",review:"Review student application",inviteGuardian:"Invite verified guardian",revokeGuardian:"Revoke guardian relationship",permissions:"Administrator Admissions Permissions"})[modal]} onClose={()=>{setModal(null);setError("");}}>
       {error&&<div className="notice error" role="alert">{error}</div>}
-      {modal==="newApplication"&&<ApplicationForm code={code} api={api} client={client} years={years} canAddYear={canAddYear} onDone={formDone} onCancel={()=>{setModal(null);setError("");}}/>}
-      {modal==="editApplication"&&<ApplicationForm code={code} api={api} client={client} years={years} canAddYear={canAddYear} application={liveApp} onDone={formDone} onCancel={()=>open("application",{application:liveApp})}/>}
-      {(modal==="registered"||modal==="student")&&form.studentId&&<StudentBox code={code} client={client} studentId={form.studentId} admittedNow={!!form.admittedNow} autoLogin={!!form.admittedNow}/>}
+      {modal==="newApplication"&&<ApplicationForm code={code} api={api} client={client} years={years} classes={classes} canAddYear={canAddYear} onDone={formDone} onCancel={()=>{setModal(null);setError("");}}/>}
+      {modal==="editApplication"&&<ApplicationForm code={code} api={api} client={client} years={years} classes={classes} canAddYear={canAddYear} application={liveApp} onDone={formDone} onCancel={()=>open("application",{application:liveApp})}/>}
+      {(modal==="registered"||modal==="student")&&form.studentId&&<StudentBox code={code} client={client} studentId={form.studentId} admittedNow={!!form.admittedNow} autoLogin={!!form.admittedNow}
+        schoolInfo={data.school} placement={(()=>{const e=studentEnrollment(form.studentId),c=e?classes.find(x=>x.id===e.class_id):null;
+         return c?{level:c.level,option:c.section,className:c.name,year:years.find(y=>y.id===c.academic_year_id)?.name}:null;})()} onChanged={()=>refresh(true)}/>}
       {modal==="application"&&liveApp&&<ApplicationFile code={code} client={client} api={api} application={liveApp} yearName={applicantsYear(liveApp)}
         canManage={allowed("admissions.manage")} onChanged={()=>refresh(true)}
         onEdit={()=>open("editApplication",{application:liveApp})}
         student={data.students.find(st=>st.source_application_id===liveApp.id)}
         onStudent={st=>open("student",{studentId:st.id})}
-        onReview={()=>open("review",{application:liveApp,decision:"under_review",classId:classes.find(c=>c.academic_year_id===liveApp.academic_year_id&&c.status==="active")?.id||""})}/>}
+        onReview={()=>open("review",{application:liveApp,decision:"under_review",classId:bestClass(liveApp)})}/>}
       {modal==="review"&&<form onSubmit={e=>{e.preventDefault();submit({action:"application.review",
         applicationId:form.application.id,decision:form.decision,classId:form.decision==="admit"?form.classId:null});}}>
         <p className="muted"><strong>{form.application.first_name} {form.application.last_name}</strong> · {form.application.application_code}</p>
