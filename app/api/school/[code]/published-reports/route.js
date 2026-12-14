@@ -1,7 +1,7 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {checked,jsonError} from "../../../../../lib/platform-server.js";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
-import {attachYearTerms,reportHeaderDetails} from "../../../../../lib/report-year-terms.mjs";
+import {attachYearTerms,reportHeaderDetails,loadReportDesign,attachPositions} from "../../../../../lib/report-year-terms.mjs";
 import {withSignatures,cleanSignature,signPublishedReport} from "../../../../../lib/signatures.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -76,11 +76,12 @@ export async function GET(request,{params}){
   }
   // Term reports for every level: same verified-link scope, published only, never drafts.
   let nurseryReports=[];
+  const design=await loadReportDesign(db,school.id);
   if(studentIds.length){
-    const rows=await attachYearTerms(db,school.id,await withSignatures(db,await checked(db.from("school_term_reports")
+    const rows=await attachPositions(db,school.id,await attachYearTerms(db,school.id,await withSignatures(db,await checked(db.from("school_term_reports")
       .select("id,student_id,class_id,academic_year_id,term_number,template,content,teacher_comment,reviewer_comment,headteacher_comment,published_at")
       .eq("school_id",school.id).eq("status","published")
-      .in("student_id",studentIds).order("published_at",{ascending:false}).limit(100))),{publishedOnly:true});
+      .in("student_id",studentIds).order("published_at",{ascending:false}).limit(100))),{publishedOnly:true}),design);
     if(rows.length){
       const uniq=a=>[...new Set(a)];
       const [kids,classes,years]=await Promise.all([
@@ -114,7 +115,7 @@ export async function GET(request,{params}){
       logoUrl:live?.logo_url||null,
       primaryColor:live?.primary_color||"#204a78",tagline:live?.tagline||"",
       ...(await reportHeaderDetails(db,school.id,live))},
-    reports,nurseryReports,role:isParent?"parent":isStudent?"student":"unlinked"
+    reports,nurseryReports,design,role:isParent?"parent":isStudent?"student":"unlinked"
   },{headers:{"Cache-Control":"private, no-store"}});
  }catch(e){return jsonError(e)}
 }
