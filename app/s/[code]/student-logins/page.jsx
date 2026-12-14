@@ -1,6 +1,6 @@
-import StudentLogins from "./StudentLogins.jsx";
-export const metadata={title:"Student ID logins",robots:{index:false,follow:false}};
+import {redirect} from "next/navigation";
+// Student logins now live on the official student registration page (Admissions > Student Registry).
 export default async function StudentLoginsPage({params}){
   const {code}=await params;
-  return <StudentLogins code={code}/>;
+  redirect("/s/"+code+"/admissions?tab=students");
 }
