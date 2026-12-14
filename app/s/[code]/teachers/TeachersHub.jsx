@@ -150,6 +150,11 @@ function ByClass({d,v,run,busy,setDialog}){
  </div>;
 }
 
+// Another teacher who still teaches this class and subject for good, so it needs no cover.
+function stillTaught(rows,a,awayId){
+ return rows.find(o=>o.active&&o.kind!=="cover"&&o.teacher_id!==awayId&&o.class_id===a.class_id&&o.subject_id===a.subject_id);
+}
+
 function Away({d,v,setDialog}){
  return <div className="tc-list">
   <p className="tc-muted">To mark a teacher away, open <b>By teacher</b> and press <b>Away / sick</b> on their card.</p>
@@ -157,7 +162,7 @@ function Away({d,v,setDialog}){
   {d.absences.map(x=>{
    const covers=v.rows.filter(a=>a.kind==="cover"&&a.absence_id===x.id);
    const theirs=v.rows.filter(a=>a.teacher_id===x.teacher_id&&a.kind!=="cover");
-   const open=theirs.filter(a=>!covers.some(c=>c.class_id===a.class_id&&c.subject_id===a.subject_id));
+   const open=theirs.filter(a=>!covers.some(c=>c.class_id===a.class_id&&c.subject_id===a.subject_id)&&!stillTaught(v.rows,a,x.teacher_id));
    const reason=(d.reasons.away.find(([k])=>k===x.reason)||[,"Away"])[1];
    return <article key={x.id} className="tc-card away">
     <div className="tc-card-top"><div><h3>{v.who(x.teacher_id)}</h3><small>{reason} · {niceDate(x.starts_on)} to {niceDate(x.ends_on)}{x.pause_access?" · access paused":""}</small>{x.note&&<p className="tc-note">{x.note}</p>}</div>
@@ -291,7 +296,9 @@ function Dialog({d,v,run,busy,setDialog,dlg}){
   ok=<button className="tc-btn" disabled={busy||!f.teacherId} onClick={()=>run({action:"assign",teacherId:f.teacherId,classId:c.id,subjectIds:[s.id]},v.who(f.teacherId)+" now teaches "+s.name+" in "+cname(c)+".")}>Save</button>;
  }else if(dlg.kind==="away"){
   const t=dlg.teacher;
-  const theirs=v.rows.filter(a=>a.teacher_id===t.id&&a.kind!=="cover");
+  const all=v.rows.filter(a=>a.teacher_id===t.id&&a.kind!=="cover");
+  const theirs=all.filter(a=>!stillTaught(v.rows,a,t.id));
+  const shared=all.filter(a=>stillTaught(v.rows,a,t.id));
   const bad=checkCoverDates(f.startsOn,f.endsOn,today);
   const pick=(a,id)=>set({covers:{...f.covers,[a.class_id+"#"+a.subject_id]:id}});
   const sameForAll=id=>set({all:id,covers:Object.fromEntries(theirs.map(a=>[a.class_id+"#"+a.subject_id,id]))});
@@ -305,10 +312,10 @@ function Dialog({d,v,run,busy,setDialog,dlg}){
    <h4 className="tc-sub">Who covers each class?</h4>
    <label className="tc-field"><span>Same teacher for all</span><select value={f.all} onChange={e=>sameForAll(e.target.value)}><option value="">Choose one by one below</option>
     {d.teachers.filter(x=>x.id!==t.id).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-   <table className="tc-table"><tbody>{theirs.map(a=>{const sug=coverSuggestions({teachers:d.teachers,assignments:d.assignments,classId:a.class_id,subjectId:a.subject_id,awayIds:[t.id],today});
+   <table className="tc-table tc-covtab"><tbody>{shared.map(a=><tr key={"s"+a.class_id+a.subject_id}><td>{v.label(a)}</td><td className="tc-muted">Still taught by {v.who(stillTaught(v.rows,a,t.id).teacher_id)}</td></tr>)}{theirs.map(a=>{const sug=coverSuggestions({teachers:d.teachers,assignments:d.assignments,classId:a.class_id,subjectId:a.subject_id,awayIds:[t.id],today});
     return <tr key={a.class_id+a.subject_id}><td>{v.label(a)}</td><td><select value={f.covers[a.class_id+"#"+a.subject_id]||""} onChange={e=>pick(a,e.target.value)}>
      <option value="">No cover</option>{sug.map(x=><option key={x.id} value={x.id}>{opt(x)}</option>)}</select></td></tr>;})}</tbody></table>
-   <p className="tc-muted">{chosen} of {theirs.length} classes covered. Covers end by themselves on {niceDate(f.endsOn)||"the last day"}.</p></>;
+   <p className="tc-muted">{theirs.length?chosen+" of "+theirs.length+" classes covered.":"Every class still has another teacher."} Covers end by themselves on {niceDate(f.endsOn)||"the last day"}.</p></>;
   ok=<button className="tc-btn" disabled={busy||!!bad} onClick={()=>run({action:"away",teacherId:t.id,reason:f.reason,startsOn:f.startsOn,endsOn:f.endsOn,note:f.note,pauseAccess:f.pauseAccess,
    covers:theirs.map(a=>({classId:a.class_id,subjectId:a.subject_id,teacherId:f.covers[a.class_id+"#"+a.subject_id]||null}))},
    j=>t.name+" is marked away. "+j.added+" class"+(j.added===1?"":"es")+" covered"+(j.uncovered?", "+j.uncovered+" without cover":"")+".")}>Start cover</button>;

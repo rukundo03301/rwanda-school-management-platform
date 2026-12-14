@@ -46,6 +46,10 @@
 .tc-table{width:100%;border-collapse:collapse;font-size:14px}
 .tc-table td{border-top:1px solid #eef1f6;padding:7px 6px;vertical-align:top}
 .tc-table select{width:100%;border:1px solid #d5ddeb;border-radius:8px;padding:6px}
+.tc-covtab{table-layout:fixed}
+.tc-covtab td{overflow-wrap:anywhere}
+.tc-covtab td:last-child{width:44%}
+.tc-covtab select{min-width:0;max-width:100%}
 .tc-who{display:inline-block;margin-right:6px}
 .tc-who.cover{color:#8a4b00}.tc-who.paused{color:#667085}
 .tc-gap{border:1px dashed #f04438;background:#fef3f2;color:#b42318;border-radius:8px;padding:3px 10px;font-weight:700;cursor:pointer;font-size:13px}
