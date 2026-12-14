@@ -160,6 +160,10 @@ export default function ClassroomDashboard({code}){
     {error&&<div className="notice error" role="alert">{error}</div>}
     {tab==="overview"&&actor.teacher&&!readViewAs(code)&&<SignatureReminder code={code}/>}
     {tab==="overview"&&actor.teacher&&<>
+     {(myAssignments||[]).some(a=>a.kind==="cover")&&<div className="notice" style={{background:"#fff1dc",borderColor:"#f0d08a",color:"#8a4b00"}}>
+      <b>You are covering: </b>{(myAssignments||[]).filter(a=>a.kind==="cover").map(a=>{const c=classes.find(x=>x.id===a.class_id),s=subjects.find(x=>x.id===a.subject_id);
+       return (c?c.name+(c.section?" "+c.section:""):"Class")+" · "+(s?.name||"Subject")+" until "+new Date(a.ends_on+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});}).join(", ")}.{" "}
+      <a href={"/s/"+code+"/teachers"}>See my classes</a></div>}
      <section className="ds-banner"><div><h2>{greeting()}, Teacher!</h2>
       <p>{toGrade.length?"You have "+toGrade.length+" submitted "+(toGrade.length===1?"task":"tasks")+" waiting for your grade.":"No submissions are waiting for your grade."} Manage your classes at {school.name}.</p></div>
       <div className="ds-chips"><span className="ds-chip"><Icon name="calendar" size={18}/>{todayLabel()}</span>
