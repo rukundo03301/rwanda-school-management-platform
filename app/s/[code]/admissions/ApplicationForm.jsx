@@ -8,6 +8,7 @@ const LEVELS=["Nursery 1","Nursery 2","Nursery 3","P1","P2","P3","P4","P5","P6",
 const SECTIONS=["Nursery","Primary","O-Level (S1–S3)","MCB","MPC","PCB","PCM","MEG","HEG","HGL","LKK","MCE","Tourism","Accounting","Software Development","Computer Systems & Architecture","Networking","Multimedia","Electricity","Electronics & Telecommunication","Building Construction","Automobile Technology","Food & Beverage Operations","Culinary Arts","Fashion Design","Agriculture"];
 const ACCEPT=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp";
 const kb=n=>n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+const EXTRA_IDEAS=["Religion","Medical condition","Allergies","Blood group","Boarding or day","Transport","National ID / NIDA number","Previous school results","Sponsor","Languages spoken","Special needs","Sports and talents"];
 const emptyParent=r=>({name:"",relationship:r,phone:"",email:""});
 
 // Uploads each chosen document straight to private storage, then lets the server check and record it.
@@ -15,7 +16,7 @@ export async function uploadDocuments({api,client,applicationId,docs,onStep}){
  const failed=[];
  for(const [i,d] of docs.entries()){
   onStep&&onStep(i+1,docs.length);
-  const meta={applicationId,fileName:d.file.name,mimeType:d.file.type,size:d.file.size,kind:d.kind};
+  const meta={applicationId,fileName:d.file.name,mimeType:d.file.type,size:d.file.size,kind:d.kind,label:(d.label||"").trim()};
   try{
    const init=(await api({action:"doc.init",...meta})).result;
    const up=await client.storage.from(init.bucket).uploadToSignedUrl(init.path,init.token,d.file,{contentType:d.file.type});
@@ -27,13 +28,14 @@ export async function uploadDocuments({api,client,applicationId,docs,onStep}){
 }
 
 function DocPicker({docs,setDocs}){
- const add=files=>{const list=[...files].map(file=>({file,kind:/report|bulletin|result/i.test(file.name)?"report":/certif/i.test(file.name)?"certificate":/birth/i.test(file.name)?"birth":"other",key:Math.random()}));setDocs([...docs,...list].slice(0,12));};
+ const add=files=>{const list=[...files].map(file=>({file,kind:/report|bulletin|result/i.test(file.name)?"report":/certif/i.test(file.name)?"certificate":/birth/i.test(file.name)?"birth":"other",label:"",key:Math.random()}));setDocs([...docs,...list].slice(0,12));};
  return <div className="af-docs">
   <label className="af-drop"><input type="file" multiple accept={ACCEPT} onChange={e=>{add(e.target.files||[]);e.target.value="";}}/>
    <strong>+ Add documents</strong><span>School reports, certificates, birth certificate, transfer letter… PDF or photo, up to 10 MB each. On a phone you can take a photo.</span></label>
   {docs.map((d,i)=><div className="af-doc" key={d.key}>
    <span className="af-doc-name">{d.file.name}<small>{kb(d.file.size)}</small></span>
-   <select className="input" value={d.kind} onChange={e=>setDocs(docs.map((x,j)=>j===i?{...x,kind:e.target.value}:x))}>{DOC_KINDS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
+   <select className="input" aria-label="Type of document" value={d.kind} onChange={e=>setDocs(docs.map((x,j)=>j===i?{...x,kind:e.target.value}:x))}>{DOC_KINDS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
+   <input className="input" aria-label="Name of this document (optional)" maxLength={60} placeholder={d.kind==="other"||d.kind==="statement"?"What is it? e.g. Bank statement":"Name (optional) e.g. S3 Term 2 report"} value={d.label||""} onChange={e=>setDocs(docs.map((x,j)=>j===i?{...x,label:e.target.value}:x))}/>
    <button type="button" className="button secondary small" onClick={()=>setDocs(docs.filter((_,j)=>j!==i))}>Remove</button>
   </div>)}
  </div>;
@@ -50,6 +52,7 @@ export default function ApplicationForm({api,client,years:initialYears,canAddYea
   yearId:application?.academic_year_id||initialYears.find(y=>y.status==="current")?.id||initialYears[0]?.id||"",
   coming:d.coming||"new",previous:{school:"",location:"",level:"",section:"",yearLeft:"",...(d.previous||{})},
   applyingFor:{level:"",section:"",...(d.applyingFor||{})},notes:d.notes||"",
+  extra:Array.isArray(d.extra)?d.extra.map(x=>({...x})):[],
   parents:d.parents?.length?d.parents.map(p=>({...emptyParent("guardian"),...p})):[emptyParent("father"),emptyParent("mother")]});
  const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState("");
  const [newYear,setNewYear]=useState(null);
@@ -74,7 +77,7 @@ export default function ApplicationForm({api,client,years:initialYears,canAddYea
  async function save(e){
   e.preventDefault();setErr("");
   let dateOfBirth;try{dateOfBirth=dobValue();}catch(x){setErr(x.message);return;}
-  const details={coming:f.coming,previous:f.coming==="transfer"?f.previous:null,applyingFor:f.applyingFor,parents:f.parents,notes:f.notes};
+  const details={coming:f.coming,previous:f.coming==="transfer"?f.previous:null,applyingFor:f.applyingFor,parents:f.parents,notes:f.notes,extra:f.extra};
   setBusy("save");
   try{
    const base={firstName:f.firstName,lastName:f.lastName,dateOfBirth,yearId:f.yearId,details};
@@ -158,7 +161,18 @@ export default function ApplicationForm({api,client,years:initialYears,canAddYea
    <DocPicker docs={docs} setDocs={setDocs}/>
   </fieldset>
 
-  <fieldset><legend><b>6</b> Notes (optional)</legend>
+  <fieldset><legend><b>6</b> Additional information (optional)</legend>
+   <p className="af-hint">Add anything else the school asks for. Give it a name and write the answer, for example Religion: Catholic, Medical condition: asthma, Boarding: yes.</p>
+   <datalist id="af-extra">{EXTRA_IDEAS.map(x=><option key={x} value={x}/>)}</datalist>
+   {f.extra.map((x,i)=><div className="af-extra" key={i}>
+    <input className="input" list="af-extra" aria-label="Information name" maxLength={60} placeholder="Name, e.g. Religion" value={x.label} onChange={e=>set("extra",f.extra.map((y,j)=>j===i?{...y,label:e.target.value}:y))}/>
+    <input className="input" aria-label="Answer" maxLength={500} placeholder="Answer" value={x.value} onChange={e=>set("extra",f.extra.map((y,j)=>j===i?{...y,value:e.target.value}:y))}/>
+    <button type="button" className="af-x" aria-label="Remove this information" onClick={()=>set("extra",f.extra.filter((_,j)=>j!==i))}>✕</button>
+   </div>)}
+   {f.extra.length<12&&<button type="button" className="button secondary small" onClick={()=>set("extra",[...f.extra,{label:"",value:""}])}>+ Add information</button>}
+  </fieldset>
+
+  <fieldset><legend><b>7</b> Notes (optional)</legend>
    <textarea className="input" rows={3} maxLength={1000} placeholder="Anything the school should remember: health, boarding, how they heard of the school…" value={f.notes} onChange={e=>set("notes",e.target.value)}/>
   </fieldset>
 
@@ -206,10 +220,11 @@ export function ApplicationFile({code,client,api,application:a,yearName,canManag
   </div>
   <section><h4>Parents and guardians</h4>{(d.parents||[]).length?<ul className="af-people">{d.parents.map((p,i)=><li key={i}><b>{p.name}</b><span>{rel[p.relationship]||"Guardian"}</span>{p.phone&&<a href={"tel:"+p.phone}>{p.phone}</a>}{p.email&&<a href={"mailto:"+p.email}>{p.email}</a>}</li>)}</ul>:<p className="muted">None recorded yet.{canManage?" Use Edit details.":""}</p>}</section>
   <section><h4>Documents</h4>
-   {(d.documents||[]).length?<ul className="af-doclist">{d.documents.map(x=><li key={x.id}><button type="button" className="af-link" onClick={()=>openDoc(x)}>{x.name}</button><span>{kind[x.kind]||"Document"} · {kb(x.size)}</span>
+   {(d.documents||[]).length?<ul className="af-doclist">{d.documents.map(x=><li key={x.id}><button type="button" className="af-link" onClick={()=>openDoc(x)}>{x.label||x.name}</button><span>{kind[x.kind]||"Document"}{x.label?" · "+x.name:""} · {kb(x.size)}</span>
     {canManage&&<button type="button" className="button secondary small" disabled={!!busy} onClick={()=>remove(x)}>Remove</button>}</li>)}</ul>:<p className="muted">No documents attached yet.</p>}
    {canManage&&a.status!=="rejected"&&<><DocPicker docs={docs} setDocs={setDocs}/>{docs.length>0&&<button type="button" className="button small" disabled={!!busy} onClick={upload}>{busy||"Attach "+docs.length+" document"+(docs.length>1?"s":"")}</button>}</>}
   </section>
+  {(d.extra||[]).length>0&&<section><h4>Additional information</h4>{d.extra.map((x,i)=><Row key={i} k={x.label} v={x.value}/>)}</section>}
   {d.notes&&<section><h4>Notes</h4><p>{d.notes}</p></section>}
   {err&&<div className="notice error" role="alert">{err}</div>}{note&&<div className="notice ok" role="status">{note}</div>}
  </div>;
