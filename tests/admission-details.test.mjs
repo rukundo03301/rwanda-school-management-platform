@@ -31,7 +31,7 @@ test("rules: previous school name, parent with phone, parent name",()=>{
  assert.equal(cleanDetails({parents:[{name:"A",relationship:"hacker",phone:"0788000000"}]}).parents[0].relationship,"guardian");
 });
 test("documents: only PDF and photos, type must match, real bytes checked",()=>{
- assert.deepEqual(docInput({fileName:"report.pdf",mimeType:"application/pdf",size:1000,kind:"report"}),{name:"report.pdf",ext:"pdf",mime:"application/pdf",size:1000,kind:"report"});
+ assert.deepEqual(docInput({fileName:"report.pdf",mimeType:"application/pdf",size:1000,kind:"report"}),{name:"report.pdf",ext:"pdf",mime:"application/pdf",size:1000,kind:"report",label:""});
  assert.equal(docInput({fileName:"a.JPG",mimeType:"image/jpeg",size:5,kind:"weird"}).kind,"other");
  assert.throws(()=>docInput({fileName:"a.exe",mimeType:"application/x",size:5}));
  assert.throws(()=>docInput({fileName:"a.pdf",mimeType:"image/png",size:5}));
@@ -49,4 +49,16 @@ test("academic year names give school dates",()=>{
  assert.deepEqual(yearDates("2027/28"),{startsOn:"2027-09-01",endsOn:"2028-07-31"});
  assert.deepEqual(yearDates("2027"),{startsOn:"2027-01-01",endsOn:"2027-12-31"});
  assert.equal(yearDates("Next year"),null);
+});
+test("additional information: any name with its answer, empty rows skipped",()=>{
+ const d=cleanDetails({parents:[{name:"A",phone:"0788000000"}],extra:[{label:" Religion ",value:"Catholic"},{label:"",value:""},{label:"Medical condition",value:"Asthma"}]});
+ assert.deepEqual(d.extra,[{label:"Religion",value:"Catholic"},{label:"Medical condition",value:"Asthma"}]);
+ assert.throws(()=>cleanDetails({parents:[{name:"A",phone:"0788000000"}],extra:[{label:"",value:"x"}]}),/Give each additional information a name/);
+ assert.throws(()=>cleanDetails({parents:[{name:"A",phone:"0788000000"}],extra:[{label:"Religion",value:""}]}),/answer for Religion/);
+ assert.throws(()=>cleanDetails({parents:[{name:"A",phone:"0788000000"}],extra:Array.from({length:13},(_,i)=>({label:"L"+i,value:"v"}))}),/up to 12/);
+});
+test("documents can carry their own name, e.g. a bank statement",()=>{
+ assert.equal(docInput({fileName:"scan.pdf",mimeType:"application/pdf",size:10,kind:"statement",label:"  Bank   statement "}).label,"Bank statement");
+ assert.equal(docInput({fileName:"scan.pdf",mimeType:"application/pdf",size:10,kind:"statement"}).kind,"statement");
+ assert.throws(()=>docInput({fileName:"scan.pdf",mimeType:"application/pdf",size:10,label:"x".repeat(61)}));
 });
