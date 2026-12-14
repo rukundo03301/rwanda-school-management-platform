@@ -62,3 +62,7 @@ test("documents can carry their own name, e.g. a bank statement",()=>{
  assert.equal(docInput({fileName:"scan.pdf",mimeType:"application/pdf",size:10,kind:"statement"}).kind,"statement");
  assert.throws(()=>docInput({fileName:"scan.pdf",mimeType:"application/pdf",size:10,label:"x".repeat(61)}));
 });
+test("the student photo is a picture, never a PDF",()=>{
+ assert.equal(docInput({fileName:"student-photo.jpg",mimeType:"image/jpeg",size:10,kind:"photo"}).kind,"photo");
+ assert.throws(()=>docInput({fileName:"photo.pdf",mimeType:"application/pdf",size:10,kind:"photo"}),/must be a picture/);
+});
