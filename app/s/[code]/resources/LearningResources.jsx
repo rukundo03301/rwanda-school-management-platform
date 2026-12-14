@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
 import {browserSupabase} from "../../../../lib/client.js";
-const LEVEL={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
+const LEVEL={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
 const EMPTY={classId:"",subjectId:"",title:"",language:"English",objective:"",teacherSteps:"",studentSteps:"",materials:"",minutes:20};
 
 // The learning library for every school: activities built into the platform for the levels the
