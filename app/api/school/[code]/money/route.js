@@ -1,9 +1,9 @@
 import {schoolFinanceContext} from "../../../../../lib/school-fees.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
+import {isBuiltInType,customIdOf,customKey,cleanTypeName} from "../../../../../lib/expense-types.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const noStore={"Cache-Control":"no-store"};
-const EXPENSE_CATEGORIES=["food","utilities","fuel","vehicles","maintenance","supplies","rent","communication","other"];
 const METHODS=["mtn_momo","airtel_money","bank_transfer","cash","other"];
 const text=(v,max,min=0,label="text")=>{const t=typeof v==="string"?v.trim():"";if(t.length<min||t.length>max)throw new ApiError(400,"Please check the "+label);return t;};
 const rwf=(v,label,{min=1,max=1e12}={})=>{const n=Number(v);if(!Number.isInteger(n)||n<min||n>max)throw new ApiError(400,"Enter "+label+" as whole Rwandan francs");return n;};
@@ -35,12 +35,17 @@ export async function GET(request,{params}){
   const url=new URL(request.url);
   const from=/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("from")||"")?url.searchParams.get("from"):(ctx.year?.starts_on||new Date().getFullYear()+"-01-01");
   const to=/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("to")||"")?url.searchParams.get("to"):(ctx.year?.ends_on||new Date().getFullYear()+"-12-31");
-  const [expenses,pay,runs,payments,people]=await Promise.all([
+  if(from>to)throw new ApiError(400,"The start date must be before the end date");
+  if(Date.parse(to)-Date.parse(from)>6*366*864e5)throw new ApiError(400,"Choose a period of 6 years or less");
+  const [expenses,pay,runs,payments,people,customTypes,years,terms]=await Promise.all([
    checked(db.from("school_expenses").select("id,category,title,amount_rwf,spent_on,paid_to,method,reference,notes,status,recorded_by,decided_at,decision_note,created_at").eq("school_id",school.id).gte("spent_on",from).lte("spent_on",to).order("spent_on",{ascending:false}).limit(2000)),
    checked(db.from("school_staff_pay").select("auth_user_id,job_title,monthly_salary_rwf,pay_day,payment_method,active,updated_at").eq("school_id",school.id).limit(400)),
    checked(db.from("school_payroll_runs").select("id,period,status,total_rwf,created_at,approved_at,paid_at").eq("school_id",school.id).order("period",{ascending:false}).limit(60)),
    checked(db.from("school_fee_payments").select("amount_rwf,paid_on").eq("school_id",school.id).eq("status","posted").gte("paid_on",from).lte("paid_on",to).limit(20000)),
-   staffList(db,school)
+   staffList(db,school),
+   checked(db.from("school_expense_types").select("id,name,active").eq("school_id",school.id).order("name").limit(500)),
+   checked(db.from("school_academic_years").select("id,name,starts_on,ends_on,status").eq("school_id",school.id).order("starts_on",{ascending:false}).limit(20)),
+   checked(db.from("school_assessment_terms").select("academic_year_id,term_number,begins_on,ends_on").eq("school_id",school.id).order("begins_on",{ascending:false}).limit(60))
   ]);
   const runIds=runs.map(r=>r.id);
   const lines=runIds.length?await checked(db.from("school_payroll_lines").select("id,run_id,auth_user_id,name,job_title,base_rwf,bonus_rwf,deductions_rwf,net_rwf,note,checked_by,checked_at").eq("school_id",school.id).in("run_id",runIds).limit(10000)):[];
@@ -49,19 +54,19 @@ export async function GET(request,{params}){
   for(let d=new Date(from.slice(0,7)+"-01T00:00:00Z");d<=new Date(to+"T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+1))months.push(d.toISOString().slice(0,7));
   const pnl=months.map(m=>{
    const income=payments.filter(x=>monthOf(x.paid_on)===m).reduce((a,x)=>a+Number(x.amount_rwf),0);
-   const byCat={};for(const c of EXPENSE_CATEGORIES)byCat[c]=0;
-   for(const e of expenses)if(e.status==="approved"&&monthOf(e.spent_on)===m)byCat[e.category]+=Number(e.amount_rwf);
+   const byCat={};
+   for(const e of expenses)if(e.status==="approved"&&monthOf(e.spent_on)===m)byCat[e.category]=(byCat[e.category]||0)+Number(e.amount_rwf);
    const salaries=runs.filter(r=>r.status==="paid"&&r.period===m).reduce((a,r)=>a+Number(r.total_rwf),0);
    const costs=Object.values(byCat).reduce((a,b)=>a+b,0)+salaries;
    return {month:m,income,salaries,byCat,costs,profit:income-costs};
   });
   const sum=k=>pnl.reduce((a,r)=>a+r[k],0);
-  const catTotals={};for(const c of EXPENSE_CATEGORIES)catTotals[c]=pnl.reduce((a,r)=>a+r.byCat[c],0);
+  const catTotals={};for(const r of pnl)for(const [c,v] of Object.entries(r.byCat))catTotals[c]=(catTotals[c]||0)+v;
   const totals={income:sum("income"),salaries:sum("salaries"),costs:sum("costs"),profit:sum("profit"),byCat:catTotals};
   const payBy=new Map(pay.map(x=>[x.auth_user_id,x]));
   const names=new Map(people.map(x=>[x.id,x.name]));
   return Response.json({
-   school:{name:school.name},year:ctx.year,range:{from,to},can:p,
+   school:{name:school.name},year:ctx.year,range:{from,to},can:p,customTypes,periods:{years,terms},
    pnl,totals,
    expenses:expenses.map(e=>({...e,recordedByName:names.get(e.recorded_by)||""})),
    staff:people.map(s=>({...s,pay:payBy.get(s.id)||null})).sort((a,b)=>a.name.localeCompare(b.name)),
@@ -87,7 +92,12 @@ export async function POST(request,{params}){
   let result;
   if(action==="expense.add"){
    recorder();
-   const category=String(body.category||"");if(!EXPENSE_CATEGORIES.includes(category))throw new ApiError(400,"Choose what the money was spent on");
+   const category=String(body.category||"");
+   const customId=customIdOf(category);
+   if(customId){
+    const t=await checked(db.from("school_expense_types").select("id").eq("school_id",school.id).eq("id",customId).eq("active",true).maybeSingle());
+    if(!t)throw new ApiError(400,"This expense type was removed. Choose another one.");
+   }else if(!isBuiltInType(category))throw new ApiError(400,"Choose what the money was spent on");
    const method=METHODS.includes(body.method)?body.method:"cash";
    const row={school_id:school.id,category,title:text(body.title,160,2,"description"),amount_rwf:rwf(body.amount,"the amount"),spent_on:day(body.spentOn,"date"),
     paid_to:text(body.paidTo||"",160,0,"paid to"),method,reference:text(body.reference||"",120,0,"reference"),notes:text(body.notes||"",500,0,"notes"),
@@ -102,6 +112,25 @@ export async function POST(request,{params}){
     .eq("school_id",school.id).eq("id",id).eq("status","pending").select("id");
    if(up.error||!up.data?.length)throw new ApiError(409,"This expense was already decided");
    result={id,status:approve?"approved":"rejected"};
+  }else if(action==="expenseType.add"){
+   recorder();
+   const name=cleanTypeName(body.name);
+   if(!name)throw new ApiError(400,"Type a name of 2 to 60 letters, for example: Bread for students");
+   const same=await checked(db.from("school_expense_types").select("id,active").eq("school_id",school.id).ilike("name",name.replace(/[%_\\]/g,"\\$&")).limit(1));
+   if(same.length){
+    if(!same[0].active)await checked(db.from("school_expense_types").update({active:true}).eq("school_id",school.id).eq("id",same[0].id).select("id"));
+    result={id:same[0].id,key:customKey(same[0].id),name,existed:true};
+   }else{
+    const ins=await db.from("school_expense_types").insert({school_id:school.id,name,created_by:user.id}).select("id").single();
+    if(ins.error)throw new ApiError(400,"The expense type could not be saved");
+    result={id:ins.data.id,key:customKey(ins.data.id),name};
+   }
+  }else if(action==="expenseType.remove"){
+   ownerOnly();
+   const id=validateUuid(body.typeId,"expense type");
+   const r=await checked(db.from("school_expense_types").update({active:false}).eq("school_id",school.id).eq("id",id).select("id"));
+   if(!r.length)throw new ApiError(404,"Expense type not found");
+   result={id,removed:true};
   }else if(action==="expense.delete"){
    ownerOnly();
    const id=validateUuid(body.expenseId,"expense");
