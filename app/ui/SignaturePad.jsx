@@ -33,7 +33,10 @@ export default function SignaturePad({code,onClose,onSaved,onSubmit,heading,help
   while(x.measureText(t).width>W-40&&size>30){size-=4;x.font=size+"px UmurageSignature, cursive";}
   x.textBaseline="middle";x.textAlign="center";x.fillText(t,W/2,H/2+6);
  },[mode,typed]);
- useEffect(()=>{if(mode==="type")renderTyped();else clear();},[mode,typed,fontReady,renderTyped]);
+ // Typed mode redraws when the text or font changes. Draw mode only clears when the person switches
+ // to it, never when the saved name or the font finishes loading (that used to wipe a drawing on slow phones).
+ useEffect(()=>{if(mode==="type")renderTyped();},[mode,typed,fontReady,renderTyped]);
+ useEffect(()=>{if(mode==="draw"&&canvas.current)clear();},[mode]);
  const pos=e=>{const r=canvas.current.getBoundingClientRect();return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];};
  const down=e=>{if(mode!=="draw")return;e.preventDefault();canvas.current.setPointerCapture?.(e.pointerId);drawing.current=true;last.current=pos(e);};
  const move=e=>{if(!drawing.current)return;e.preventDefault();const p=pos(e),x=ctx();
