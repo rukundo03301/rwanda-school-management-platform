@@ -88,8 +88,8 @@ export default function SignaturePad({code,onClose,onSaved,onSubmit,heading,help
 // A signature as printed on a report: the saved image, name, title and when it was applied.
 export function SignatureLine({sig,role,emptyText}){
  const when=sig?.signed_at?new Date(sig.signed_at).toLocaleString("en-RW",{timeZone:"Africa/Kigali",year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
- return <div className={"sig-line"+(sig?" signed":"")}>
-  {sig?<><span className="sig-ok">✓ Signed</span><img src={sig.image} alt={"Signature of "+sig.name}/></>:<span className="sig-wait">{emptyText||"Not signed yet"}</span>}
-  <div className="sig-rule"><strong>{sig?.name||role}</strong><small>{sig?[sig.title||role,when].filter(Boolean).join(" · "):"Date: ________________"}</small></div>
+ return <div className={"sig-line"+(sig?(sig.preview?" preview":" signed"):"")}>
+  {sig?<>{sig.preview?<span className="sig-ok sig-prev">Preview</span>:<span className="sig-ok">✓ Signed</span>}<img src={sig.image} alt={"Signature of "+sig.name}/></>:<span className="sig-wait">{emptyText||"Not signed yet"}</span>}
+  <div className="sig-rule"><strong>{sig?.name||role}</strong><small>{sig?(sig.preview?[sig.title||role,sig.preview===true?"applied when signed":sig.preview].join(" · "):[sig.title||role,when].filter(Boolean).join(" · ")):"Date: ________________"}</small></div>
  </div>;
 }

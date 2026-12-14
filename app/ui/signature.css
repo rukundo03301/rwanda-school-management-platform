@@ -38,3 +38,5 @@
 .sig-rule strong{display:block;font-size:12px;color:#14213d}
 .sig-rule small{display:block;font-size:10px;color:#5b6b88;margin-top:1px}
 @media print{.sig-line{break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}.sig-modal,.sig-panel{display:none!important}}
+.sig-ok.sig-prev{color:#9a5b00;background:#fff3dc}
+.sig-line.preview{border-style:dashed}
