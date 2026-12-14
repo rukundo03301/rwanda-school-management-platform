@@ -154,8 +154,8 @@ export default function PublishedReportCard({code}){
     <div className="rep-section-heading"><h3>Curriculum-linked subject assessment</h3>
      <p>NESA guidance: End-of-unit 25% · Projects 25% · End-of-term 50%</p></div>
     <div className="rep-table-wrap"><table className="rep-grade-table">
-     <thead><tr><th>Subject</th><th>End-of-unit<br/>/ Max</th><th>Projects<br/>/ Max</th>
-      <th>End-of-term<br/>/ Max</th><th>Term total<br/>/ Max</th><th>Percent</th></tr></thead>
+     <thead><tr><th>Subject</th><th>End-of-unit<br/>/ Weight</th><th>Projects<br/>/ Weight</th>
+      <th>End-of-term<br/>/ Weight</th><th>Term total<br/>/ Weight</th><th>Percent</th></tr></thead>
      <tbody>{rows.map(row=>row.excluded_from_overall?<tr key={row.subject_id}><td>
        <strong>{row.subject_name}</strong><span>{row.subject_code} · LEGRA · {row.weekly_periods} periods/week</span>
       </td><td>{number(row.end_unit_avg)} / {number(row.maximum_marks)}</td>
