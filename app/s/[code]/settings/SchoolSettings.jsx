@@ -215,6 +215,7 @@ function Teachers({d,code,run,busy,call,load,setNote}){
    <button className="button secondary small" onClick={()=>setIssued(null)}>Done, I gave it to the teacher</button></section>}
   <section className="ds-panel"><h3>Choose what a teacher teaches</h3>
    <p className="muted">Pick the level, the class and the subject, then the teacher. The teacher then sees that course in My Courses.</p>
+   <p><a className="button secondary small" href={"/s/"+code+"/teachers"}>Open Teachers & Classes</a> <span className="muted">to give a class to another teacher, cover a teacher who is away, or answer class requests.</span></p>
    <LevelTabs levels={lv} value={level} onChange={l=>{setLevel(l);setA({...a,classId:"",subjectId:""});}}/>
    <form className="st-form" onSubmit={assign}>
     <label>Class<select className="input" required value={a.classId} onChange={e=>setA({...a,classId:e.target.value,subjectId:""})}><option value="">Choose a class</option>{classes.map(c=><option key={c.id} value={c.id}>{cname(c)}</option>)}</select></label>
