@@ -44,7 +44,7 @@
 .tc-badge.approved{background:#e6f6ef;color:#05603a}
 .tc-badge.declined,.tc-badge.cancelled{background:#f2f4f7;color:#667085}
 .tc-table{width:100%;border-collapse:collapse;font-size:14px}
-.tc-table td{border-top:1px solid #eef1f6;padding:7px 6px;vertical-align:top}
+.tc-table td{border-top:1px solid #eef1f6;padding:7px 6px;vertical-align:top;white-space:normal}
 .tc-table select{width:100%;border:1px solid #d5ddeb;border-radius:8px;padding:6px}
 .tc-covtab{table-layout:fixed}
 .tc-covtab td{overflow-wrap:anywhere}
