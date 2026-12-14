@@ -35,7 +35,7 @@ test("legacy formative and summative reports still print their total",()=>{
 });
 
 test("the printed report follows the RTB layout and families only see published terms",()=>{
- const ui=readFileSync(new URL("../app/ui/TvetReportTemplate.jsx",import.meta.url),"utf8");
+ const ui=readFileSync(new URL("../app/ui/TvetReportTemplate.jsx",import.meta.url),"utf8")+readFileSync(new URL("../lib/report-design.mjs",import.meta.url),"utf8");
  for(const s of ["LEARNER'S ASSESSMENT REPORT","COMPLEMENTARY MODULES","CORE MODULES","GENERAL MODULES","SPECIFIC MODULES","TERM {t}","ANNUAL","PERCENTAGE","POSITION","CONDUCT","CLASS TRAINER'S COMMENTS","Deliberation conditions","Abbreviations","SDMS ID No","Parent / Guardian"])assert.ok(ui.includes(s),s);
  const pub=readFileSync(new URL("../app/api/school/[code]/published-reports/route.js",import.meta.url),"utf8");
  assert.match(pub,/attachYearTerms\([^]*publishedOnly:true/);
