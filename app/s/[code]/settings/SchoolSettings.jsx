@@ -346,7 +346,7 @@ function Staff({d,code}){
    <div className="st-links">
     <a href={"/s/"+code+"/admin"}><b>Invite a principal or staff member</b><small>Send an invitation and choose what a principal is allowed to do</small></a>
     <a href={"/s/"+code+"/staff-logins"}><b>Staff and parent logins</b><small>Give a new first password to a school-issued login</small></a>
-    <a href={"/s/"+code+"/student-logins"}><b>Student logins</b><small>Create and reset student IDs and passwords</small></a>
+    <a href={"/s/"+code+"/admissions?tab=students"}><b>Student registration</b><small>Student IDs, photos and logins</small></a>
     <a href={"/s/"+code+"/fees"}><b>Finance permissions</b><small>Choose who can bill, record and approve payments (Fees and Payments page, Finance Permissions tab)</small></a>
     <a href={"/s/"+code+"/setup"}><b>School website and profile</b><small>Name, logo, contact details and the public school page</small></a>
    </div>
