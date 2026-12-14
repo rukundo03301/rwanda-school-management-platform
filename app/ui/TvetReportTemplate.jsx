@@ -30,7 +30,8 @@ export default function TvetReportTemplate({report,yearTerms,student,studentCode
  const count=a.rows.length+a.groups.length;
  const dense=count>30?" tvr-xdense":count>22?" tvr-dense":"";
  const T=[1,2,3];
- const cell=(r,t,k)=>t<=term?shown(r.terms[t]?.[k]):"";
+ // As on the RTB paper report: a term that has marks shows N/A for an FA, IA or CA not given.
+ const cell=(r,t,k)=>{if(t>term)return "";const c=r.terms[t];if(!c)return "";if(k!=="to"&&c[k]==null&&c.to!=null&&!c.legacy)return "N/A";return shown(c[k]);};
  const decision=DELIBERATION.find(([k])=>k===a.annual.deliberation)?.[1]||"";
  const rows=g=>g.rows.map(r=><tr key={g.key+r.code+r.name}>
   <td className="tvr-code">{r.code}</td><td className="tvr-name">{r.name}</td><td>{r.max}</td>
@@ -79,9 +80,9 @@ export default function TvetReportTemplate({report,yearTerms,student,studentCode
     {!a.rows.length&&<tr><td colSpan={19}>No modules recorded.</td></tr>}
    </tbody>
    <tfoot>
-    <tr><th colSpan={2}>TOTALS</th><th>{a.maxTotal||""}</th>
+    <tr><th colSpan={2}>TOTALS</th><th title="What the annual total is out of">{a.annual.max||""}</th>
      {T.map(t=>["fa","ia","ca","to"].map(k=><th key={t+k} className={k==="fa"?"tvr-sep":""}>{t<=term?one(a.terms[t][k]):""}</th>))}
-     <th className="tvr-sep">{one(a.annual.at)}</th><th colSpan={3}>{a.annual.at!=null?"of "+a.annual.max:""}</th></tr>
+     <th className="tvr-sep">{one(a.annual.at)}</th><th colSpan={3}></th></tr>
     <tr><th colSpan={3}>PERCENTAGE</th>{T.map(t=>span(t,pc(a.terms[t].pct),"tvr-big"))}<td colSpan={4} className="tvr-sep tvr-big">{pc(a.annual.pct)}</td></tr>
     <tr><th colSpan={3}>POSITION</th>{T.map(t=>span(t,a.terms[t].position))}<td colSpan={4} className="tvr-sep">{a.annual.position}</td></tr>
     <tr><th colSpan={3}>CONDUCT</th>{T.map(t=>span(t,a.terms[t].conduct!=null?a.terms[t].conduct+" / 40":""))}<td colSpan={4} className="tvr-sep">{a.annual.conduct!=null?a.annual.conduct+" / 40":""}</td></tr>
@@ -95,7 +96,7 @@ export default function TvetReportTemplate({report,yearTerms,student,studentCode
     <li>A module marked NYC must be reassessed before promotion.</li></ol></div>
    <div><b>Decision</b><p className="tvr-dec">{decision||(term<3?"Given after Term 3":"—")}</p>
     <p>{a.annual.competent} of {a.annual.modules} modules competent</p></div>
-   <div><b>Abbreviations</b><p>FA: Formative Assessment · IA: Integrated Assessment · CA: Comprehensive Assessment · TO: Term total · AT: Annual total · Rk: Rank · Dc: Decision · C: Competent · NYC: Not Yet Competent</p></div>
+   <div><b>Abbreviations</b><p>FA: Formative Assessment · IA: Integrated Assessment · CA: Comprehensive Assessment (each out of Max) · TO: Total marks · N/A: not given · AT: Annual total · Rk: Rank · Dc: Decision · C: Competent · NYC: Not Yet Competent</p></div>
   </section>
   <section className="tvr-sigs" aria-label="Signatures">
    <SignatureLine sig={report?.teacher_signature} role="Class trainer" emptyText="Signed when the trainer submits"/>
