@@ -1,6 +1,8 @@
 import {classroomContext,requiredSchoolId} from "../../../../../lib/school-classroom.mjs";
 import {syncTeacherCovers} from "../../../../../lib/school-admin.mjs";
 import {ApiError,checked,jsonError} from "../../../../../lib/platform-server.js";
+import {createViewAsPass,viewableTeacher} from "../../../../../lib/view-as.mjs";
+import {schoolWorkspacePath} from "../../../../../lib/school-roles.mjs";
 import {AWAY_REASONS,REMOVE_REASONS,kigaliToday,addDays,checkCoverDates,isIsoDate} from "../../../../../lib/teacher-cover.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -12,7 +14,7 @@ const ids=(v,label)=>{if(!Array.isArray(v)||!v.length||v.length>30)throw new Api
 async function people(db,list){
  const out=await Promise.all([...new Set(list.filter(Boolean))].map(async id=>{
   const {data}=await db.auth.admin.getUserById(id);const u=data?.user;const m=u?.user_metadata||{};
-  return {id,name:String(m.display_name||m.full_name||"").trim()||u?.email||"Teacher",email:u?.email||""};
+  return {id,name:String(m.display_name||m.full_name||"").trim()||u?.email||"Teacher",email:u?.email||"",lastSignIn:u?.last_sign_in_at||null};
  }));
  return out.sort((a,b)=>a.name.localeCompare(b.name));
 }
@@ -73,8 +75,24 @@ export async function GET(request,{params}){
    taken=(await checked(db.from("school_teacher_assignments").select("class_id,subject_id").eq("school_id",school.id).eq("active",true).neq("teacher_id",actorId).limit(5000)))
     .map(a=>a.class_id+"#"+a.subject_id);
   }
+  // For the owner and principal: what each teacher is doing this year (report cards and homework).
+  let activity={};
+  if(role.manager&&cat.year&&teacherSet.size){
+   const tids=[...teacherSet];
+   const [reps,hw]=await Promise.all([
+    checked(db.from("school_term_reports").select("drafted_by,status,updated_at").eq("school_id",school.id).eq("academic_year_id",cat.year.id).in("drafted_by",tids).limit(10000)),
+    checked(db.from("school_homework").select("teacher_id,status,created_at").eq("school_id",school.id).in("teacher_id",tids).in("class_id",[...classIds].length?[...classIds]:["00000000-0000-0000-0000-000000000000"]).limit(10000))]);
+   const since=Date.now()-30*86400000;
+   for(const id of tids){
+    const r=reps.filter(x=>x.drafted_by===id),h=hw.filter(x=>x.teacher_id===id);
+    const by=s=>r.filter(x=>x.status===s).length;
+    const last=[...r.map(x=>x.updated_at),...h.map(x=>x.created_at)].filter(Boolean).sort().pop()||null;
+    activity[id]={reports:{draft:by("draft")+by("returned"),waiting:by("submitted")+by("reviewed"),approved:by("approved"),published:by("published")},
+     homework:{total:h.length,last30:h.filter(x=>Date.parse(x.created_at)>=since).length},lastWork:last};
+   }
+  }
   return Response.json({
-   school:{name:school.name,code:school.school_code},today,
+   school:{name:school.name,code:school.school_code},today,activity,
    actor:{id:actorId,manager:role.manager,teacher:role.teacher,owner:role.owner},
    year:cat.year,classes:cat.classes,subjects:cat.subjects,classSubjects:cat.maps,
    teachers,others,assignments:rows,absences,requests,taken,
@@ -104,6 +122,20 @@ export async function POST(request,{params}){
    return rpc("school_assign_teacher",{p_school_id:school.id,p_teacher:teacherId,p_class:classId,p_subject:subjectId,p_actor:actorId});
   };
   let result={};
+
+  // The owner or principal opens a teacher's workspace to see exactly what they see. View only:
+  // every change is refused, and the teacher's e-signature and sign-in details stay private.
+  if(action==="viewAs"){
+   manager();
+   const teacherId=requiredSchoolId(body.teacherId,"teacher");
+   if(!(await viewableTeacher(db,school.id,teacherId)))throw new ApiError(400,"You can only view the accounts of this school's teachers");
+   const {data}=await db.auth.admin.getUserById(teacherId);
+   const meta=data?.user?.user_metadata||{};
+   const name=String(meta.display_name||meta.full_name||data?.user?.email||"Teacher").slice(0,80);
+   const pass=createViewAsPass({ownerId:actorId,userId:teacherId,schoolCode:school.school_code,role:"teacher",name,kind:"school"});
+   await audit(db,school,actorId,"teacher.viewed_as",teacherId,{});
+   return Response.json({ok:true,result:{...pass,name,role:"teacher",path:schoolWorkspacePath(school.school_code,"teacher"),back:"/s/"+school.school_code+"/teachers"}},{headers:noStore});
+  }
 
   if(action==="assign"){
    manager();
