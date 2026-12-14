@@ -5,7 +5,7 @@ import {browserSupabase} from "../../../../lib/client.js";
 import {SCHOOL_ADMIN_ACTIONS} from "../../../../lib/school-admin-permissions.mjs";
 import {ADMISSIONS_ACTIONS} from "../../../../lib/school-admissions-permissions.mjs";
 import {BASE_ROLES,POSITION_CATALOG,REPORT_WORKFLOW,roleLabel} from "../../../../lib/school-custom-roles.mjs";
-const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
+const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
 
 const SECTIONS=[
  {id:"overview",name:"Overview",icon:"◫"},
