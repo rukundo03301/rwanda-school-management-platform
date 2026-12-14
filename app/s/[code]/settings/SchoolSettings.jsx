@@ -6,15 +6,15 @@ import {browserSupabase} from "../../../../lib/client.js";
 import {Icon} from "../../../ui/DashboardShell.jsx";
 import "./settings.css";
 
-export const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary (O and A level)",tvet:"TVET",university:"University / College"};
-const LEVEL_SHORT={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
+export const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary (O and A level)",tvet:"TSS",university:"University / College"};
+const LEVEL_SHORT={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
 const LEVEL_EXAMPLE={nursery:"Nursery 1",primary:"Primary 4",secondary:"Senior 2",tvet:"Level 3 Plumbing",university:"Year 1 Business"};
 const ALL_LEVELS=["nursery","primary","secondary","tvet","university"];
 const CATEGORY={tuition:"Tuition",registration:"Registration",boarding:"Boarding",transport:"Transport",meals:"Meals",examination:"Examination",other:"Other"};
 const rwf=v=>Number(v||0).toLocaleString("en-US")+" RWF";
 const day=d=>d?new Date(d+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"";
 const SECTIONS=[
- ["levels","School levels","Which levels your school teaches: nursery, primary, secondary, TVET, university","building"],
+ ["levels","School levels","Which levels your school teaches: nursery, primary, secondary, TSS, university","building"],
  ["years","Academic years","The school calendar and which year is running now","calendar"],
  ["classes","Classes","Every class in each level, with how many students are in it","users"],
  ["courses","Subjects and courses","Your subjects, and which subjects each class studies","book"],
