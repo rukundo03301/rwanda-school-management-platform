@@ -132,6 +132,44 @@ export async function GET(request,{params}){
    for(const m of maint)add("maint:"+m.id,m.priority==="urgent"?"Urgent maintenance":"Maintenance request",m.title,base+"operations?tab=maintenance&request="+m.id,m.created_at,m.priority==="urgent"?"red":"orange");
   }
 
+  // Teachers & Classes: new covers and answers to class requests for teachers; requests waiting for leaders.
+  try{
+   const label=async rows=>{
+    const cids=[...new Set(rows.map(r=>r.class_id))],sids=[...new Set(rows.flatMap(r=>r.subject_ids||[r.subject_id]).filter(Boolean))];
+    const [cl,su]=await Promise.all([cids.length?checked(db.from("school_classes").select("id,name,section").eq("school_id",school.id).in("id",cids)):[],
+     sids.length?checked(db.from("school_subjects").select("id,name").eq("school_id",school.id).in("id",sids)):[]]);
+    return {c:new Map(cl.map(c=>[c.id,c.name+(c.section?" "+c.section:"")])),s:new Map(su.map(x=>[x.id,x.name]))};
+   };
+   const week=new Date(Date.now()-7*86400000).toISOString();
+   if(ctx.teacher){
+    const today=new Date(Date.now()+2*3600000).toISOString().slice(0,10);
+    const covers=await checked(db.from("school_teacher_assignments").select("class_id,subject_id,starts_on,ends_on,assigned_at")
+     .eq("school_id",school.id).eq("teacher_id",user.id).eq("kind","cover").is("ended_at",null).gte("ends_on",today).gte("assigned_at",week).limit(20));
+    const answered=await checked(db.from("school_teacher_class_requests").select("id,class_id,subject_ids,status,decided_at,decision_note")
+     .eq("school_id",school.id).eq("teacher_id",user.id).in("status",["approved","declined"]).gte("decided_at",week).limit(20));
+    const n=await label([...covers,...answered]);
+    const day=d=>new Date(d+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
+    for(const c of covers)add("cover:"+c.class_id+":"+c.subject_id+":"+c.starts_on,"You are covering a class",
+     (n.c.get(c.class_id)||"Class")+" · "+(n.s.get(c.subject_id)||"Subject")+" until "+day(c.ends_on),base+"teachers",c.assigned_at,"orange");
+    for(const r of answered)add("treq:"+r.id,"Class request "+r.status,(n.c.get(r.class_id)||"Class")+(r.decision_note?": "+r.decision_note:""),base+"teachers",r.decided_at,r.status==="approved"?"green":"red");
+   }
+   let lead=ctx.owner;
+   if(!lead&&ctx.admin)lead=((await checked(db.from("school_admin_permissions").select("permissions").eq("school_id",school.id)
+    .eq("auth_user_id",user.id).maybeSingle()))?.permissions||[]).includes("academics.manage");
+   if(lead){
+    const waiting=await checked(db.from("school_teacher_class_requests").select("id,teacher_id,class_id,subject_ids,created_at")
+     .eq("school_id",school.id).eq("status","pending").order("created_at",{ascending:false}).limit(15));
+    if(waiting.length){
+     const n=await label(waiting);
+     const who=new Map(await Promise.all([...new Set(waiting.map(r=>r.teacher_id))].map(async id=>{
+      const {data}=await db.auth.admin.getUserById(id);const m=data?.user?.user_metadata||{};
+      return [id,String(m.display_name||m.full_name||data?.user?.email||"A teacher").trim()];})));
+     for(const r of waiting)add("treq:"+r.id,"Class request to decide",(who.get(r.teacher_id)||"A teacher")+" asks for "+(n.c.get(r.class_id)||"a class"),
+      base+"teachers?tab=requests",r.created_at,"orange");
+    }
+   }
+  }catch{}
+
   items.sort((a,b)=>String(b.at||"").localeCompare(String(a.at||"")));
   return Response.json({items:items.slice(0,40),total:items.length},{headers});
  }catch(e){return jsonError(e);}
