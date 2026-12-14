@@ -140,7 +140,7 @@ function Expenses({d,run,busy,typeOf,period}){
      {custom.length>0&&<optgroup label="Your own types">{custom.map(x=><option key={x.id} value={"custom:"+x.id}>{x.name}</option>)}</optgroup>}
      <option value="__new">+ Add your own type…</option></select></label>
     {newType!==null&&<div className="mn-newtype"><label>Name of the new expense type<input className="input" autoFocus maxLength={60} placeholder="Example: Bread for students" value={newType} onChange={e=>setNewType(e.target.value)}/></label>
-     <div className="mn-actions"><button type="button" className="button small" disabled={busy||newType.trim().length<2} onClick={async()=>{const j=await run({action:"expenseType.add",name:newType},x=>"\""+x.name+"\" added to the list.");if(j){setF(v=>({...v,category:j.key}));setNewType(null);}}}>Add type</button>
+     <div className="mn-actions"><button type="button" className="button small" disabled={busy||newType.trim().length<2} onClick={async()=>{const j=await run({action:"expenseType.add",name:newType},x=>"\""+x.result.name+"\" added to the list and chosen.");if(j){setF(v=>({...v,category:j.result.key}));setNewType(null);}}}>Add type</button>
      <button type="button" className="button secondary small" onClick={()=>setNewType(null)}>Cancel</button></div></div>}
     <label>Description<input className="input" required minLength={2} maxLength={160} placeholder="Example: Maize flour 50 kg, REG electricity November" value={f.title} onChange={e=>setF({...f,title:e.target.value})}/></label>
     <label>Amount (RWF)<input className="input" required type="number" min={1} step={1} value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/></label>
