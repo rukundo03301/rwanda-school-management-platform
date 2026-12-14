@@ -222,7 +222,7 @@ function RecordPayment({s,bills,start,api,reload,setNote,onDone}){
 }
 
 // Shrinks a chosen or camera photo in the browser first, so even big phone pictures upload quickly.
-function shrink(file){return new Promise((ok,bad)=>{
+export function shrink(file){return new Promise((ok,bad)=>{
  const url=URL.createObjectURL(file),img=new Image();
  img.onload=()=>{const k=Math.min(1,1400/Math.max(img.width,img.height));const c=document.createElement("canvas");
   c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
