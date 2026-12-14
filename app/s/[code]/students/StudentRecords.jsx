@@ -12,7 +12,7 @@ const dmy=v=>{const [y,m,d]=String(v||"").slice(0,10).split("-");return y&&m&&d?
 // Student Records: every pupil's school fees and the school checklist (uniform, card, exam papers...)
 // on one page. The list shows who is complete; opening a pupil shows everything about them.
 const CAT={uniform:["Uniform","#7c3aed"],card:["Student card","#0891b2"],materials:["Books and materials","#0d9488"],exam:["Exam papers","#c2410c"],fees:["Other payment","#15803d"],other:["Other","#64748b"]};
-const LEVEL={all:"All levels",nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TVET",university:"University"};
+const LEVEL={all:"All levels",nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
 const STATUS={done:["Done","ok"],missing:["Missing","miss"],waived:["Not needed","na"]};
 const rwf=v=>Number(v||0).toLocaleString("en-US")+" RWF";
 
