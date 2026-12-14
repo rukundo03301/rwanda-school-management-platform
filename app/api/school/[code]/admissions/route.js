@@ -62,7 +62,7 @@ export async function GET(request,{params}){
         "id,application_code,first_name,last_name,date_of_birth,academic_year_id,status,submitted_at,reviewed_at,details"
       ).eq("school_id",school.id).order("submitted_at",{ascending:false}).limit(250)),
       checked(db.from("school_students").select(
-        "id,student_code,first_name,last_name,date_of_birth,status,created_at"
+        "id,student_code,first_name,last_name,date_of_birth,status,created_at,source_application_id"
       ).eq("school_id",school.id).order("student_code",{ascending:false}).limit(250)),
       checked(db.from("school_student_enrollments").select(
         "id,student_id,academic_year_id,class_id,status,enrolled_at"
@@ -74,6 +74,13 @@ export async function GET(request,{params}){
         "id,academic_year_id,name,level,section,capacity,status"
       ).eq("school_id",school.id).order("name",{ascending:true}).limit(250))
     ]);
+  }
+  if(result.students.length){
+    // Login status for the Student Registry (the official registration page).
+    const ids=result.students.map(s=>s.id);
+    const accounts=await checked(db.from("school_student_accounts").select("student_id,active").eq("school_id",school.id).in("student_id",ids));
+    const by=new Map(accounts.map(a=>[a.student_id,a.active]));
+    result.students=result.students.map(s=>({...s,login:by.has(s.id)?(by.get(s.id)?"active":"off"):"none"}));
   }
   if(admissionCan(actor,"guardians.manage")){
     [result.guardianInvites,result.guardianLinks]=await Promise.all([
