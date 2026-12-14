@@ -57,7 +57,8 @@ export default function PortalFrame({code,children}){
    <a className="button" href={"/s/"+code+"/"+(HOME[role]||"portal")}>Go to my dashboard</a></section>:children}</div></DashboardShell>;
 }
 const VA_LABEL={school_owner:"School owner",school_admin:"Administrator",teacher:"Teacher",staff:"Staff",parent:"Parent",student:"Student"};
-function leaveViewAs(code){endViewAs(code);try{window.close();}catch{}setTimeout(()=>window.location.assign("/platform"),150);}
+function leaveViewAs(code){const back=readViewAs(code)?.back;endViewAs(code);try{window.close();}catch{}
+ setTimeout(()=>window.location.assign(back&&String(back).startsWith("/s/"+code+"/")?back:"/platform"),150);}
 function ViewAsBar({va,code}){
  return <div role="status" style={{position:"sticky",top:0,zIndex:1000,display:"flex",gap:12,alignItems:"center",justifyContent:"center",flexWrap:"wrap",
   padding:"8px 14px",background:"#7c2d12",color:"#fff",fontSize:14,fontWeight:600}}>
