@@ -18,7 +18,7 @@
 .af-x{border:0;background:#fde8e8;color:#b42318;border-radius:8px;height:34px;cursor:pointer}
 .af-hint{margin:0;color:#5b6b88;font-size:13px}
 .af-docs{display:grid;gap:8px}
-.af-drop{border:1.5px dashed #9fb3d6;border-radius:12px;padding:14px;background:#fff;cursor:pointer;text-align:center}
+.af-drop{display:flex;flex-direction:column;gap:4px;border:1.5px dashed #9fb3d6;border-radius:12px;padding:14px;background:#fff;cursor:pointer;text-align:center;font-size:13px}
 .af-drop input{display:none}
 .af-drop strong{color:#1d4ed8}
 .af-drop span{font-weight:500;color:#5b6b88}
