@@ -35,7 +35,7 @@ export default function ReportDesign({data,call,reload,setNote}){
    <h2>Top of the report</h2>
    <div className="rem-resource-toolbar">
     {field("First line","countryLine",80)}{field("Second line","ministryLine",80)}{field("Report title","reportTitle",80)}
-    {field("Qualification word","qualification",40,"Printed as \""+clean.qualification+" Level 5\"")}{field("Sector","sector",60,"Printed when a class has no sector of its own")}
+    {field("Qualification word","qualification",40,"Used only when a class has no trade. With a trade it prints like \"FBO Level 5\"")}{field("Sector","sector",60,"Printed when a class has no sector of its own")}
    </div>
   </div>
   <div className="rem-resource-card">
