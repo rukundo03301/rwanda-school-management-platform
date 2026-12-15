@@ -67,7 +67,7 @@ export default function TvetReportTemplate({report,yearTerms,student,studentCode
   </header>
   <h1 className="tvr-h1">{D.reportTitle}</h1>
   <div className="tvr-meta">
-   <span>QUALIFICATION TITLE: <b>{lvl?D.qualification+" Level "+lvl:D.qualification}</b></span><span>TRADE: <b>{trd||"—"}</b></span>
+   <span>QUALIFICATION TITLE: <b>{lvl?(trd||D.qualification)+" Level "+lvl:(trd||D.qualification)}</b></span><span>TRADE: <b>{trd||"—"}</b></span>
    <span>RQF LEVEL: <b>{lvl||"—"}</b></span><span>SECTOR: <b>{sector||D.sector||"—"}</b></span>
   </div>
   <table className="tvr-grid">
