@@ -30,7 +30,7 @@ export default function ReportDesign({data,call,reload,setNote}){
    teacher_comment:"Sample comment: a good term."};},[mods,clean]);
  const field=(label,k,max,help)=><label>{label}<input {...inp} maxLength={max} value={d[k]??""} placeholder={String(DEFAULT_DESIGN[k]??"")} onChange={e=>set(k,e.target.value)}/>{help&&<small>{help}</small>}</label>;
  return <section>
-  <p>Change anything printed on your school's learner's assessment report. Leave a box empty to use the official wording. Percentages, totals and positions are always worked out from the marks.</p>
+  <p>Change anything printed on your school's learner's assessment report. This is the starting point for every class. Each class can then have its own modules, Weights and title: open Write reports, choose the class, then Report template of this class. Leave a box empty to use the official wording. Percentages, totals and positions are always worked out from the marks.</p>
   <div className="rem-resource-card">
    <h2>Top of the report</h2>
    <div className="rem-resource-toolbar">

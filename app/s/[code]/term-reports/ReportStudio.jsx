@@ -17,7 +17,7 @@ const merge=(rows,updates,locked)=>{const next={...rows};for(const [id,up] of Ob
 // Report Studio: the whole class on one marks grid. Teachers type, paste from Excel or upload the
 // CSV template, pull marks from homework and assessments, preview and download each report, and
 // generate every report at once, signed and sent for review.
-export default function ReportStudio({data,cv,classId,term,level,call,reload,setNote,needSignature,blankContent,mySig}){
+export default function ReportStudio({data,cv,classId,term,level,call,reload,setNote,needSignature,blankContent,mySig,onDirty}){
  const subjects=level==="tvet"&&cv.modules?.length?cv.modules:cv.subjects;
  const byId=useMemo(()=>new Map(cv.students.map(s=>[s.id,s])),[cv]);
  const [setup,setSetup]=useState({mode:"all",count:10,picked:[],source:"saved"});
@@ -36,12 +36,15 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
  const [busy,setBusy]=useState("");
  const fileRef=useRef(null);
  const className=cv.name||data.classes.find(c=>c.id===classId)?.name||"Class";
- // The school's report design: pass lines for the automatic decision and each module's starting Max.
- const design=data.design;
+ // The school's report design with this class's template on top: pass lines for the automatic decision and each module's starting Max.
+ const design=cv.design||data.design;
  const passLine=cat=>design?.passLines?.[cat]??PASS_LINE[cat]??70;
- const designMaxes=()=>level==="tvet"?Object.fromEntries(subjects.map(s=>[s.code||s.name,maxFor(design,s.code)])):{};
+ const designMaxes=()=>level==="tvet"?Object.fromEntries(subjects.map(s=>[s.code||s.name,s.max||maxFor(design,s.code)])):{};
 
- const columns=useMemo(()=>studioColumns(level,subjects,maxes),[level,subjects,maxes]);
+ // Only the FA, IA and CA this class uses; a column that already has marks always shows.
+ const uses=useMemo(()=>["fa","ia","ca"].filter(f=>(design?.uses||["fa","ia","ca"]).includes(f)||Object.values(rows).some(r=>Object.entries(r.marks).some(([k,v])=>k.endsWith("|"+f)&&v!==""&&v!=null))),[design,rows]);
+ const columns=useMemo(()=>studioColumns(level,subjects,maxes,uses),[level,subjects,maxes,uses.join()]);
+ useEffect(()=>()=>onDirty?.(false),[]);
  const visible=focus?columns.filter(c=>c.subject===focus):columns;
  const list=ids.map(id=>rows[id]).filter(Boolean);
  const rank=useMemo(()=>rankRows(list,columns),[list,columns]);
@@ -73,14 +76,14 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
   setBusy("Pulling marks");let next={...current},nextMax={...maxes},filled=0,done=0;
   try{for(const id of target){const row=next[id];if(!row||row.locked)continue;
    const r=(await call({action:"marks",classId,studentId:id,term})).result;
-   const base=contentFromRow(level,baseContent(id),row,studioColumns(level,subjects,nextMax),null,()=>101);
+   const base=contentFromRow(level,baseContent(id),row,studioColumns(level,subjects,nextMax,uses),null,()=>101);
    if(level==="tvet")base.modules=base.modules.map(m=>({...m,competence:baseContent(id).modules?.find(x=>(x.code||x.name)===(m.code||m.name))?.competence||""}));
    const out=applyMarkSources(level,base,r.subjects,r.summary);filled+=out.filled.length;done++;
    const got=rowFromReport(level,byId.get(id),{content:out.content});
    next[id]={...row,marks:{...got.marks,...Object.fromEntries(Object.entries(row.marks).filter(([,v])=>v!==""))}};
    if(level==="tvet")for(const m of out.content.modules||[])if(m.max&&(nextMax[m.code||m.name]==null||Number(nextMax[m.code||m.name])===100))nextMax[m.code||m.name]=m.max;
    setBusy("Pulling marks ("+done+" of "+target.length+")");}
-   setRows(next);setMaxes(nextMax);
+   setRows(next);setMaxes(nextMax);if(filled)onDirty?.(true);
    setNote(filled?"Filled "+filled+" empty cells from graded homework, quizzes and assessment marks. Check them, then save.":"No graded homework, quizzes or assessment marks were found for the empty cells.");}
   catch(e){setNote(e.message);}finally{setBusy("");}
  };
@@ -90,14 +93,14 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
   const hasHeader=/student id|student name|teacher comment/.test(head)||columns.some(c=>head.includes(c.header.toLowerCase()));
   const editable=list.filter(r=>!r.locked);
   const out=hasHeader?importTable(matrix,columns,list):pasteBlock(matrix,visible,editable,from?.r??0,from?.c??0);
-  const locked=[];setRows(merge(rows,out.updates,locked));
+  const locked=[];onDirty?.(true);setRows(merge(rows,out.updates,locked));
   const msgs=[...out.problems,...(locked.length?["Already submitted, not changed: "+locked.join(", ")+"."]:[])];
   setProblems(msgs);const n=Object.values(out.updates).reduce((a,u)=>a+Object.keys(u.marks).length+(u.comment?1:0),0);
   setNote(n?"Added "+n+(n===1?" value":" values")+(msgs.length?". Some rows need attention, see the list above the grid.":"."):"Nothing was added. Check the list above the grid.");
  };
  const onCellPaste=(e,r,c)=>{const text=e.clipboardData.getData("text");if(!/[\t\n]/.test(text.trim()))return;e.preventDefault();applyTable(parseTable(text),{r,c});};
- const setMark=(id,col,v)=>setRows(rs=>({...rs,[id]:{...rs[id],marks:{...rs[id].marks,[col]:v}}}));
- const setComment=(id,v)=>setRows(rs=>({...rs,[id]:{...rs[id],comment:v}}));
+ const setMark=(id,col,v)=>{if(v!==rows[id]?.marks?.[col])onDirty?.(true);setRows(rs=>({...rs,[id]:{...rs[id],marks:{...rs[id].marks,[col]:v}}}));};
+ const setComment=(id,v)=>{onDirty?.(true);setRows(rs=>({...rs,[id]:{...rs[id],comment:v}}));};
 
  const downloadTemplate=()=>{const blob=new Blob([templateCsv(columns,list)],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download=(className+" Term "+term+" marks.csv").replace(/[^\w .-]+/g,"");a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);};
@@ -115,7 +118,7 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
   const errors={},ready=[],drafts=[];
   for(const it of items){const p=contentProblems(level,it.content,design);if(p.length){errors[it.studentId]=p.slice(0,3).join(" ");continue;}
    if(!submit){drafts.push(it);continue;}
-   const miss=missingForSubmit(level,cleanContent(level,it.content,[],design));
+   const miss=missingForSubmit(level,cleanContent(level,it.content,[],design),design);
    if(miss.length||String(it.teacherComment).trim().length<5){errors[it.studentId]=(miss.length?"Missing: "+miss.slice(0,4).join(", "):"Write a comment of at least 5 letters")+". Saved as draft.";drafts.push(it);}
    else ready.push(it);}
   setBusy(submit?"Generating and signing reports":"Saving drafts");
@@ -124,7 +127,7 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
    for(let i=0;i<drafts.length;i+=40)res.push(...(await call({action:"saveMany",classId,term,items:drafts.slice(i,i+40)})).result.results);
    for(let i=0;i<ready.length;i+=40)res.push(...(await call({action:"saveMany",classId,term,submit:true,items:ready.slice(i,i+40)})).result.results);
    for(const r of res)if(!r.ok)errors[r.studentId]=r.error;
-   setRowErrors(errors);await reload();
+   setRowErrors(errors);if(!Object.keys(errors).length&&target.length===ids.filter(id=>!rows[id].locked).length)onDirty?.(false);await reload();
    const sent=res.filter(r=>r.ok&&r.status==="submitted").length,kept=res.filter(r=>r.ok&&r.status!=="submitted").length;
    setNote(submit?sent+(sent===1?" report":" reports")+" signed by you and sent to the head of school for review and signature."+(kept?" "+kept+" kept as drafts because marks or comments are missing.":"")+(Object.keys(errors).length?" See the rows marked in red.":"")
     :kept+(kept===1?" draft saved.":" drafts saved.")+(Object.keys(errors).length?" Some rows need fixing, marked in red.":""));

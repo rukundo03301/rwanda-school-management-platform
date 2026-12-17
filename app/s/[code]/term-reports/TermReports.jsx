@@ -11,6 +11,8 @@ import {reportHelp} from "../../../../lib/report-help.mjs";
 import {studioLevels} from "../../../../lib/report-studio.mjs";
 import SignaturePad from "../../../ui/SignaturePad.jsx";
 import ReportDesign from "./ReportDesign.jsx";
+import ClassTemplate from "./ClassTemplate.jsx";
+import {removeForLearner} from "../../../../lib/report-class-template.mjs";
 import {maxFor} from "../../../../lib/report-design.mjs";
 import "../../../ui/signature.css";
 const LEVEL={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
@@ -22,7 +24,7 @@ function blankContent(level,subjects,design){
  if(level==="nursery")return {areas:Object.fromEntries(NURSERY_AREAS.map(([k])=>[k,{descriptor:"",summary:""}])),attendance:{}};
  if(level==="primary")return {subjects:subjects.map(name=>({name,continuous:"",exam:"",comment:""})),conduct:"",attendance:{}};
  if(level==="secondary")return {assessmentScheme:"nesa_25_25_50",subjects:subjects.map(name=>({name,unit:"",project:"",end_term:"",comment:""})),conduct:"",attendance:{}};
- if(level==="tvet")return {modules:subjects.map(x=>{const name=typeof x==="string"?x:x.name,code=typeof x==="string"?"":(x.code||"");return {code,name,category:categoryFor(code),max:maxFor(design,code),fa:"",ia:"",ca:"",competence:"",comment:""};}),conduct:"",conductMarks:"",classPosition:"",annualPosition:"",deliberation:"",attendance:{}};
+ if(level==="tvet")return {modules:subjects.map(x=>{const name=typeof x==="string"?x:x.name,code=typeof x==="string"?"":(x.code||"");return {code,name,category:x.category||categoryFor(code),max:x.max||maxFor(design,code),fa:"",ia:"",ca:"",competence:"",comment:""};}),conduct:"",conductMarks:"",classPosition:"",annualPosition:"",deliberation:"",attendance:{}};
  return {courses:subjects.map(name=>({code:"",name,credits:"",mark:""})),attendance:{}};
 }
 
@@ -47,7 +49,9 @@ function CommentPicker({pct,onPick,label="Pick a ready comment"}){
 }
 
 function ReportForm({level,content,setContent,design}){
- const pl=design?.passLines||{specific:70,general:50,complementary:50},auto=design?.autoPositions!==false;
+ const pl=design?.passLines||{specific:70,general:50,complementary:50},auto=design?.autoPositions!==false,uses=design?.uses||["fa","ia","ca"];
+ // FA, IA and CA columns follow the class template; one that already has marks always shows.
+ const uc=[["fa","FA"],["ia","IA"],["ca","CA"]].filter(([k])=>uses.includes(k)||(content.modules||[]).some(m=>m[k]!=null&&m[k]!==""));
  const c=content;
  if(level==="nursery")return <div>{NURSERY_AREAS.map(([k,l])=><fieldset key={k} style={{border:"1px solid #dbe4f0",borderRadius:8,margin:"8px 0",padding:10}}><legend><strong>{l}</strong></legend>
   <select {...inp} value={c.areas[k].descriptor} onChange={e=>setContent({...c,areas:{...c.areas,[k]:{...c.areas[k],descriptor:e.target.value}}})}><option value="">Choose progress</option>{NURSERY_DESCRIPTORS.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select>
@@ -69,10 +73,10 @@ function ReportForm({level,content,setContent,design}){
   <ModuleComments/>
   <label>Conduct<input {...inp} maxLength={300} value={c.conduct||""} onChange={e=>setContent({...c,conduct:e.target.value})}/></label></>;
  if(level==="tvet")return <>
-  <p className="rem-resource-banner">Learner's assessment report (RTB layout): enter FA, IA and CA marks out of each module's maximum. TO is their total. Your earlier terms print next to this one automatically. The decision fills itself once FA, IA and CA are entered: Competent (C) from {pl.specific}% for specific modules, {pl.general}% for general and {pl.complementary}% for complementary modules, otherwise Not yet competent (NYC). Percentages and positions are worked out from the marks. You can still change it. Modules this learner did not take this term: press Remove.</p>
+  <p className="rem-resource-banner">Learner's assessment report (RTB layout): enter FA, IA and CA marks out of each module's maximum. TO is their total. Your earlier terms print next to this one automatically. The decision fills itself once {uc.map(([,l])=>l).join(", ")} are entered: Competent (C) from {pl.specific}% for specific modules, {pl.general}% for general and {pl.complementary}% for complementary modules, otherwise Not yet competent (NYC). Percentages and positions are worked out from the marks. You can still change it. Modules this learner did not take this term: press Remove.</p>
   <ModuleComments/>
-  <div className="table-wrap"><Rows list={c.modules} onChange={v=>setContent({...c,modules:v})} addLabel="+ Add module" blank={{code:"",name:"",category:"specific",max:maxFor(design,""),fa:"",ia:"",ca:"",competence:"",comment:""}}
-   cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"category",l:"Group",opts:TVET_CATEGORIES},{k:"max",l:"Weight",num:1,max:1000},{k:"fa",l:"FA",num:1,max:1000},{k:"ia",l:"IA",num:1,max:1000},{k:"ca",l:"CA",num:1,max:1000},{k:"competence",l:"Decision",opts:COMPETENCE,empty:"Auto (from marks)"},{k:"comment",l:"Comment",list:"tr-module-comments"}]}/></div>
+  <div className="table-wrap"><Rows list={c.modules} onChange={v=>setContent(removeForLearner(c,v))} addLabel="+ Add module" blank={{code:"",name:"",category:"specific",max:maxFor(design,""),fa:"",ia:"",ca:"",competence:"",comment:""}}
+   cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"category",l:"Group",opts:TVET_CATEGORIES},{k:"max",l:"Weight",num:1,max:1000},...uc.map(([k,l])=>({k,l,num:1,max:1000})),{k:"competence",l:"Decision",opts:COMPETENCE,empty:"Auto (from marks)"},{k:"comment",l:"Comment",list:"tr-module-comments"}]}/></div>
   <div className="rem-resource-toolbar">
    <label>Conduct marks (out of {design?.conductMax||40})<input {...inp} type="number" min={0} max={design?.conductMax||40} step="any" value={c.conductMarks??""} onChange={e=>setContent({...c,conductMarks:e.target.value})}/></label>
    {auto?<p style={{margin:0}}><strong>Position this term:</strong> {c.classPosition||"after saving"} · <strong>Year so far:</strong> {c.annualPosition||"after saving"}<br/><small>Worked out from the saved marks of the whole class. Save the draft to update.</small></p>:<>
@@ -96,6 +100,9 @@ export default function TermReports({code}){
  // My saved signature, shown in report previews where it will be applied.
  const [mySig,setMySig]=useState(null),[sigVersion,setSigVersion]=useState(0);
  const [mode,setMode]=useState(()=>deep.current.student?"single":"studio"),[picked,setPicked]=useState([]);
+ // Marks typed in the class grid and not saved yet: ask before leaving the grid.
+ const dirty=useRef(false);
+ const leaveGrid=()=>{if(dirty.current&&!window.confirm("You have marks that are not saved yet. Leave without saving them?"))return false;dirty.current=false;return true;};
  const call=useCallback(async(body,query="")=>{
   const c=browserSupabase();const {data:{session}}=await c.auth.getSession();
   if(!session)throw Error("Please sign in to your school first.");
@@ -131,11 +138,11 @@ export default function TermReports({code}){
  const act=async(body,done)=>{setBusy(true);setNote("");try{await call(body);setNote(done);if(body.reportId)setStepText(t=>({...t,[body.reportId]:""}));await load();return true;}catch(e){setNote(e.message);return false;}finally{setBusy(false);}};
  if(error)return <main className="rem-resources"><section className="rem-resource-card" role="alert">{error}<p><button type="button" className="button" onClick={()=>{setError("");load();}}>Try again</button></p></section></main>;
  if(!data)return <main className="rem-resources"><p>Opening term reports…</p></main>;
- const cv=data.classView,level=cv?.level;
+ const cv=data.classView,level=cv?.level,design=cv?.design||data.design;
  if(deep.current.student&&cv&&cv.id===classId&&!deep.current.opened){const s=cv.students.find(x=>x.id===deep.current.student);deep.current.opened=true;
   if(s)setTimeout(()=>openStudent(s),0);}
  const openStudent=s=>{setOpen(s.id);setNote("");const r=s.report;setComment(r?.teacher_comment||"");
-  const base=blankContent(level,level==="tvet"&&cv.modules?.length?cv.modules:cv.subjects,data.design);const loaded=r?{...base,...r.content}:base;
+  const base=blankContent(level,level==="tvet"&&cv.modules?.length?cv.modules:cv.subjects,design);const loaded=r?{...base,...r.content}:base;
   if(level==="tvet")loaded.modules=(loaded.modules||[]).map(m=>m.competenceAuto?{...m,competence:"",competenceAuto:false}:m);
   setContent(loaded);};
  const editable=r=>!r||r.status==="draft"||r.status==="returned";
@@ -164,21 +171,23 @@ export default function TermReports({code}){
 
   {tab==="write"&&<section>
    <div className="rem-resource-toolbar">
-    <label>Class<select value={classId} onChange={e=>{setClassId(e.target.value);setOpen(null);}}>{data.classes.map(c=><option key={c.id} value={c.id}>{c.name} ({LEVEL[c.level]||"level not set"})</option>)}</select></label>
-    <label>Term<select value={term} onChange={e=>{setTerm(Number(e.target.value));setOpen(null);}}>{[1,2,3].map(t=><option key={t} value={t}>Term {t}</option>)}</select></label>
+    <label>Class<select value={classId} onChange={e=>{if(!leaveGrid())return;setClassId(e.target.value);setOpen(null);}}>{data.classes.map(c=><option key={c.id} value={c.id}>{c.name} ({LEVEL[c.level]||"level not set"})</option>)}</select></label>
+    <label>Term<select value={term} onChange={e=>{if(!leaveGrid())return;setTerm(Number(e.target.value));setOpen(null);}}>{[1,2,3].map(t=><option key={t} value={t}>Term {t}</option>)}</select></label>
    </div>
    {cv&&!level&&<p className="rem-resource-banner">This class has no education level yet. Ask the school administrator to set it under Administration, Academic Setup.</p>}
    {cv&&level&&studioLevels.includes(level)&&<div className="rem-resource-toolbar">
     <button type="button" className={"button small"+(mode==="studio"?"":" secondary")} onClick={()=>{setMode("studio");setOpen(null);}}>Whole class (Report Studio)</button>
-    <button type="button" className={"button small"+(mode==="single"?"":" secondary")} onClick={()=>setMode("single")}>One student at a time</button></div>}
-   {cv&&level&&studioLevels.includes(level)&&mode==="studio"&&<ReportStudio key={classId+"-"+term} data={data} cv={cv} classId={classId} term={term} level={level} call={call} reload={load}
+    <button type="button" className={"button small"+(mode==="single"?"":" secondary")} onClick={()=>{if(leaveGrid())setMode("single");}}>One student at a time</button>
+    {level==="tvet"&&<button type="button" className={"button small"+(mode==="template"?"":" secondary")} onClick={()=>{if(leaveGrid()){setMode("template");setOpen(null);}}}>Report template of this class</button>}</div>}
+   {cv&&level==="tvet"&&mode==="template"&&cv.template&&<ClassTemplate key={classId} data={data} cv={cv} classId={classId} call={call} reload={load} setNote={setNote}/>}
+   {cv&&level&&studioLevels.includes(level)&&mode==="studio"&&<ReportStudio key={classId+"-"+term} data={data} cv={cv} classId={classId} term={term} level={level} call={call} reload={load} onDirty={v=>{dirty.current=v;}}
      setNote={setNote} mySig={mySig} needSignature={()=>{setSigOpen(true);setNote("Add your e-signature first, then generate.");}} blankContent={blankContent}/>}
-   {cv&&level&&(!studioLevels.includes(level)||mode==="single")&&<><p><strong>Template:</strong> {TEMPLATE_LABEL[level]}</p>
+   {cv&&level&&(!studioLevels.includes(level)||mode==="single"||(mode==="template"&&level!=="tvet"))&&<><p><strong>Template:</strong> {TEMPLATE_LABEL[level]}</p>
     {(()=>{const drafts=cv.students.filter(s=>s.report&&editable(s.report));if(!drafts.length)return null;
      const submitAll=async()=>{if(!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then sign the reports.");return;}
       const ready=[],skipped=[];
-      for(const s of drafts){const content=s.report.content||{},clean=(()=>{try{return cleanContent(level,content,undefined,data.design);}catch(e){return null;}})();
-       const miss=clean?missingForSubmit(level,clean):["marks that need correcting"];
+      for(const s of drafts){const content=s.report.content||{},clean=(()=>{try{return cleanContent(level,content,undefined,design);}catch(e){return null;}})();
+       const miss=clean?missingForSubmit(level,clean,design):["marks that need correcting"];
        if(miss.length||String(s.report.teacher_comment||"").trim().length<5){skipped.push(s.name+" ("+(miss.length?miss.slice(0,2).join(", "):"teacher comment")+")");continue;}
        ready.push({studentId:s.id,content,teacherComment:s.report.teacher_comment});}
       if(!ready.length){setNote("No draft is complete yet. Still missing: "+skipped.slice(0,4).join("; ")+".");return;}
@@ -200,29 +209,29 @@ export default function TermReports({code}){
       {editable(r)?<>
        {["primary","secondary","tvet"].includes(level)&&<div className="rem-resource-toolbar"><button type="button" className="button secondary" disabled={busy} onClick={()=>pull(s.id)}>Fill marks from homework, quizzes and assessments</button>
         <small>Only empty cells are filled. You can still type or change any mark.</small></div>}
-       <ReportForm level={level} content={content} setContent={setContent} design={data.design}/>
+       <ReportForm level={level} content={content} setContent={setContent} design={design}/>
        <div className="rem-resource-toolbar"><label>Days present<input {...inp} type="number" min={0} value={content.attendance?.present??""} onChange={e=>setContent({...content,attendance:{...content.attendance,present:e.target.value}})}/></label>
         <label>School days<input {...inp} type="number" min={0} value={content.attendance?.total??""} onChange={e=>setContent({...content,attendance:{...content.attendance,total:e.target.value}})}/></label></div>
        <label>Teacher comment
-        {["primary","secondary","tvet"].includes(level)&&<CommentPicker pct={cleanContent(level,content,[],data.design).average} onPick={setComment}/>}
+        {["primary","secondary","tvet"].includes(level)&&<CommentPicker pct={cleanContent(level,content,[],design).average} onPick={setComment}/>}
         <textarea {...inp} maxLength={1500} value={comment} onChange={e=>setComment(e.target.value)} placeholder="Pick a ready comment above, or type your own"/></label>
-       {(()=>{const p=contentProblems(level,content,data.design);return p.length?<div className="rem-resource-banner" role="alert" style={{borderColor:"#dc2626",color:"#991b1b"}}><strong>Please correct before saving:</strong><ul style={{margin:"6px 0 0 18px"}}>{p.map(x=><li key={x}>{x}</li>)}</ul></div>:null;})()}
+       {(()=>{const p=contentProblems(level,content,design);return p.length?<div className="rem-resource-banner" role="alert" style={{borderColor:"#dc2626",color:"#991b1b"}}><strong>Please correct before saving:</strong><ul style={{margin:"6px 0 0 18px"}}>{p.map(x=><li key={x}>{x}</li>)}</ul></div>:null;})()}
        <div className="rem-resource-links">
-        <button type="button" className="button secondary" disabled={busy||contentProblems(level,content,data.design).length>0} onClick={()=>act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment},"Draft saved.")}>Save draft</button>
-        <button type="button" className="button" disabled={busy||contentProblems(level,content,data.design).length>0} onClick={async()=>{if(!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then submit.");return;}if(await act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment,submit:true},"Report signed and submitted for review."))setOpen(null);}}>Sign and submit for review</button>
+        <button type="button" className="button secondary" disabled={busy||contentProblems(level,content,design).length>0} onClick={()=>act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment},"Draft saved.")}>Save draft</button>
+        <button type="button" className="button" disabled={busy||contentProblems(level,content,design).length>0} onClick={async()=>{if(!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then submit.");return;}if(await act({action:"save",classId,studentId:s.id,term,content,teacherComment:comment,submit:true},"Report signed and submitted for review."))setOpen(null);}}>Sign and submit for review</button>
         <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button>
        </div>
        <h3>Preview</h3>{["primary","secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print draft / Save PDF</button>}<TermReportView
-        report={{template:level,content:cleanContent(level,content,[],data.design),teacher_comment:comment,term_number:term,status:"draft",
+        report={{template:level,content:cleanContent(level,content,[],design),teacher_comment:comment,term_number:term,status:"draft",
          teacher_signature:mySig?{...mySig,preview:"applied when you submit"}:null}}
         student={s.name} studentCode={s.code} className={cv?.name||data.classes.find(x=>x.id===classId)?.name||""}
         yearName={data.year?.name} schoolName={data.school?.name} schoolCode={data.school?.code}
         logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo}
-        yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={data.design}/>
+        yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={design}/>
       </>:<><TermReportView report={{...r,term_number:term}} student={s.name} studentCode={s.code}
         className={data.classes.find(x=>x.id===classId)?.name||""} yearName={data.year?.name}
         schoolName={data.school?.name} schoolCode={data.school?.code} logoUrl={data.school?.logoUrl}
-        brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={data.design}/>{["primary","secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print / Save PDF</button>} <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
+        brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={design}/>{["primary","secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print / Save PDF</button>} <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
      </section>;})()}
    </>}
   </section>}
@@ -248,7 +257,7 @@ export default function TermReports({code}){
     {["secondary","tvet"].includes(q.template)&&<button type="button" className="button small secondary" onClick={()=>window.print()}>Print report preview / Save PDF</button>}
     <TermReportView report={!q.headteacher_signature&&mySig&&can("reports.approve")&&["submitted","reviewed"].includes(q.status)?{...q,headteacher_signature:{...mySig,preview:"applied when you approve"}}:q} student={q.student} studentCode={q.studentCode}
      className={q.className} yearName={data.year?.name} schoolName={data.school?.name}
-     schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={q.photo} yearTerms={q.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={data.design}/>
+     schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={q.photo} yearTerms={q.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={q.design||data.design}/>
     {q.return_reason&&q.status==="returned"&&<p>Returned: {q.return_reason}</p>}
     <label>Comment or reason<textarea {...inp} maxLength={1500} value={stepText[q.id]||""} onChange={e=>setStepText({...stepText,[q.id]:e.target.value})}/></label>
     <div className="rem-resource-links">
