@@ -28,7 +28,7 @@ export default function TvetReportTemplate({report,yearTerms,student,studentCode
  const published=report?.status==="published"&&!!report?.published_at;
  const accent=safeTenantReportColor(brandColor);
  const name=student||report?.student_name||"Learner";
- const lvl=level(className),trd=trade(className);
+ const lvl=level(className),trd=D.trade||trade(className);
  const count=a.rows.length+a.groups.length;
  const dense=count>30?" tvr-xdense":count>22?" tvr-dense":"";
  const T=[1,2,3];
@@ -67,7 +67,7 @@ export default function TvetReportTemplate({report,yearTerms,student,studentCode
   </header>
   <h1 className="tvr-h1">{D.reportTitle}</h1>
   <div className="tvr-meta">
-   <span>QUALIFICATION TITLE: <b>{lvl?(trd||D.qualification)+" Level "+lvl:(trd||D.qualification)}</b></span><span>TRADE: <b>{trd||"—"}</b></span>
+   <span>QUALIFICATION TITLE: <b>{D.qualificationTitle||(lvl?(trd||D.qualification)+" Level "+lvl:(trd||D.qualification))}</b></span><span>TRADE: <b>{trd||"—"}</b></span>
    <span>RQF LEVEL: <b>{lvl||"—"}</b></span><span>SECTOR: <b>{sector||D.sector||"—"}</b></span>
   </div>
   <table className="tvr-grid">
