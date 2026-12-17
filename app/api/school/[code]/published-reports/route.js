@@ -1,7 +1,8 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {checked,jsonError} from "../../../../../lib/platform-server.js";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
-import {attachYearTerms,reportHeaderDetails,loadReportDesign,attachPositions} from "../../../../../lib/report-year-terms.mjs";
+import {attachYearTerms,reportHeaderDetails,loadReportSettings,attachPositions} from "../../../../../lib/report-year-terms.mjs";
+import {classDesign} from "../../../../../lib/report-class-template.mjs";
 import {withSignatures,cleanSignature,signPublishedReport} from "../../../../../lib/signatures.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -76,7 +77,9 @@ export async function GET(request,{params}){
   }
   // Term reports for every level: same verified-link scope, published only, never drafts.
   let nurseryReports=[];
-  const design=await loadReportDesign(db,school.id);
+  const {design,templates}=await loadReportSettings(db,school.id);
+  // Marks set aside by the school are internal and never leave it.
+  const open=content=>{const {setAside,...rest}=content||{};return rest;};
   if(studentIds.length){
     const rows=await attachPositions(db,school.id,await attachYearTerms(db,school.id,await withSignatures(db,await checked(db.from("school_term_reports")
       .select("id,student_id,class_id,academic_year_id,term_number,template,content,teacher_comment,reviewer_comment,headteacher_comment,published_at")
@@ -95,11 +98,11 @@ export async function GET(request,{params}){
         student_name:[k.get(r.student_id)?.first_name,k.get(r.student_id)?.last_name].filter(Boolean).join(" "),
         student_code:k.get(r.student_id)?.student_code||"",
         class_name:c.get(r.class_id)?.name||"",academic_year:y.get(r.academic_year_id)?.name||"",
-        template:r.template,content:r.content||{},teacher_comment:r.teacher_comment||"",
+        template:r.template,content:open(r.content),design:classDesign(design,templates[r.class_id]),teacher_comment:r.teacher_comment||"",
         reviewer_comment:r.reviewer_comment||"",headteacher_comment:r.headteacher_comment||"",
         teacher_signature:r.teacher_signature||null,headteacher_signature:r.headteacher_signature||null,
         parent_signature:r.parent_signature||null,student_signature:r.student_signature||null,
-        photo:photos.get(r.student_id)||null,yearTerms:r.year_terms||[],status:"published"}));
+        photo:photos.get(r.student_id)||null,yearTerms:(r.year_terms||[]).map(y=>({...y,content:open(y.content)})),status:"published"}));
     }
   }
   // Branding comes from the published website only. A private draft logo or
