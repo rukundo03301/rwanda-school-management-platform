@@ -20,8 +20,9 @@
 .tvr-meta span:nth-child(odd){border-right:1px solid var(--tvr-line)}
 .tvr-grid{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.6px}
 .tvr .tvr-grid th,.tvr .tvr-grid td{border:1px solid var(--tvr-line);padding:2px 2px;text-align:center;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;word-break:normal}
-.tvr-grid col.c-code{width:13.5%}.tvr-grid col.c-name{width:25%}.tvr-grid col.c-max{width:4%}.tvr-grid col.c-n{width:3.59%}
+.tvr-grid col.c-code{width:13%}.tvr-grid col.c-name{width:25%}.tvr-grid col.c-max{width:4.5%}.tvr-grid col.c-n{width:3.59%}
 .tvr .tvr-grid thead th{background:var(--tvr-navy);color:#fff;font-size:8px;font-weight:700;letter-spacing:.03em;text-transform:none}
+.tvr .tvr-grid thead th:nth-child(3):nth-last-child(5){font-size:7px;letter-spacing:0;padding:2px 0;white-space:nowrap}
 .tvr .tvr-grid td.tvr-code{font-size:7.6px;color:#3d4b66;text-align:left;padding-left:3px;overflow-wrap:anywhere}
 .tvr .tvr-grid .tvr-name{text-align:left;padding-left:4px;font-weight:600}
 .tvr .tvr-grid .tvr-sep{border-left:1.6px solid var(--tvr-navy)}
