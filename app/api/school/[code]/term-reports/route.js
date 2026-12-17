@@ -3,8 +3,9 @@ import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platfo
 import {cleanContent,missingForSubmit} from "../../../../../lib/report-templates.mjs";
 import {summarizeMarks} from "../../../../../lib/report-mark-sources.mjs";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
-import {attachYearTerms,reportHeaderDetails,YEAR_TEMPLATES,loadReportDesign,attachPositions} from "../../../../../lib/report-year-terms.mjs";
+import {attachYearTerms,reportHeaderDetails,YEAR_TEMPLATES,loadReportSettings,attachPositions} from "../../../../../lib/report-year-terms.mjs";
 import {cleanDesign,designProblems} from "../../../../../lib/report-design.mjs";
+import {cleanClassTemplate,compactTemplate,resolveTemplate,classDesign,syncModules} from "../../../../../lib/report-class-template.mjs";
 import {getStaffSignature,signTermReport,clearSignature,withSignatures} from "../../../../../lib/signatures.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -51,7 +52,7 @@ export async function GET(request,{params}){
   const site=await checked(db.from("platform_school_sites")
    .select("logo_url,primary_color,is_published,tagline,contact_email,contact_phone").eq("school_id",school.id).maybeSingle());
   const publishedBrand=site?.is_published===true?site:null;
-  const design=await loadReportDesign(db,school.id);
+  const {design,templates}=await loadReportSettings(db,school.id);
   const canDesign=owner||perms.includes("reports.approve");
   const out={me:{owner,perms,teacher:teachClasses.length>0,hasSignature:await hasSignature(db,school,user),canDesign},year,design,
    school:{name:school.name,code:school.school_code,logoUrl:publishedBrand?.logo_url||null,
@@ -81,12 +82,21 @@ export async function GET(request,{params}){
    const placed=await attachPositions(db,school.id,ids.map(id=>{const r=byStudent.get(id);return {class_id:cid,academic_year_id:year.id,student_id:id,term_number:term,content:r?.content||{},year_terms:earlierBy.get(id)||[]};}),design);
    const placedBy=new Map(placed.map(p=>[p.student_id,p]));
    const photos=await studentPhotoUrls(db,school.id,students.map(s=>s.id));
-   out.classView={id:cid,level:cls?.level_band,term,subjects:subjectRows.map(s=>s.name).sort(),
+   // The class's own report template: its modules, Weights and words. Reports still being written
+   // follow it, so a subject added to the class after the first save also reaches every draft.
+   const tvet=cls?.level_band==="tvet";
+   const classD=tvet?classDesign(design,templates[cid]):design;
+   const catalog=tvet?await checked(db.from("school_subjects").select("name,code").eq("school_id",school.id).limit(1000)):[];
+   const template=tvet?resolveTemplate(templates[cid],subjectRows.map(s=>({name:s.name,code:s.code||""})),catalog):null;
+   const view=(report,placedContent)=>{const content=placedContent||report.content;
+    return {...report,content:tvet&&["draft","returned"].includes(report.status)?syncModules(content,template,classD).content:content};};
+   out.classView={id:cid,level:cls?.level_band,term,subjects:subjectRows.map(s=>s.name).sort(),design:classD,
+    ...(tvet?{template,catalog:catalog.map(s=>({name:s.name,code:s.code||""})).sort((a,b)=>a.code.localeCompare(b.code)),templateSaved:!!templates[cid]}:{}),
     // TVET modules keep their RTB code so the report can group them (CCM, GEN, specific).
-    modules:subjectRows.map(s=>({name:s.name,code:s.code||""})).sort((a,b)=>(a.code||a.name).localeCompare(b.code||b.name)),
+    modules:template?template.modules:subjectRows.map(s=>({name:s.name,code:s.code||""})).sort((a,b)=>(a.code||a.name).localeCompare(b.code||b.name)),
     students:students.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>({id:s.id,name:nameOf(s),code:s.student_code,photo:photos.get(s.id)||null,yearTerms:placedBy.get(s.id)?.year_terms||earlierBy.get(s.id)||[],
      positions:{classPosition:placedBy.get(s.id)?.content?.classPosition||"",annualPosition:placedBy.get(s.id)?.content?.annualPosition||""},
-     report:byStudent.has(s.id)?{...byStudent.get(s.id),content:placedBy.get(s.id)?.content||byStudent.get(s.id).content}:null}))};
+     report:byStudent.has(s.id)?view(byStudent.get(s.id),placedBy.get(s.id)?.content):null}))};
   }
   if(perms.length&&year){
    const queue=await checked(db.from("school_term_reports").select("id,student_id,class_id,academic_year_id,term_number,template,status,content,teacher_comment,reviewer_comment,headteacher_comment,return_reason,drafted_by,updated_at,published_at")
@@ -96,7 +106,7 @@ export async function GET(request,{params}){
    const students=sids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",sids)):[];
    const sm=new Map(students.map(s=>[s.id,nameOf(s)])),studentCodes=new Map(students.map(s=>[s.id,s.student_code])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
    const photos=await studentPhotoUrls(db,school.id,sids);
-   out.queue=(await attachPositions(db,school.id,await attachYearTerms(db,school.id,await withSignatures(db,queue)),design)).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null,yearTerms:q.year_terms||[]}));
+   out.queue=(await attachPositions(db,school.id,await attachYearTerms(db,school.id,await withSignatures(db,queue)),design)).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null,yearTerms:q.year_terms||[],design:classDesign(design,templates[q.class_id])}));
   }
   // Modules of the school with their code, so the report design can set each module's Max.
   if(canDesign){
@@ -166,18 +176,22 @@ export async function POST(request,{params}){
    const problems=designProblems(body.design);
    if(problems.length)throw new ApiError(400,problems.slice(0,4).join(" "));
    const clean=cleanDesign(body.design);
-   await checked(db.from("school_report_settings").upsert({school_id:school.id,design:clean,updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"school_id"}));
+   // Class templates live in the same row and are never touched by the school-wide design.
+   const {templates}=await loadReportSettings(db,school.id);
+   await checked(db.from("school_report_settings").upsert({school_id:school.id,design:{...clean,classTemplates:templates},updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"school_id"}));
    let updated=0;
    // Optionally give draft reports (not yet submitted) of this year the new Max for each module.
    if(body.applyToDrafts===true){
     const year=await checked(db.from("school_academic_years").select("id").eq("school_id",school.id).eq("status","current").maybeSingle());
     if(year){
-     const drafts=await checked(db.from("school_term_reports").select("id,content").eq("school_id",school.id)
+     const drafts=await checked(db.from("school_term_reports").select("id,class_id,content").eq("school_id",school.id)
       .eq("academic_year_id",year.id).eq("template","tvet").in("status",["draft","returned"]).limit(2000));
      for(const d of drafts){
-      const mods=(d.content?.modules||[]).map(m=>{const k=String(m.code||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");const want=(k&&clean.moduleMax[k])||null;return want&&Number(m.max)!==want?{...m,max:want}:m;});
+      // A class's own template goes before the school-wide Weight.
+      const own=classDesign(clean,templates[d.class_id]);
+      const mods=(d.content?.modules||[]).map(m=>{const k=String(m.code||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");const want=(k&&own.moduleMax[k])||null;return want&&Number(m.max)!==want?{...m,max:want}:m;});
       if(JSON.stringify(mods)===JSON.stringify(d.content?.modules||[]))continue;
-      let content;try{content=cleanContent("tvet",{...d.content,modules:mods},undefined,clean);}catch(e){continue;}
+      let content;try{content=cleanContent("tvet",{...d.content,modules:mods},undefined,own);}catch(e){continue;}
       // Only the Max changes: status, teacher and comment stay as they are; submitted reports are never touched.
       const done=await checked(db.from("school_term_reports").update({content,updated_at:new Date().toISOString()}).eq("school_id",school.id).eq("id",d.id).in("status",["draft","returned"]).select("id"));
       updated+=done.length;
@@ -186,7 +200,44 @@ export async function POST(request,{params}){
    }
    return Response.json({ok:true,result:{design:clean,updated}},{headers});
   }
-  const design=await loadReportDesign(db,school.id);
+  const {design:schoolDesign,templates}=await loadReportSettings(db,school.id);
+  // One class's report template: teachers of the class set it once, every learner's report follows.
+  if(body.action==="template.save"){
+   const classId=validateUuid(body.classId,"class");
+   if(!ctx.teachClasses.includes(classId)&&!(ctx.owner||ctx.perms.includes("reports.approve")))throw new ApiError(403,"You can only change the report template of classes you teach.");
+   const cls=await checked(db.from("school_classes").select("id,level_band,academic_year_id").eq("school_id",school.id).eq("id",classId).maybeSingle());
+   if(cls?.level_band!=="tvet")throw new ApiError(400,"Report templates are for TSS classes.");
+   const problems=[],clean=cleanClassTemplate(body.template,problems);
+   if(problems.length)throw new ApiError(400,problems.slice(0,4).join(" "));
+   if(!clean.modules.length)throw new ApiError(400,"Keep at least one module on the report.");
+   const [links,catalog,row]=await Promise.all([
+    checked(db.from("school_class_subjects").select("subject_id").eq("school_id",school.id).eq("class_id",classId).limit(60)),
+    checked(db.from("school_subjects").select("id,name,code").eq("school_id",school.id).limit(1000)),
+    checked(db.from("school_report_settings").select("design").eq("school_id",school.id).maybeSingle())]);
+   const linked=catalog.filter(s=>links.some(l=>l.subject_id===s.id)),codes=new Set(linked.map(s=>String(s.code||"").toUpperCase()));
+   // Modules that are not subjects of the class are remembered as added by hand.
+   clean.modules=clean.modules.map(({added,...m})=>m.code&&codes.has(m.code)?m:{...m,added:true});
+   const saved=compactTemplate(clean,catalog);
+   const next={...(row?.design||{}),classTemplates:{...(row?.design?.classTemplates||{}),[classId]:saved}};
+   if(JSON.stringify(next).length>38000)throw new ApiError(400,"The school's report templates are too large. Take unused modules off some classes first.");
+   await checked(db.from("school_report_settings").upsert({school_id:school.id,design:next,updated_by:user.id,updated_at:new Date().toISOString()},{onConflict:"school_id"}));
+   // Reports still being written follow the new template now. Submitted, approved and published ones never change.
+   const template=resolveTemplate(saved,linked,catalog),classD=classDesign(schoolDesign,saved);
+   const drafts=await checked(db.from("school_term_reports").select("id,content,updated_at").eq("school_id",school.id).eq("class_id",classId)
+    .eq("academic_year_id",cls.academic_year_id).eq("template","tvet").in("status",["draft","returned"]).limit(1000));
+   let updated=0,skipped=0;const keptWeight=new Set();
+   for(const d of drafts){
+    const s=syncModules(d.content,template,classD,{applyWeights:true});s.keptWeight.forEach(k=>keptWeight.add(k));
+    let content;try{content=cleanContent("tvet",s.content,undefined,classD);}catch(e){skipped++;continue;}
+    if(JSON.stringify(content)===JSON.stringify(d.content))continue;
+    // Only when nobody saved the report in the meantime, so no teacher's new marks are overwritten.
+    const done=await checked(db.from("school_term_reports").update({content,updated_at:new Date().toISOString()}).eq("school_id",school.id).eq("id",d.id)
+     .eq("updated_at",d.updated_at).in("status",["draft","returned"]).select("id"));
+    if(done.length)updated++;else skipped++;
+   }
+   await checked(db.from("school_report_audit").insert({school_id:school.id,actor_id:user.id,event:"report_template.saved",resource_id:classId,metadata:{modules:clean.modules.length,hidden:clean.hidden.length,updated}}));
+   return Response.json({ok:true,result:{updated,skipped,keptWeight:[...keptWeight]}},{headers});
+  }
   // Saves one learner's report; with submit the teacher signs and sends it for review.
   const saveOne=async(item,submit)=>{
    let result;
@@ -195,11 +246,12 @@ export async function POST(request,{params}){
    if(![1,2,3].includes(term))throw new ApiError(400,"Choose term 1, 2 or 3");
    const cls=await checked(db.from("school_classes").select("level_band").eq("school_id",school.id).eq("id",classId).maybeSingle());
    if(!cls?.level_band)throw new ApiError(400,"Set this class's education level before drafting reports");
+   const design=cls.level_band==="tvet"?classDesign(schoolDesign,templates[classId]):schoolDesign;
    let content;
    try{content=cleanContent(cls.level_band,item.content,undefined,design);}catch(e){throw new ApiError(400,e.message);}
    const comment=typeof item.teacherComment==="string"?item.teacherComment.trim().slice(0,1500):"";
    if(submit){
-    const missing=missingForSubmit(cls.level_band,content);
+    const missing=missingForSubmit(cls.level_band,content,design);
     if(missing.length)throw new ApiError(400,"Complete before submitting: "+missing.slice(0,6).join(", "));
     if(comment.length<5)throw new ApiError(400,"Write the teacher comment before submitting");
    }
