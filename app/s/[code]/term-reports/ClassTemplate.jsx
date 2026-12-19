@@ -26,7 +26,7 @@ export default function ClassTemplate({data,cv,classId,call,reload,setNote}){
  // Modules print group by group, so moving a module swaps it with its neighbour in the same group.
  const move=(i,by)=>setT(x=>{const l=[...x.modules];let j=i+by;while(l[j]&&l[j].category!==l[i].category)j+=by;if(!l[j])return x;[l[i],l[j]]=[l[j],l[i]];return {...x,modules:l};});
  const takeOff=i=>{const m=t.modules[i],n=marked[moduleKey(m)]||0;
-  if(n&&!window.confirm(n+(n===1?" learner has":" learners have")+" marks in "+m.name+". It will leave the report. The marks are kept and come back if you put the module back. Take it off?"))return;
+  if(n&&!window.confirm(n+(n===1?" learner has":" learners have")+" marks in "+m.name+". It will leave the report. The marks are kept and come back if you put the module back. Remove it?"))return;
   setT(x=>({...x,modules:x.modules.filter((_,j)=>j!==i),hidden:[...x.hidden,{code:m.code,name:m.name}]}));};
  const add=m=>setT(x=>({...x,modules:[...x.modules,{code:m.code||"",name:m.name,category:categoryFor(m.code)}],hidden:x.hidden.filter(h=>moduleKey(h)!==moduleKey(m))}));
  const addOwn=()=>{const m={code:own.code.trim().toUpperCase(),name:own.name.trim()};if(!m.name)return;if(on.has(moduleKey(m))){setNote("That module is already on the report.");return;}add(m);setOwn({code:"",name:""});};
@@ -51,6 +51,7 @@ export default function ClassTemplate({data,cv,classId,call,reload,setNote}){
   </div>
   <div className="rem-resource-card">
    <h3>Modules on the report ({t.modules.length})</h3>
+   <p className="rem-resource-banner" style={{margin:"0 0 10px"}}><strong>To remove a module the class does not want on its reports:</strong> press <strong>Remove</strong> on its line, then press <strong>Save template</strong> at the bottom. Every report of this class still being written drops it at once. Marks already typed are kept, and <strong>Put back</strong> brings it back.</p>
    <div className="table-wrap"><table><thead><tr><th>Order</th><th>Code</th><th>Module</th><th>Group</th><th>Weight</th><th/></tr></thead>
     {TVET_CATEGORIES.map(([k])=>{const list=t.modules.map((m,i)=>[m,i]).filter(([m])=>m.category===k);return list.length?<tbody key={k}><tr><th colSpan={6} style={{textAlign:"left"}}>{group(k)}</th></tr>
      {list.map(([m,i],n)=><tr key={moduleKey({code:m.code,name:m.code?"":String(i)})}>
@@ -59,7 +60,7 @@ export default function ClassTemplate({data,cv,classId,call,reload,setNote}){
       <td>{m.code?<input {...inp} maxLength={120} aria-label={"Name of "+m.code} value={m.name} onChange={e=>row(i,"name",e.target.value)} style={{minWidth:260}}/>:m.name}</td>
       <td><select {...inp} aria-label={"Group of "+m.name} value={m.category} onChange={e=>row(i,"category",e.target.value)}>{TVET_CATEGORIES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></td>
       <td><input {...inp} type="number" min={1} max={1000} step="any" aria-label={"Weight of "+m.name} placeholder={String(maxFor(data.design,m.code))} value={m.max??""} onChange={e=>row(i,"max",e.target.value)} style={{width:90}}/></td>
-      <td><button type="button" className="button small secondary" onClick={()=>takeOff(i)}>Take off</button></td></tr>)}</tbody>:null;})}
+      <td><button type="button" className="button small secondary danger" aria-label={"Remove "+m.name+" from this report"} onClick={()=>takeOff(i)}>✕ Remove</button></td></tr>)}</tbody>:null;})}
    </table></div>
    <div className="rem-resource-toolbar" style={{marginTop:12}}>
     <label>Add a module from your school<select {...inp} value={pick} onChange={e=>setPick(e.target.value)}><option value="">Choose a module</option>{free.map(s=><option key={moduleKey(s)} value={moduleKey(s)}>{s.code} {s.name}</option>)}</select></label>
@@ -70,7 +71,7 @@ export default function ClassTemplate({data,cv,classId,call,reload,setNote}){
     <label>Module name<input {...inp} maxLength={120} value={own.name} onChange={e=>setOwn({...own,name:e.target.value})}/></label>
     <button type="button" className="button small secondary" disabled={!own.name.trim()} onClick={addOwn}>Add</button>
    </div>
-   {t.hidden.length>0&&<><h4>Taken off this report</h4><ul style={{listStyle:"none",padding:0,margin:0}}>{t.hidden.map(h=><li key={moduleKey(h)} style={{display:"flex",gap:10,alignItems:"center",padding:"4px 0"}}><span>{h.code} {h.name}</span><button type="button" className="button small secondary" onClick={()=>add(h)}>Put back</button></li>)}</ul></>}
+   {t.hidden.length>0&&<><h4>Removed from this report</h4><ul style={{listStyle:"none",padding:0,margin:0}}>{t.hidden.map(h=><li key={moduleKey(h)} style={{display:"flex",gap:10,alignItems:"center",padding:"4px 0"}}><span>{h.code} {h.name}</span><button type="button" className="button small secondary" onClick={()=>add(h)}>Put back</button></li>)}</ul></>}
   </div>
   {problems.length>0&&<div className="rem-resource-banner" role="alert" style={{borderColor:"#dc2626",color:"#991b1b"}}><strong>Please correct:</strong> {problems.join(" ")}</div>}
   <div className="rem-resource-links"><button type="button" className="button" disabled={busy||problems.length>0||!t.modules.length} onClick={save}>{busy?"Saving…":"Save template for "+className}</button>

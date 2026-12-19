@@ -12,12 +12,13 @@ import {studioLevels} from "../../../../lib/report-studio.mjs";
 import SignaturePad from "../../../ui/SignaturePad.jsx";
 import ReportDesign from "./ReportDesign.jsx";
 import ClassTemplate from "./ClassTemplate.jsx";
+import ConductMarks from "./ConductMarks.jsx";
 import {removeForLearner} from "../../../../lib/report-class-template.mjs";
 import {maxFor} from "../../../../lib/report-design.mjs";
 import "../../../ui/signature.css";
 const LEVEL={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
 const STATUS={draft:"Draft",submitted:"Waiting for review",reviewed:"Reviewed, waiting for approval",approved:"Approved, ready to publish",published:"Published to family",returned:"Returned to teacher"};
-const PERM_LABEL={"reports.review":"Review","reports.approve":"Approve","reports.publish":"Publish"};
+const PERM_LABEL={"reports.review":"Review","reports.approve":"Approve","reports.publish":"Publish","reports.conduct":"Conduct marks"};
 const inp={className:"input"};
 
 function blankContent(level,subjects,design){
@@ -71,14 +72,14 @@ function ReportForm({level,content,setContent,design}){
     cols={[{k:"name",l:"Subject"},{k:"continuous",l:"Continuous %",num:1,max:100},
      {k:"exam",l:"Exam %",num:1,max:100},{k:"comment",l:"Comment",list:"tr-module-comments"}]}/>}
   <ModuleComments/>
-  <label>Conduct<input {...inp} maxLength={300} value={c.conduct||""} onChange={e=>setContent({...c,conduct:e.target.value})}/></label></>;
+  <label>Conduct{c.conductBy?" (entered by the discipline office)":""}<input {...inp} maxLength={300} disabled={!!c.conductBy} value={c.conduct||""} onChange={e=>setContent({...c,conduct:e.target.value})}/></label></>;
  if(level==="tvet")return <>
   <p className="rem-resource-banner">Learner's assessment report (RTB layout): enter FA, IA and CA marks out of each module's maximum. TO is their total. Your earlier terms print next to this one automatically. The decision fills itself once {uc.map(([,l])=>l).join(", ")} are entered: Competent (C) from {pl.specific}% for specific modules, {pl.general}% for general and {pl.complementary}% for complementary modules, otherwise Not yet competent (NYC). Percentages and positions are worked out from the marks. You can still change it. Modules this learner did not take this term: press Remove.</p>
   <ModuleComments/>
   <div className="table-wrap"><Rows list={c.modules} onChange={v=>setContent(removeForLearner(c,v))} addLabel="+ Add module" blank={{code:"",name:"",category:"specific",max:maxFor(design,""),fa:"",ia:"",ca:"",competence:"",comment:""}}
    cols={[{k:"code",l:"Code"},{k:"name",l:"Module"},{k:"category",l:"Group",opts:TVET_CATEGORIES},{k:"max",l:"Weight",num:1,max:1000},...uc.map(([k,l])=>({k,l,num:1,max:1000})),{k:"competence",l:"Decision",opts:COMPETENCE,empty:"Auto (from marks)"},{k:"comment",l:"Comment",list:"tr-module-comments"}]}/></div>
   <div className="rem-resource-toolbar">
-   <label>Conduct marks (out of {design?.conductMax||40})<input {...inp} type="number" min={0} max={design?.conductMax||40} step="any" value={c.conductMarks??""} onChange={e=>setContent({...c,conductMarks:e.target.value})}/></label>
+   <label>Conduct marks (out of {design?.conductMax||40}){c.conductBy?" — entered by the discipline office":""}<input {...inp} type="number" min={0} max={design?.conductMax||40} step="any" disabled={!!c.conductBy} value={c.conductMarks??""} onChange={e=>setContent({...c,conductMarks:e.target.value})}/></label>
    {auto?<p style={{margin:0}}><strong>Position this term:</strong> {c.classPosition||"after saving"} · <strong>Year so far:</strong> {c.annualPosition||"after saving"}<br/><small>Worked out from the saved marks of the whole class. Save the draft to update.</small></p>:<>
    <label>Position this term<input {...inp} maxLength={30} placeholder="e.g. 4 out of 32" value={c.classPosition||""} onChange={e=>setContent({...c,classPosition:e.target.value})}/></label>
    <label>Annual position (Term 3)<input {...inp} maxLength={30} placeholder="e.g. 5 out of 32" value={c.annualPosition||""} onChange={e=>setContent({...c,annualPosition:e.target.value})}/></label></>}
@@ -112,8 +113,8 @@ export default function TermReports({code}){
  },[code]);
  const load=useCallback(async()=>{
   try{const d=await call(null,classId?"?classId="+classId+"&term="+term:"?term="+term);setData(d);setError("");
-   const want=deep.current.tab,ok={write:d.me.teacher,queue:d.me.perms.length>0,roles:d.me.owner,design:d.me.canDesign};
-   setTab(t=>t||(want&&ok[want]?want:d.me.teacher?"write":d.me.perms.length?"queue":"roles"));
+   const want=deep.current.tab,ok={write:d.me.teacher,queue:d.me.perms.length>0,roles:d.me.owner,design:d.me.canDesign,conduct:!!d.me.conduct};
+   setTab(t=>t||(want&&ok[want]?want:d.me.teacher?"write":d.me.conduct?"conduct":d.me.perms.length?"queue":"roles"));
    if(want==="queue"&&deep.current.report){const q=(d.queue||[]).find(x=>x.id===deep.current.report);if(q)setFilter(q.status);}
    if(!classId&&d.classes[0])setClassId(d.classes[0].id);}catch(e){setError(e.message);}
  },[call,classId,term]);
@@ -148,7 +149,7 @@ export default function TermReports({code}){
  const editable=r=>!r||r.status==="draft"||r.status==="returned";
  const queue=(data.queue||[]).filter(q=>filter==="all"||q.status===filter);
  const can=p=>data.me.perms.includes(p);
- const tabs=[data.me.teacher&&["write","Write reports"],data.me.perms.length&&["queue","Review, approve and publish"],data.me.canDesign&&["design","Report design"],data.me.owner&&["roles","Who can do what"]].filter(Boolean);
+ const tabs=[data.me.teacher&&["write","Write reports"],data.me.conduct&&["conduct","Conduct marks"],data.me.perms.length&&["queue",data.me.perms.some(p=>p!=="reports.conduct")?"Review, approve and publish":"All submitted reports"],data.me.canDesign&&["design","Report design"],data.me.owner&&["roles","Who can do what"]].filter(Boolean);
  return <main className="rem-resources">
   <header><h1>Term Reports</h1><p>Teachers draft reports for their classes. The report template follows each class's education level. The people the school owner chooses review, approve and publish them to families.</p></header>
   <div className="rem-resource-toolbar">{tabs.map(([k,l])=><button key={k} type="button" className={"button"+(tab===k?"":" secondary")} onClick={()=>{setTab(k);setNote("");}}>{l}</button>)}</div>
@@ -169,6 +170,7 @@ export default function TermReports({code}){
      <button type="button" className="button small secondary" onClick={()=>setNote("")}>Cancel</button>
     </div></div>;})()}
 
+  {tab==="conduct"&&data.me.conduct&&<ConductMarks classes={data.conductClasses||[]} call={call} setNote={setNote}/>}
   {tab==="write"&&<section>
    <div className="rem-resource-toolbar">
     <label>Class<select value={classId} onChange={e=>{if(!leaveGrid())return;setClassId(e.target.value);setOpen(null);}}>{data.classes.map(c=><option key={c.id} value={c.id}>{c.name} ({LEVEL[c.level]||"level not set"})</option>)}</select></label>
