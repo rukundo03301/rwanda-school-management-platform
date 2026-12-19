@@ -7,6 +7,8 @@ import {attachYearTerms,reportHeaderDetails,YEAR_TEMPLATES,loadReportSettings,at
 import {cleanDesign,designProblems} from "../../../../../lib/report-design.mjs";
 import {cleanClassTemplate,compactTemplate,resolveTemplate,classDesign,syncModules} from "../../../../../lib/report-class-template.mjs";
 import {getStaffSignature,signTermReport,clearSignature,withSignatures} from "../../../../../lib/signatures.mjs";
+import {sendMail,mailReady} from "../../../../../lib/school-mail.mjs";
+import {parentEmails,reportEmail} from "../../../../../lib/report-email.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store"};
@@ -107,6 +109,13 @@ export async function GET(request,{params}){
    const sm=new Map(students.map(s=>[s.id,nameOf(s)])),studentCodes=new Map(students.map(s=>[s.id,s.student_code])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
    const photos=await studentPhotoUrls(db,school.id,sids);
    out.queue=(await attachPositions(db,school.id,await attachYearTerms(db,school.id,await withSignatures(db,queue)),design)).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null,yearTerms:q.year_terms||[],design:classDesign(design,templates[q.class_id])}));
+   // Published reports: the parents' email addresses, so they can be emailed the report.
+   if(owner||perms.includes("reports.publish")){
+    out.mailReady=mailReady();
+    const pub=[...new Set(out.queue.filter(q=>q.status==="published").map(q=>q.student_id))];
+    const pe=await parentEmails(db,school.id,pub).catch(()=>new Map());
+    out.queue=out.queue.map(q=>q.status==="published"?{...q,parentEmails:(pe.get(q.student_id)||[]).map(x=>x.email)}:q);
+   }
   }
   // Conduct marks (discipline office): every class of the year, one class at a time.
   if(perms.includes("reports.conduct")&&year){
@@ -342,6 +351,40 @@ export async function POST(request,{params}){
     p_action:action,p_comment:typeof body.comment==="string"?body.comment.slice(0,1500):"",p_actor:user.id}));
    if(action==="return"||action==="withdraw")
     await clearSignature(db,school,reportId,"headteacher");
+  }else if(body.action==="email"){
+   // Email published report cards to the parents (marks, summary and a link to the full report).
+   if(!ctx.owner&&!ctx.perms.includes("reports.publish"))throw new ApiError(403,"Only people who can publish reports can email them to parents.");
+   const ids=[...new Set(Array.isArray(body.reportIds)?body.reportIds:[])].slice(0,100).map(id=>validateUuid(id,"report"));
+   if(!ids.length)throw new ApiError(400,"Choose the reports to email");
+   if(!mailReady())throw new ApiError(503,"Email is not switched on for the school yet. Use \"Open in my email app\" on each report instead.");
+   const hourAgo=new Date(Date.now()-3600e3).toISOString();
+   const {count}=await db.from("school_report_audit").select("id",{count:"exact",head:true}).eq("school_id",school.id).eq("event","term_report.emailed").gte("created_at",hourAgo);
+   if((count||0)+ids.length>200)throw new ApiError(429,"At most 200 report emails an hour. Try the rest later.");
+   const reps=await checked(db.from("school_term_reports").select("id,student_id,class_id,academic_year_id,term_number,template,status,content,teacher_comment,headteacher_comment")
+    .eq("school_id",school.id).in("id",ids));
+   const pub=reps.filter(r=>r.status==="published");
+   const sids=[...new Set(pub.map(r=>r.student_id))];
+   const [studs,cls,yrs,emails]=await Promise.all([
+    sids.length?checked(db.from("school_students").select("id,first_name,last_name").eq("school_id",school.id).in("id",sids)):[],
+    checked(db.from("school_classes").select("id,name,section").eq("school_id",school.id).in("id",[...new Set(pub.map(r=>r.class_id))])),
+    checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).in("id",[...new Set(pub.map(r=>r.academic_year_id))])),
+    parentEmails(db,school.id,sids)]);
+   const sn=new Map(studs.map(s=>[s.id,nameOf(s)])),cn=new Map(cls.map(c=>[c.id,c.name+(c.section?" "+c.section:"")])),yn=new Map(yrs.map(y=>[y.id,y.name]));
+   const url=(process.env.NEXT_PUBLIC_SITE_URL||new URL(request.url).origin).replace(/\/$/,"")+"/s/"+school.school_code+"/report-card";
+   let sent=0;const noEmail=[],failed=[],audit=[];
+   for(const r of pub){
+    const student=sn.get(r.student_id)||"Student",to=emails.get(r.student_id)||[];
+    if(!to.length){noEmail.push(student);continue;}
+    let ok=0;
+    for(const p of to){
+     try{await sendMail({to:p.email,fromName:school.name,...reportEmail({school:school.name,student,className:cn.get(r.class_id)||"",term:r.term_number,yearName:yn.get(r.academic_year_id)||"",
+      template:r.template,content:r.content||{},teacherComment:r.teacher_comment||"",headComment:r.headteacher_comment||"",url,parentName:p.name})});ok++;sent++;}
+     catch(e){failed.push(student+" ("+p.email+"): "+e.message);}
+    }
+    if(ok)audit.push({school_id:school.id,actor_id:user.id,event:"term_report.emailed",resource_id:r.id,metadata:{to:ok}});
+   }
+   if(audit.length)await checked(db.from("school_report_audit").insert(audit));
+   result={sent,reports:audit.length,notPublished:ids.length-pub.length,noEmail,failed};
   }else if(body.action==="sign"){
    const as=body.as==="headteacher"?"headteacher":"teacher";
    result=await sign(db,school,validateUuid(body.reportId,"report"),as,user);
