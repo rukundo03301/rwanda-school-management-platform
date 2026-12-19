@@ -85,7 +85,8 @@ export default function AdmissionsDashboard({code}){
    }catch(e){setError(e.message);}
    finally{setBusy(false);}
  }
- const formDone=async(message)=>{setModal(null);setForm({});setError("");setNotice(message);await refresh(true);};
+ const formDone=async(message,studentId)=>{setModal(null);setForm({});setError("");setNotice(message);await refresh(true);
+  if(studentId){setForm({studentId,admittedNow:true});setModal("registered");}};
  if(!ready||loading)return <main className="school-admin-loading">Loading your school's admissions…</main>;
  if(!session)return <main className="school-admin-loading"><h2>Sign in to your school</h2><a className="button" href={"/s/"+code+"/login?role=school_admin"}>School Login</a></main>;
  if(error&&!data)return <main className="school-admin-loading"><h2>Admissions unavailable</h2><p role="alert">{error}</p><a href={"/s/"+code+"/admin"}>Back to school</a></main>;
@@ -229,7 +230,7 @@ export default function AdmissionsDashboard({code}){
    </div>
    {modal&&<Modal wide={["newApplication","editApplication","application","registered","student"].includes(modal)} title={({newApplication:"Register a new application",editApplication:"Edit application",application:"Application",registered:"Student registration",student:"Student registration",review:"Review student application",inviteGuardian:"Invite verified guardian",revokeGuardian:"Revoke guardian relationship",permissions:"Administrator Admissions Permissions"})[modal]} onClose={()=>{setModal(null);setError("");}}>
       {error&&<div className="notice error" role="alert">{error}</div>}
-      {modal==="newApplication"&&<ApplicationForm code={code} api={api} client={client} years={years} classes={classes} canAddYear={canAddYear} onDone={formDone} onCancel={()=>{setModal(null);setError("");}}/>}
+      {modal==="newApplication"&&<ApplicationForm code={code} api={api} client={client} years={years} classes={classes} canAddYear={canAddYear} canAdmit={allowed("enrollments.manage")} onDone={formDone} onCancel={()=>{setModal(null);setError("");}}/>}
       {modal==="editApplication"&&<ApplicationForm code={code} api={api} client={client} years={years} classes={classes} canAddYear={canAddYear} application={liveApp} onDone={formDone} onCancel={()=>open("application",{application:liveApp})}/>}
       {(modal==="registered"||modal==="student")&&form.studentId&&<StudentBox code={code} client={client} studentId={form.studentId} admittedNow={!!form.admittedNow} autoLogin={!!form.admittedNow}
         schoolInfo={data.school} placement={(()=>{const e=studentEnrollment(form.studentId),c=e?classes.find(x=>x.id===e.class_id):null;

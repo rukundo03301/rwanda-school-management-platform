@@ -95,7 +95,7 @@ function DocPicker({docs,setDocs}){
 
 // The full admission form: the child, where they come from, what they apply for, parents and documents.
 // "application" is given when editing an existing application.
-export default function ApplicationForm({code,api,client,years:initialYears,classes=[],canAddYear,application,onDone,onCancel}){
+export default function ApplicationForm({code,api,client,years:initialYears,classes=[],canAddYear,canAdmit=false,application,onDone,onCancel}){
  const d=application?.details||{};
  const currentPhoto=usePhotoUrl(code,client,application);
  const dob=(application?.date_of_birth||"").split("-");
@@ -109,6 +109,8 @@ export default function ApplicationForm({code,api,client,years:initialYears,clas
   parents:d.parents?.length?d.parents.map(p=>({...emptyParent("guardian"),...p})):[emptyParent("father"),emptyParent("mother")]});
  const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState(""),[photo,setPhoto]=useState(null);
  const [newYear,setNewYear]=useState(null);
+ // New application by the school: admit straight into a class (on by default when allowed).
+ const [admitNow,setAdmitNow]=useState(!application&&canAdmit),[admitClass,setAdmitClass]=useState("");
  // Levels and options come from the school's own classes for the chosen year (all years if none yet).
  const yearClasses=classes.filter(c=>c.status==="active"&&c.academic_year_id===f.yearId);
  const pool=yearClasses.length?yearClasses:classes.filter(c=>c.status==="active");
@@ -117,6 +119,10 @@ export default function ApplicationForm({code,api,client,years:initialYears,clas
  const schoolOptions=[...new Set(pool.map(c=>c.section).filter(Boolean))].sort(byOrder);
  const set=(k,v)=>setF(o=>({...o,[k]:v}));
  const setIn=(k,sub,v)=>setF(o=>({...o,[k]:{...o[k],[sub]:v}}));
+ const same=(x,y)=>String(x||"").trim().toLowerCase()===String(y||"").trim().toLowerCase();
+ const guessClass=(yearClasses.find(c=>same(c.level,f.applyingFor.level)&&same(c.section,f.applyingFor.section))||yearClasses.find(c=>same(c.level,f.applyingFor.level)&&!f.applyingFor.section))?.id||"";
+ const classToAdmit=yearClasses.some(c=>c.id===admitClass)?admitClass:guessClass;
+ const willAdmit=!application&&canAdmit&&admitNow;
  const setParent=(i,k,v)=>setF(o=>({...o,parents:o.parents.map((p,j)=>j===i?{...p,[k]:v}:p)}));
  const admitted=application?.status==="admitted";
  const thisYear=new Date().getFullYear();
@@ -136,6 +142,7 @@ export default function ApplicationForm({code,api,client,years:initialYears,clas
  async function save(e){
   e.preventDefault();setErr("");
   let dateOfBirth;try{dateOfBirth=dobValue();}catch(x){setErr(x.message);return;}
+  if(willAdmit&&!classToAdmit){setErr("Choose the class to admit the child into, or untick \"Admit now\".");return;}
   const details={coming:f.coming,previous:f.coming==="transfer"?f.previous:null,applyingFor:f.applyingFor,parents:f.parents,notes:f.notes,extra:f.extra};
   setBusy("save");
   try{
@@ -146,7 +153,11 @@ export default function ApplicationForm({code,api,client,years:initialYears,clas
    let failed=[];
    const all=photo?[photo,...docs]:docs;
    if(all.length)failed=await uploadDocuments({api,client,applicationId:id,docs:all,onStep:(i,n)=>setBusy("Uploading "+(photo&&i===1?"photo":"document "+i+" of "+n)+"…")});
-   onDone((application?"Application updated.":"Application "+(r.result?.application_code||"")+" saved.")+(photo&&!failed.some(x=>x.startsWith("student-photo.jpg"))?" Photo attached.":"")+(docs.length?" "+(all.length-failed.length-(photo&&!failed.some(x=>x.startsWith("student-photo.jpg"))?1:0))+" document(s) attached.":"")+(failed.length?" Not uploaded: "+failed.join(", ")+". Open the application to try again.":""));
+   let admittedId=null,admitNote="";
+   if(willAdmit){setBusy("Admitting…");
+    try{admittedId=(await api({action:"application.review",applicationId:id,decision:"admit",classId:classToAdmit})).result?.student_id||null;admitNote=" Admitted: Student ID and class created.";}
+    catch(x){admitNote=" Saved, but not admitted yet: "+x.message+" Open the application and press Review to admit.";}}
+   onDone((application?"Application updated.":"Application "+(r.result?.application_code||"")+" saved.")+(photo&&!failed.some(x=>x.startsWith("student-photo.jpg"))?" Photo attached.":"")+(docs.length?" "+(all.length-failed.length-(photo&&!failed.some(x=>x.startsWith("student-photo.jpg"))?1:0))+" document(s) attached.":"")+(failed.length?" Not uploaded: "+failed.join(", ")+". Open the application to try again.":"")+admitNote,admittedId);
   }catch(x){setErr(x.message);}finally{setBusy("");}
  }
  return <form className="af" onSubmit={save}>
@@ -238,12 +249,18 @@ export default function ApplicationForm({code,api,client,years:initialYears,clas
    <textarea className="input" rows={3} maxLength={1000} placeholder="Anything the school should remember: health, boarding, how they heard of the school…" value={f.notes} onChange={e=>set("notes",e.target.value)}/>
   </fieldset>
 
+  {!application&&canAdmit&&<fieldset><legend><b>8</b> Admit now</legend>
+   <label className="af-row"><input type="checkbox" checked={admitNow} onChange={e=>setAdmitNow(e.target.checked)}/> Admit this child straight away (no separate review)</label>
+   {admitNow&&<label>Class<select className="input" required value={classToAdmit} onChange={e=>setAdmitClass(e.target.value)}>
+    <option value="">Select class</option>{yearClasses.map(c=><option key={c.id} value={c.id}>{c.name+(c.section?" · "+c.section:"")}</option>)}</select></label>}
+   <p className="af-hint">{admitNow?"The child is saved as admitted: the Student ID, the class place and the login are created now.":"The application is saved as Submitted. Admit it later with Review."}</p>
+  </fieldset>}
   {err&&<div className="notice error" role="alert">{err}</div>}
   <div className="af-actions">
-   <button type="submit" className="button" disabled={!!busy||!f.yearId}>{busy&&busy!=="year"?(busy==="save"?"Saving…":busy):application?"Save changes":"Submit application"}</button>
+   <button type="submit" className="button" disabled={!!busy||!f.yearId||(willAdmit&&!classToAdmit)}>{busy&&busy!=="year"?(busy==="save"?"Saving…":busy):application?"Save changes":willAdmit?"Save and admit":"Submit application"}</button>
    {onCancel&&<button type="button" className="button secondary" onClick={onCancel}>Cancel</button>}
   </div>
-  {!application&&<p className="af-hint">This records the application only. The child becomes a student, with a Student ID and a class, when the application is admitted.</p>}
+  {!application&&!willAdmit&&<p className="af-hint">This records the application only. The child becomes a student, with a Student ID and a class, when the application is admitted.</p>}
  </form>;
 }
 
