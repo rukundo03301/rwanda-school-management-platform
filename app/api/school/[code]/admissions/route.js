@@ -36,6 +36,12 @@ async function oneApplication(db,school,id){
  if(!a)throw new ApiError(404,"Application not found");
  return a;
 }
+// Every row, 1000 at a time (the database answers at most 1000 per request), up to 10,000.
+async function allRows(build){
+ const out=[];
+ for(let i=0;i<10000;i+=1000){const part=await checked(build().range(i,i+999));out.push(...part);if(part.length<1000)break;}
+ return out;
+}
 const docsOf=a=>Array.isArray(a?.details?.documents)?a.details.documents:[];
 const audit=(db,school,actor,event,id,metadata={})=>checked(db.from("school_admissions_audit").insert({school_id:school.id,actor_id:actor.id,event,resource_id:id,metadata}));
 
@@ -71,38 +77,39 @@ export async function GET(request,{params}){
   };
   if(admissionCan(actor,"admissions.read")){
     [result.applications,result.students,result.enrollments,result.years,result.classes]=await Promise.all([
-      checked(db.from("school_admission_applications").select(
+      allRows(()=>db.from("school_admission_applications").select(
         "id,application_code,first_name,last_name,date_of_birth,academic_year_id,status,submitted_at,reviewed_at,details"
-      ).eq("school_id",school.id).order("submitted_at",{ascending:false}).limit(250)),
-      checked(db.from("school_students").select(
+      ).eq("school_id",school.id).order("submitted_at",{ascending:false}).order("id")),
+      allRows(()=>db.from("school_students").select(
         "id,student_code,first_name,last_name,date_of_birth,status,created_at,source_application_id"
-      ).eq("school_id",school.id).order("student_code",{ascending:false}).limit(250)),
-      checked(db.from("school_student_enrollments").select(
+      ).eq("school_id",school.id).order("student_code",{ascending:false}).order("id")),
+      allRows(()=>db.from("school_student_enrollments").select(
         "id,student_id,academic_year_id,class_id,status,enrolled_at"
-      ).eq("school_id",school.id).order("enrolled_at",{ascending:false}).limit(250)),
+      ).eq("school_id",school.id).order("enrolled_at",{ascending:false}).order("id")),
       checked(db.from("school_academic_years").select(
         "id,name,status,starts_on,ends_on"
       ).eq("school_id",school.id).order("starts_on",{ascending:false}).limit(100)),
       checked(db.from("school_classes").select(
         "id,academic_year_id,name,level,section,capacity,status"
-      ).eq("school_id",school.id).order("name",{ascending:true}).limit(250))
+      ).eq("school_id",school.id).order("name",{ascending:true}).limit(1000))
     ]);
   }
   if(result.students.length){
     // Login status for the Student Registry (the official registration page).
     const ids=result.students.map(s=>s.id);
-    const accounts=await checked(db.from("school_student_accounts").select("student_id,active").eq("school_id",school.id).in("student_id",ids));
+    const accounts=[];
+    for(let i=0;i<ids.length;i+=300)accounts.push(...await checked(db.from("school_student_accounts").select("student_id,active").eq("school_id",school.id).in("student_id",ids.slice(i,i+300))));
     const by=new Map(accounts.map(a=>[a.student_id,a.active]));
     result.students=result.students.map(s=>({...s,login:by.has(s.id)?(by.get(s.id)?"active":"off"):"none"}));
   }
   if(admissionCan(actor,"guardians.manage")){
     [result.guardianInvites,result.guardianLinks]=await Promise.all([
-      checked(db.from("school_guardian_invitations")
+      allRows(()=>db.from("school_guardian_invitations")
         .select("id,student_id,email,relationship,status,expires_at,claimed_by,claimed_at")
-        .eq("school_id",school.id).order("invited_at",{ascending:false}).limit(250)),
-      checked(db.from("school_guardian_links")
+        .eq("school_id",school.id).order("invited_at",{ascending:false}).order("id")),
+      allRows(()=>db.from("school_guardian_links")
         .select("student_id,auth_user_id,relationship,active,verified_at")
-        .eq("school_id",school.id).order("verified_at",{ascending:false}).limit(250))
+        .eq("school_id",school.id).order("verified_at",{ascending:false}).order("auth_user_id").order("student_id"))
     ]);
   }
   if(actor.isOwner){
