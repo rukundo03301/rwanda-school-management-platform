@@ -3,7 +3,8 @@ import {
   validatedAdminPermissions,schoolAdminText,schoolAdminAudit,schoolAdminCan
 } from "../../../../../lib/school-admin.mjs";
 import {ApiError,checked,validateUuid,jsonError,supabaseConfig} from "../../../../../lib/platform-server.js";
-import {catalogPosition,normalizeCustomRole,roleLabel,SUGGESTED_ROLES} from "../../../../../lib/school-custom-roles.mjs";
+import {catalogPosition,normalizeCustomRole,roleLabel,SUGGESTED_ROLES,REPORT_WORKFLOW,FINANCE_SWITCHES,COMMS_SWITCHES} from "../../../../../lib/school-custom-roles.mjs";
+import {ADMISSIONS_PERMISSIONS} from "../../../../../lib/school-admissions-permissions.mjs";
 import {generatePassword,usernameCandidates,usernameBase,staffLoginEmail,usernameFromEmail,nameParts,SCHOOL_ISSUED,ALREADY_TAKEN} from "../../../../../lib/school-staff-logins.mjs";
 
 export const runtime="nodejs";
@@ -24,9 +25,9 @@ function allowedInvitedRole(role){
    throw new ApiError(400,"Only school administrators, teachers and staff can be invited in this module");
  return role;
 }
-const ROLE_COLS="id,name,description,base_role,admin_permissions,admissions_permissions,report_permissions,active,created_at";
+const ROLE_COLS="id,name,description,base_role,admin_permissions,admissions_permissions,report_permissions,finance_permissions,comms_permissions,active,created_at";
 const roleOut=r=>({id:r.id,name:r.name,description:r.description,baseRole:r.base_role,adminPermissions:r.admin_permissions||[],
- admissionsPermissions:r.admissions_permissions||[],reportPermissions:r.report_permissions||[]});
+ admissionsPermissions:r.admissions_permissions||[],reportPermissions:r.report_permissions||[],financePermissions:r.finance_permissions||[],commsPermissions:r.comms_permissions||[]});
 const ROLES_NOT_READY="Custom roles are being switched on for this school. Try again in a few minutes.";
 const missingTable=e=>!!e?.notReady;
 // Custom role tables arrive with a database update; until then the page keeps working without them.
@@ -51,10 +52,21 @@ async function applyCustomRole(db,school,actor,target,role,reason){
   await checked(db.rpc("school_set_admissions_permissions",{p_school_id:school.id,p_target:target,
    p_permissions:role.admissions_permissions||[],p_reason:reason,p_actor:actor.id}));
  }
- await checked(db.rpc("school_set_report_roles",{p_school:school.id,p_target:target,p_permissions:role.report_permissions||[],p_actor:actor.id}));
+ await setAccess(db,school,actor,target,{reports:role.report_permissions||[],
+  finance:role.base_role==="teacher"?null:(role.finance_permissions||[]),
+  comms:role.base_role==="school_admin"&&target!==actor.id?(role.comms_permissions||[]):null},reason);
  await rq(db.from("school_member_custom_roles").upsert({school_id:school.id,auth_user_id:target,custom_role_id:role.id,
   assigned_by:actor.id,assigned_at:new Date().toISOString()},{onConflict:"school_id,auth_user_id"}));
 }
+// Report, money and messages switches of one person. null leaves an area as it is. Money works for
+// administrator and staff accounts, messages for administrators (the database checks this again).
+async function setAccess(db,school,actor,target,{reports,finance,comms},reason){
+ const why=String(reason||"Access updated").padEnd(8,".").slice(0,500);
+ if(reports)await checked(db.rpc("school_set_report_roles",{p_school:school.id,p_target:target,p_permissions:reports,p_actor:actor.id}));
+ if(finance)await checked(db.rpc("school_finance_set_permissions",{p_school:school.id,p_target:target,p_permissions:finance,p_reason:why,p_actor:actor.id}));
+ if(comms)await checked(db.rpc("school_set_comms_permissions",{p_school:school.id,p_target:target,p_permissions:comms,p_reason:why,p_actor:actor.id}));
+}
+const pickIds=(list,ids)=>Array.isArray(list)?[...new Set(list.filter(x=>ids.includes(x)))]:[];
 // A position from the standard list becomes one of the school's own roles the first time it is used
 // (a role with the same name, in any letter case, is reused).
 async function positionRole(db,school,actor,name){
@@ -65,7 +77,8 @@ async function positionRole(db,school,actor,name){
  if(found)return found;
  const n=normalizeCustomRole(pos);
  const row=await rq(db.from("school_custom_roles").insert({school_id:school.id,name:n.name,description:n.description,base_role:n.baseRole,
-  admin_permissions:n.adminPermissions,admissions_permissions:n.admissionsPermissions,report_permissions:n.reportPermissions,created_by:actor.id}).select(ROLE_COLS).single());
+  admin_permissions:n.adminPermissions,admissions_permissions:n.admissionsPermissions,report_permissions:n.reportPermissions,
+  finance_permissions:n.financePermissions,comms_permissions:n.commsPermissions,created_by:actor.id}).select(ROLE_COLS).single());
  await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_saved",{id:row.id,name:row.name});
  return row;
 }
@@ -192,6 +205,13 @@ export async function GET(request,{params}){
       }
       data.team=data.team.map(m=>{const r=byRole.get(holder.get(m.auth_user_id));return {...m,customRoleId:r?.id||null,customRole:r?.name||""};});
     }catch(e){if(!missingTable(e))console.error("custom roles unavailable",e?.message||e);data.customRolesReady=false;}
+    if(actor.isOwner){
+      const [ad,fi,co,re]=await Promise.all(["school_admissions_permissions","school_finance_permissions","school_communication_permissions","school_report_roles"]
+        .map(t=>checked(db.from(t).select("auth_user_id,permissions").eq("school_id",school.id).limit(1000))));
+      const by=rows=>new Map(rows.map(r=>[r.auth_user_id,r.permissions||[]]));
+      const [mAd,mFi,mCo,mRe]=[by(ad),by(fi),by(co),by(re)];
+      data.team=data.team.map(m=>({...m,access:{admissions:mAd.get(m.auth_user_id)||[],finance:mFi.get(m.auth_user_id)||[],comms:mCo.get(m.auth_user_id)||[],reports:mRe.get(m.auth_user_id)||[]}}));
+    }
     const admins=data.team.filter(m=>m.role==="school_admin");
     if(admins.length){
       const grants=await checked(db.from("school_admin_permissions")
@@ -275,6 +295,25 @@ export async function POST(request,{params}){
       p_school_id:school.id,p_target:target,p_permissions:permissions,
       p_reason:reason,p_actor:actor.id
     }));
+  }else if(action==="member.access"){
+    // Everything one person may do, in one save: school management, admissions, money, messages and reports.
+    requireSchoolOwner(actor);
+    const target=validateUuid(body.userId,"staff");
+    if(target===actor.id)throw new ApiError(400,"The school owner already has every permission");
+    const reason=schoolAdminText(body.reason||"",500);
+    if(reason.length<8)throw new ApiError(400,"Enter a reason of at least 8 characters");
+    const held=await checked(db.from("school_memberships").select("role").eq("school_id",school.id).eq("auth_user_id",target).eq("active",true).in("role",["school_admin","teacher","staff"]));
+    if(!held.length)throw new ApiError(404,"Choose an active member of this school");
+    const admin=held.some(m=>m.role==="school_admin"),money=admin||held.some(m=>m.role==="staff");
+    if(admin){
+      await checked(db.rpc("school_set_admin_permissions",{p_school_id:school.id,p_target:target,p_permissions:validatedAdminPermissions(body.admin||[]),p_reason:reason,p_actor:actor.id}));
+      await checked(db.rpc("school_set_admissions_permissions",{p_school_id:school.id,p_target:target,p_permissions:pickIds(body.admissions,ADMISSIONS_PERMISSIONS),p_reason:reason,p_actor:actor.id}));
+    }
+    await setAccess(db,school,actor,target,{reports:pickIds(body.reports,REPORT_WORKFLOW.map(x=>x.id)),
+      finance:money?pickIds(body.finance,FINANCE_SWITCHES.map(x=>x.id)):null,
+      comms:admin?pickIds(body.comms,COMMS_SWITCHES.map(x=>x.id)):null},reason);
+    await schoolAdminAudit(db,school.id,actor.id,"people.access_changed",{target});
+    result={saved:true};
   }else if(action==="member.revoke"){
     requireSchoolPermission(actor,"people.manage");
     const target=validateUuid(body.userId,"staff");
@@ -290,7 +329,8 @@ export async function POST(request,{params}){
     requireSchoolOwner(actor);
     let role;try{role=normalizeCustomRole(body);}catch(e){throw new ApiError(400,e.message);}
     const row={school_id:school.id,name:role.name,description:role.description,base_role:role.baseRole,
-      admin_permissions:role.adminPermissions,admissions_permissions:role.admissionsPermissions,report_permissions:role.reportPermissions,updated_at:new Date().toISOString()};
+      admin_permissions:role.adminPermissions,admissions_permissions:role.admissionsPermissions,report_permissions:role.reportPermissions,
+      finance_permissions:role.financePermissions,comms_permissions:role.commsPermissions,updated_at:new Date().toISOString()};
     try{
       if(body.id){
         const before=await customRole(db,school.id,body.id);
@@ -314,7 +354,8 @@ export async function POST(request,{params}){
       const have=await rq(db.from("school_custom_roles").select("name").eq("school_id",school.id).eq("active",true).limit(200));
       const names=new Set(have.map(r=>r.name.toLowerCase()));
       const add=SUGGESTED_ROLES.filter(r=>!names.has(r.name.toLowerCase())).map(r=>({school_id:school.id,name:r.name,description:r.description,base_role:r.baseRole,
-        admin_permissions:r.adminPermissions,admissions_permissions:r.admissionsPermissions,report_permissions:r.reportPermissions,created_by:actor.id}));
+        admin_permissions:r.adminPermissions,admissions_permissions:r.admissionsPermissions,report_permissions:r.reportPermissions,
+        finance_permissions:r.financePermissions||[],comms_permissions:r.commsPermissions||[],created_by:actor.id}));
       if(add.length)await rq(db.from("school_custom_roles").insert(add));
       result={added:add.length};
     }catch(e){if(missingTable(e))throw new ApiError(503,ROLES_NOT_READY);throw e;}
