@@ -27,7 +27,7 @@ export default function AdmissionsDashboard({code}){
  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [tab,setTab]=useState("overview"),[modal,setModal]=useState(null),[form,setForm]=useState({});
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
- const [filter,setFilter]=useState("all");
+ const [filter,setFilter]=useState("all"),[find,setFind]=useState(""),[classFilter,setClassFilter]=useState("");
  useEffect(()=>{
   const c=browserSupabase();setClient(c);
   if(!c){setReady(true);setLoading(false);return;}
@@ -94,7 +94,10 @@ export default function AdmissionsDashboard({code}){
  const counts={applications:data.applications.length,pending:data.applications.filter(a=>["submitted","under_review"].includes(a.status)).length,
    admitted:data.students.length,family:data.guardianLinks.filter(l=>l.active).length};
  const years=data.years||[],classes=data.classes||[];
- const applications=(data.applications||[]).filter(a=>filter==="all"||a.status===filter);
+ // Search: name, Student ID or application ID, any order of words.
+ const words=find.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ const matches=(...parts)=>{const hay=parts.filter(Boolean).join(" ").toLowerCase();return words.every(w=>hay.includes(w));};
+ const applications=(data.applications||[]).filter(a=>(filter==="all"||a.status===filter)&&matches(a.application_code,a.first_name,a.last_name,a.details?.previous?.school,a.details?.applyingFor?.level,a.details?.applyingFor?.section));
  const activeStudents=(data.students||[]).filter(s=>s.status==="active");
  const applicantsYear=(app)=>years.find(y=>y.id===app.academic_year_id)?.name||"Academic year";
  // Admit into the class that matches the level and option asked for, when there is one.
@@ -106,6 +109,12 @@ export default function AdmissionsDashboard({code}){
  const canAddYear=!!(data.actor?.isOwner||data.actor?.permissions?.includes("academics.manage"));
  const liveApp=form.application?(data.applications.find(x=>x.id===form.application.id)||form.application):null;
  const studentEnrollment=(studentId)=>currentYearId?data.enrollments.find(e=>e.student_id===studentId&&e.academic_year_id===currentYearId&&e.status==="active"):null;
+ const registry=(data.students||[]).filter(s=>{const e=studentEnrollment(s.id),cls=e?classes.find(c=>c.id===e.class_id):null;
+  if(classFilter&&(classFilter==="none"?!!cls:cls?.id!==classFilter))return false;
+  return matches(s.student_code,s.first_name,s.last_name,cls?.name,cls?.level,cls?.section);});
+ const searchBox=(placeholder,count,total)=><div className="adm-filter" style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"flex-end"}}>
+  <label style={{flex:"1 1 260px"}}>Search <input className="input" type="search" value={find} placeholder={placeholder} onChange={e=>setFind(e.target.value)}/></label>
+  <span className="micro">{count===total?total+" in total":count+" of "+total+" shown"}</span></div>;
  const allowedTabs=TABS.filter(t=>t.id==="overview"||
    (t.id==="access"&&data.actor.isOwner)||
    (t.id==="guardians"&&allowed("guardians.manage"))||
@@ -121,7 +130,7 @@ export default function AdmissionsDashboard({code}){
    <div className="adm-layout">
     <aside className="adm-side">
       <p className="adm-side-label">SCHOOL OPERATIONS</p>
-      {allowedTabs.map(t=><button key={t.id} className={tab===t.id?"selected":""} onClick={()=>{setTab(t.id);setError("");}}>{t.label}</button>)}
+      {allowedTabs.map(t=><button key={t.id} className={tab===t.id?"selected":""} onClick={()=>{setTab(t.id);setError("");setFind("");}}>{t.label}</button>)}
       <div className="adm-side-foot">
         <small>School ID</small><strong>{school.code}</strong>
         <p>Only verified, approved school staff can read child records.</p>
@@ -137,10 +146,10 @@ export default function AdmissionsDashboard({code}){
       {error&&<div className="notice error" role="alert">{error}</div>}
       {tab==="overview"&&<>
         <div className="adm-metrics">
-          <Card label="Loaded applications" count={allowed("admissions.read")?counts.applications:"—"} detail="Recent 250 records maximum"/>
+          <Card label="Loaded applications" count={allowed("admissions.read")?counts.applications:"—"} detail="All applications"/>
           <Card label="Awaiting decision" count={allowed("admissions.read")?counts.pending:"—"} detail="Submitted or under review"/>
-          <Card label="Loaded students" count={allowed("admissions.read")?counts.admitted:"—"} detail="Recent 250 records maximum"/>
-          <Card label="Loaded family links" count={allowed("guardians.manage")?counts.family:"—"} detail="Recent 250 records maximum"/>
+          <Card label="Students" count={allowed("admissions.read")?counts.admitted:"—"} detail="Everyone in the Student Registry"/>
+          <Card label="Verified family links" count={allowed("guardians.manage")?counts.family:"—"} detail="Parents linked to a student"/>
         </div>
         <div className="adm-two-cols"><article className="adm-panel">
           <h2>How a student joins your school</h2>
@@ -152,8 +161,9 @@ export default function AdmissionsDashboard({code}){
           </div>
           {allowed("admissions.manage")&&<button className="button" onClick={()=>open("newApplication",{yearId:years.find(y=>y.status==="current")?.id||years[0]?.id||""})}>+ Register Application</button>}
         </article><article className="adm-panel"><h2>Ready for admissions?</h2>
+          {!allowed("admissions.read")?<p><strong>Your account has not been given access to students and admissions yet.</strong> Ask the school owner to open Staff &amp; Positions, choose your name, press Edit access and tick "Students, admissions and families".</p>:<>
           <p>{!years.length?"Set up an academic year first in School Administration.":years.length+" academic year(s) available."}</p>
-          <p>{!classes.length?"Create class sections before admitting applicants.":classes.length+" class section(s) configured."}</p>
+          <p>{!classes.length?"Create class sections before admitting applicants.":classes.length+" class section(s) configured."}</p></>}
           <div className="adm-explain">You won't find fabricated student profiles, parents, attendance, or grades. Every record begins with real school approval.</div>
           <a className="button secondary" href={"/s/"+code+"/admin"}>Open Academic Setup</a>
         </article></div>
@@ -161,6 +171,7 @@ export default function AdmissionsDashboard({code}){
       {tab==="applications"&&allowed("admissions.read")&&<>
         <div className="adm-section-title"><div><h2>Admission applications</h2><p>Applications are not student records until an authorized decision.</p></div>
           {allowed("admissions.manage")&&<button className="button" disabled={!years.length&&!canAddYear} onClick={()=>open("newApplication",{yearId:years.find(y=>y.status==="current")?.id||years[0]?.id||""})}>+ New Application</button>}</div>
+        {searchBox("Applicant name or application ID",applications.length,(data.applications||[]).filter(a=>filter==="all"||a.status===filter).length)}
         <div className="adm-filter"><label>Filter status <select className="input" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All applications</option><option value="submitted">Submitted</option><option value="under_review">Under review</option><option value="admitted">Admitted</option><option value="rejected">Rejected</option></select></label></div>
         <article className="adm-panel"><div className="table-wrap"><table><thead><tr>
           <th>Application ID</th><th>Applicant</th><th>Coming from</th><th>Applying for</th><th>Status</th><th>Submitted</th><th>Actions</th>
@@ -175,8 +186,11 @@ export default function AdmissionsDashboard({code}){
       </>}
       {tab==="students"&&allowed("admissions.read")&&<>
         <div className="adm-section-title"><div><h2>Student registry</h2><p>Students appear after an approved admission and class enrollment.</p></div></div>
+        {searchBox("Student name or Student ID",registry.length,data.students.length)}
+        <div className="adm-filter"><label>Class <select className="input" value={classFilter} onChange={e=>setClassFilter(e.target.value)}><option value="">All classes</option>
+          {classes.filter(c=>c.academic_year_id===currentYearId&&c.status==="active").map(c=><option key={c.id} value={c.id}>{classLabel(c)}</option>)}<option value="none">Not in a class this year</option></select></label></div>
         <article className="adm-panel"><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student name</th><th>Class level</th><th>Option</th><th>Student login</th><th>Status</th><th>Family link</th><th>Actions</th></tr></thead><tbody>
-        {data.students.map(s=>{const e=studentEnrollment(s.id),cls=e?classes.find(c=>c.id===e.class_id):null;
+        {registry.map(s=>{const e=studentEnrollment(s.id),cls=e?classes.find(c=>c.id===e.class_id):null;
           const links=data.guardianLinks.filter(g=>g.student_id===s.id&&g.active).length;
           return <tr key={s.id} className="adm-click" title="Student ID, photo and login" onClick={()=>open("student",{studentId:s.id})}><td><kbd>{s.student_code}</kbd></td>
           <td><strong>{s.first_name} {s.last_name}</strong></td><td>{cls?<>{cls.level||cls.name}<div className="micro">{cls.name}</div></>:"Not assigned"}</td><td>{cls?.section||"—"}</td>
@@ -184,7 +198,7 @@ export default function AdmissionsDashboard({code}){
           <td><Pill value={s.status}/></td><td>{allowed("guardians.manage")?links+" verified":"Restricted"}</td>
           <td onClick={e=>e.stopPropagation()}><button className="button small" onClick={()=>open("student",{studentId:s.id})}>{s.login==="none"?"Create login · photo":"ID card · photo · login"}</button> {allowed("guardians.manage")&&s.status==="active"&&<button className="button secondary small" onClick={()=>open("inviteGuardian",{student:s,relationship:"parent",verificationAttested:false})}>Link Guardian</button>}</td>
           </tr>})}
-        </tbody></table>{!data.students.length&&<Empty title="No enrolled students" subtitle="Approve an application into a real class to create the first Student ID."/>}</div></article>
+        </tbody></table>{!!data.students.length&&!registry.length&&<Empty title="No student matches your search" subtitle="Check the spelling, or search by Student ID."/>}{!data.students.length&&<Empty title="No enrolled students" subtitle="Approve an application into a real class to create the first Student ID."/>}</div></article>
       </>}
       {tab==="guardians"&&allowed("guardians.manage")&&<>
         <div className="adm-section-title"><div><h2>Verified family relationships</h2><p>Parent access requires both school verification and an email-confirmed guardian account.</p></div>
