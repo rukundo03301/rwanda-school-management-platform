@@ -10,7 +10,7 @@ import {getStaffSignature,signTermReport,clearSignature,withSignatures} from "..
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store"};
-const PERMS=["reports.review","reports.approve","reports.publish"];
+const PERMS=["reports.review","reports.approve","reports.publish","reports.conduct"];
 
 // Term reports for every level: teachers draft for the classes they teach (the owner for every class); the people the owner
 // chooses review, approve and publish. Every rule is enforced again inside the database functions.
@@ -107,6 +107,26 @@ export async function GET(request,{params}){
    const sm=new Map(students.map(s=>[s.id,nameOf(s)])),studentCodes=new Map(students.map(s=>[s.id,s.student_code])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
    const photos=await studentPhotoUrls(db,school.id,sids);
    out.queue=(await attachPositions(db,school.id,await attachYearTerms(db,school.id,await withSignatures(db,queue)),design)).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null,yearTerms:q.year_terms||[],design:classDesign(design,templates[q.class_id])}));
+  }
+  // Conduct marks (discipline office): every class of the year, one class at a time.
+  if(perms.includes("reports.conduct")&&year){
+   out.me.conduct=true;
+   out.conductClasses=allClasses.filter(c=>c.academic_year_id===year.id).map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:c.level_band}))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+   const cq=url.searchParams.get("conductClass");
+   if(cq){
+    const cid=validateUuid(cq,"class"),cls=allClasses.find(c=>c.id===cid&&c.academic_year_id===year.id);
+    if(!cls)throw new ApiError(404,"Class not found");
+    const [enr,reps]=await Promise.all([
+     checked(db.from("school_student_enrollments").select("student_id").eq("school_id",school.id).eq("class_id",cid).eq("academic_year_id",year.id).eq("status","active").limit(300)),
+     checked(db.from("school_term_reports").select("student_id,status,content").eq("school_id",school.id).eq("academic_year_id",year.id).eq("term_number",term).limit(1000))]);
+    const ids=enr.map(e=>e.student_id),rb=new Map(reps.map(r=>[r.student_id,r]));
+    const st=ids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",ids)):[];
+    const cd=cls.level_band==="tvet"?classDesign(design,templates[cid]):design;
+    out.conductView={id:cid,term,level:cls.level_band,conductMax:Number(cd.conductMax)||40,
+     students:st.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>{const r=rb.get(s.id),c=r?.content||{};
+      return {id:s.id,name:nameOf(s),code:s.student_code,status:r?.status||"none",marks:c.conductMarks??"",comment:c.conduct||""};})};
+   }
   }
   // Modules of the school with their code, so the report design can set each module's Max.
   if(canDesign){
@@ -238,6 +258,28 @@ export async function POST(request,{params}){
    await checked(db.from("school_report_audit").insert({school_id:school.id,actor_id:user.id,event:"report_template.saved",resource_id:classId,metadata:{modules:clean.modules.length,hidden:clean.hidden.length,updated}}));
    return Response.json({ok:true,result:{updated,skipped,keptWeight:[...keptWeight]}},{headers});
   }
+  // Conduct marks from the discipline office: only the conduct of each learner changes.
+  if(body.action==="conduct"){
+   if(!ctx.perms.includes("reports.conduct"))throw new ApiError(403,"Only the person in charge of discipline can enter conduct marks.");
+   const classId=validateUuid(body.classId,"class"),term=Number(body.term);
+   if(![1,2,3].includes(term))throw new ApiError(400,"Choose term 1, 2 or 3");
+   const cls=await checked(db.from("school_classes").select("level_band").eq("school_id",school.id).eq("id",classId).maybeSingle());
+   if(!cls)throw new ApiError(404,"Class not found");
+   const max=Number((cls.level_band==="tvet"?classDesign(schoolDesign,templates[classId]):schoolDesign).conductMax)||40;
+   const items=Array.isArray(body.items)?body.items.slice(0,300):[];
+   const results=[];
+   for(const it of items){
+    try{
+     const raw=it.marks===""||it.marks==null?null:Number(it.marks);
+     if(raw!=null&&!(Number.isFinite(raw)&&raw>=0&&raw<=max))throw new Error("Conduct must be between 0 and "+max);
+     const comment=typeof it.comment==="string"?it.comment.trim().slice(0,300):"";
+     await checked(db.rpc("school_term_report_set_conduct",{p_school:school.id,p_class:classId,p_student:validateUuid(it.studentId,"student"),
+      p_term:term,p_marks:raw,p_comment:comment,p_actor:user.id}));
+     results.push({studentId:it.studentId,ok:true});
+    }catch(e){results.push({studentId:it.studentId,ok:false,error:e?.message||"Could not save"});}
+   }
+   return Response.json({ok:true,result:{results,saved:results.filter(r=>r.ok).length,failed:results.filter(r=>!r.ok).length}},{headers});
+  }
   // Saves one learner's report; with submit the teacher signs and sends it for review.
   const saveOne=async(item,submit)=>{
    let result;
@@ -249,6 +291,11 @@ export async function POST(request,{params}){
    const design=cls.level_band==="tvet"?classDesign(schoolDesign,templates[classId]):schoolDesign;
    let content;
    try{content=cleanContent(cls.level_band,item.content,undefined,design);}catch(e){throw new ApiError(400,e.message);}
+   // Conduct entered by the discipline office stays as they entered it.
+   const prev=await checked(db.from("school_term_reports").select("content").eq("school_id",school.id).eq("student_id",studentId)
+    .eq("class_id",classId).eq("term_number",term).maybeSingle());
+   if(prev?.content?.conductBy){content={...content,conduct:prev.content.conduct||"",conductBy:prev.content.conductBy};
+    if(prev.content.conductMarks!=null&&prev.content.conductMarks!=="")content.conductMarks=prev.content.conductMarks;else delete content.conductMarks;}
    const comment=typeof item.teacherComment==="string"?item.teacherComment.trim().slice(0,1500):"";
    if(submit){
     const missing=missingForSubmit(cls.level_band,content,design);
