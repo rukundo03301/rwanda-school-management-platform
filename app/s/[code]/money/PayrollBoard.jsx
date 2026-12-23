@@ -41,7 +41,7 @@ export default function PayrollBoard({d,run,busy,code}){
  return <>
   <section className={"pb-hero "+status}>
    <div className="pb-top"><div><small>Salaries</small><h3>{month||"Choose a month"}</h3><span className={"mn-status "+STATUS[status][1]}>{STATUS[status][0]}</span></div>
-    <div className="pb-total"><small>{status==="paid"?"Paid in total":"To pay in total"}</small><b>{rwf(total)}</b><span>{counted.filter(x=>x.net>0).length} people</span></div></div>
+    <div className="pb-total"><small>{status==="paid"?"Paid in total":"To pay in total"}</small><b>{rwf(total)}</b><span>{(n=>n+(n===1?" person":" people"))(counted.filter(x=>x.net>0).length)}</span></div></div>
    <ol className="pb-steps">{["Set salaries","Prepare the month","Check each person","Owner approves","Pay"].map((l,i)=><li key={l} className={i<at?"done":i===at?"now":""}><span>{i<at?"✓":i+1}</span>{l}</li>)}</ol>
    <div className="pb-bar">
     <label>Month<input className="input" type="month" value={period} onChange={e=>pick(e.target.value)}/></label>

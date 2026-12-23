@@ -83,7 +83,8 @@ function LevelTabs({levels,value,onChange,all}){
 const offered=d=>d.levels.length?ALL_LEVELS.filter(l=>d.levels.includes(l)):ALL_LEVELS;
 const yearClasses=d=>d.classes.filter(c=>c.status!=="archived"&&(!d.currentYear||c.academic_year_id===d.currentYear.id));
 // Open on the first level that really has classes, so a TSS school does not start on an empty one.
-const firstLevel=d=>{const lv=offered(d),cs=yearClasses(d);return lv.find(l=>cs.some(c=>c.level_band===l))||lv[0];};
+// Open on the level where the school has the most classes.
+const firstLevel=d=>{const cs=yearClasses(d),n=l=>cs.filter(c=>c.level_band===l).length;return offered(d).reduce((a,l)=>n(l)>n(a)?l:a);};
 const cname=c=>c?c.name+(c.section?" "+c.section:""):"Class";
 
 function Levels({d,run,busy}){

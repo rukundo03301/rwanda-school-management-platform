@@ -171,10 +171,10 @@ function Salaries({d,run,busy}){
  const [edit,setEdit]=useState(()=>first?editOf(first):null),[q,setQ]=useState(first?.name||"");
  const ROLE={teacher:"Teacher",staff:"Staff",school_admin:"Principal / admin"};
  const shown=d.staff.filter(s=>!q||(s.name+" "+s.email).toLowerCase().includes(q.toLowerCase()));
- const missing=d.staff.filter(s=>!s.pay).length;
+ const missing=d.staff.filter(s=>!Number(s.pay?.monthly_salary_rwf)).length;
  return <section className="ds-panel">
   <div className="mn-row"><h3>Salary setup</h3><input className="input" style={{maxWidth:260}} aria-label="Search staff" placeholder="Search" value={q} onChange={e=>setQ(e.target.value)}/></div>
-  <p className="muted">Set the monthly salary and the pay day for every teacher and staff member. {missing?missing+" people have no salary yet.":"Everyone has a salary."} Monthly total: <b>{rwf(d.monthlyPayroll)}</b>.</p>
+  <p className="muted">Set the monthly salary and the pay day for every teacher and staff member. {missing?missing+(missing===1?" person has":" people have")+" no salary yet.":"Everyone has a salary."} Monthly total: <b>{rwf(d.monthlyPayroll)}</b>.</p>
   {!d.can.owner&&<p className="notice info">Only the school owner can set or change salaries.</p>}
   <table className="mn-table"><thead><tr><th>Name</th><th>Role</th><th>Job title</th><th>Monthly salary</th><th>Pay day</th><th>Paid on account</th><th/></tr></thead><tbody>
    {shown.map(s=>edit?.userId===s.id?<tr key={s.id}><td><b>{s.name}</b></td><td>{s.roles.map(r=>ROLE[r]||r).join(", ")}</td>
@@ -182,8 +182,8 @@ function Salaries({d,run,busy}){
     <td><input className="input mn-num" type="number" min={0} aria-label="Monthly salary" value={edit.monthlySalary} onChange={e=>setEdit({...edit,monthlySalary:e.target.value})}/></td>
     <td><select className="input" aria-label="Pay day" value={edit.payDay} onChange={e=>setEdit({...edit,payDay:Number(e.target.value)})}>{Array.from({length:28},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></td>
     <td><select className="input" aria-label="Paid by" value={edit.method} onChange={e=>setEdit({...edit,method:e.target.value})}>{Object.entries(METHOD).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
-     {edit.method!=="cash"&&<><input className="input" maxLength={60} style={{marginTop:6}} aria-label="Account or phone number" placeholder={/momo|airtel/.test(edit.method)?"Phone number, 078…":"Account number"} value={edit.accountNumber} onChange={e=>setEdit({...edit,accountNumber:e.target.value})}/>
-     <input className="input" maxLength={120} style={{marginTop:6}} aria-label="Bank or account name" placeholder={/momo|airtel/.test(edit.method)?"Name on the number":"Bank name"} value={edit.accountName} onChange={e=>setEdit({...edit,accountName:e.target.value})}/></>}</td>
+     {edit.method!=="cash"&&<><input className="input" maxLength={60} style={{display:"block",marginTop:6,width:"100%"}} aria-label="Account or phone number" placeholder={/momo|airtel/.test(edit.method)?"Phone number, 078…":"Account number"} value={edit.accountNumber} onChange={e=>setEdit({...edit,accountNumber:e.target.value})}/>
+     <input className="input" maxLength={120} style={{display:"block",marginTop:6,width:"100%"}} aria-label="Bank or account name" placeholder={/momo|airtel/.test(edit.method)?"Name on the number":"Bank name"} value={edit.accountName} onChange={e=>setEdit({...edit,accountName:e.target.value})}/></>}</td>
     <td>{(()=>{const old=Number(s.pay?.monthly_salary_rwf||0),nw=Number(edit.monthlySalary||0);return (old&&Math.abs(nw-old)>old*0.3)||(!old&&nw>5000000)?<label className="mn-tick mn-big-change"><input type="checkbox" checked={!!edit.sure} onChange={e=>setEdit({...edit,sure:e.target.checked})}/><small>{old?"Big change from "+rwf(old)+". Yes, this is correct":"Yes, "+rwf(nw)+" a month is correct"}</small></label>:null;})()}
      <button className="button small" disabled={busy||edit.monthlySalary===""||Number(edit.monthlySalary)<0||(()=>{const old=Number(s.pay?.monthly_salary_rwf||0),nw=Number(edit.monthlySalary||0);return ((old&&Math.abs(nw-old)>old*0.3)||(!old&&nw>5000000))&&!edit.sure;})()} onClick={async()=>{const nw=Number(edit.monthlySalary);const {sure,...rest}=edit;
      if(await run({action:"pay.set",...rest,monthlySalary:nw},s.name+": "+rwf(edit.monthlySalary)+" a month, paid on day "+edit.payDay))setEdit(null);}}>Save</button>

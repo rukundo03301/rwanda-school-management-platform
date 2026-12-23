@@ -27,7 +27,7 @@ function TakePayment({code,d,start,api,call,reload,onClose}){
  const again=()=>{setPick(null);setOne(null);setDone(null);setReceipt(null);setNote(null);setQ("");setOk({evidence:"cash_count",review:""});};
  const bills=(one?.fees?.invoices||[]).filter(b=>b.balance-(b.pending||0)>0);
  async function approve(e){e.preventDefault();setBusy(true);setNote(null);
-  try{const j=await api("fees",{action:"payment.approve",paymentId:done.id,evidence:ok.evidence,review:ok.review});setReceipt(j.result);await reload();}
+  try{const j=await api("fees",{action:"payment.approve",paymentId:done.id,evidence:ok.evidence,review:ok.review});setReceipt(j.result);await reload();setOne((await call(null,"?student="+pick.id)).student);}
   catch(x){setNote({ok:false,text:x.message});}finally{setBusy(false);}}
  return <section className="ds-panel fd-take" id="take-payment">
   <div className="people-bar"><h3><Icon name="wallet"/> Take a payment</h3><button className="button secondary small" onClick={onClose}>Close</button></div>

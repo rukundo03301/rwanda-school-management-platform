@@ -303,7 +303,7 @@ export default function SchoolFees({code}){
        <button className="fee-text-link" onClick={()=>open("reject",{payment:p,reason:""})}>Reject</button></>}
       {mustBeOther(p)?<small>Someone else must approve it</small>:mine(p)&&<small>You recorded this one</small>}
      </div></td></tr>)}</tbody></table>
-    {!claimed.length&&<Empty title="No pending payment references" description="Confirmed collections appear only after independent review."/>}</div></section>
+    {!claimed.length&&<Empty title="No pending payment references" description="Confirmed collections appear only after approval."/>}</div></section>
    <section className="fee-panel"><h3>Previously reviewed collections</h3>
     <div className="table-wrap"><table><thead><tr><th>Reference</th><th>Invoice</th><th>Amount</th><th>Method</th><th>Status</th><th>Review</th></tr></thead>
     <tbody>{payments.filter(p=>p.status!=="pending").slice(0,100).map(p=><tr key={p.id}>
@@ -432,7 +432,7 @@ export default function SchoolFees({code}){
    {modal==="approve"&&<form onSubmit={e=>{e.preventDefault();action({
     action:"payment.approve",paymentId:form.payment.id,
     evidence:form.evidence,review:form.review
-   },"School payment posted after independent review. An RWF receipt has been created.");}}>
+   },"School payment approved. An RWF receipt has been created.");}}>
     <p>Reference <strong>{form.payment.reference}</strong> · {displayRwf(form.payment.amount_rwf)} via {LABELS[form.payment.method]||form.payment.method}</p>
     <div className="fee-callout">You must independently check actual provider, bank, or cash evidence. A parent-entered transfer reference alone is insufficient.{mine(form.payment)?" You recorded this payment yourself. Write below what you checked. Your name and this note stay on record.":" The person who recorded a payment cannot approve it, except the school owner."}</div>
     <Field label="Independent evidence examined"><select className="input"
@@ -506,7 +506,7 @@ export default function SchoolFees({code}){
     </div>
     <section className="fee-receipt-amount"><small>APPROVED PAYMENT RECORDED</small>
      <strong>{displayRwf(receiptById.amount_rwf)}</strong><span>Rwandan francs · School-verified</span></section>
-    <div className="fee-receipt-footer"><p>Issued by {school.name} after a school-authorized independent review of payment evidence.</p>
+    <div className="fee-receipt-footer"><p>Issued by {school.name} after a school-authorized review of payment evidence.</p>
      <p>This document confirms the school's recorded collection. It is NOT a receipt issued by MTN MoMo, Airtel Money, a bank or a government authority. Keep the original transfer confirmation for reconciliation.</p>
      <p>Record ID: {receiptById.id} · Invoice {printedInvoice.invoice_number}</p></div>
    </article>
