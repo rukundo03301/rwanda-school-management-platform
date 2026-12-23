@@ -84,7 +84,7 @@ function List({d,open,act,call,busy}){
    <table className="sr-table"><thead><tr><th>Student</th><th>Class</th><th>Checklist</th>{d.can.finance&&<th>Fees still owed</th>}<th/></tr></thead><tbody>
     {list.slice(0,400).map(s=><tr key={s.id} className="sr-rowlink" onClick={()=>open(s.id)}>
      <td><div className="sr-who">{s.photo?<img className="sr-thumb" src={s.photo} alt="" loading="lazy"/>:<span className="sr-thumb sr-thumb-empty">{s.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("")}</span>}<div><b>{s.name}</b>{s.feesFree&&<> <span className="sr-pay good">Studies free</span></>}<br/><small className="muted">{s.code}</small></div></div></td><td>{s.className}</td><td><Progress done={s.done} total={s.total}/></td>
-     {d.can.finance&&<td>{s.fees.balance>0?<span className={s.fees.overdue>0?"sr-owe late":"sr-owe"}>{rwf(s.fees.balance)}{s.fees.overdue>0?" · past due":""}</span>:<span className="sr-paid">Paid</span>}</td>}
+     {d.can.finance&&<td>{s.fees.balance>0?<span className={s.fees.overdue>0?"sr-owe late":"sr-owe"}>{rwf(s.fees.balance)}{s.fees.overdue>0?" · past due":""}</span>:<span className="sr-paid">{s.feesFree?"Studies free":"Paid"}</span>}</td>}
      <td><div className="sr-acts" onClick={e=>e.stopPropagation()}><button className="button secondary small" onClick={()=>open(s.id)}>Open</button>
       {d.can.edit&&<><button className="button secondary small" onClick={()=>open(s.id,"edit")}>Edit</button><button className="button secondary small" onClick={()=>open(s.id,"remove")}>Delete</button></>}</div></td></tr>)}
    </tbody></table>
@@ -331,7 +331,7 @@ function FeesCard({code,d,s,f,act,api,reload,setNote,busy}){
   <h4 className="sr-sub">Bills</h4>
   {f.invoices?.length?<table className="sr-table"><thead><tr><th>Bill</th><th>Due</th><th>Amount</th><th>Still owed</th><th/></tr></thead><tbody>
    {f.invoices.map(x=><tr key={x.id}><td>{x.description}<br/><small className="muted">{x.number}{x.term?" · "+x.term:""}</small></td><td>{dmy(x.dueOn)}</td><td>{rwf(x.amount)}</td>
-    <td>{x.balance===0?<span className="sr-paid">Paid</span>:<><span className={"sr-owe"+(x.late?" late":"")}>{rwf(x.balance)}</span>{x.paid>0&&<><br/><span className="sr-pay wait">Part paid</span> <small className="muted">{rwf(x.paid)} paid</small></>}</>}
+    <td>{x.balance===0?<span className="sr-paid">{x.waived>0?(x.paid>0?"Paid, rest cleared":"Cleared by the school"):"Paid"}</span>:<><span className={"sr-owe"+(x.late?" late":"")}>{rwf(x.balance)}</span>{x.paid>0&&<><br/><span className="sr-pay wait">Part paid</span> <small className="muted">{rwf(x.paid)} paid</small></>}</>}
      {x.pending>0&&<><br/><small className="sr-wait">{rwf(x.pending)} waiting for approval</small></>}</td>
     <td><div className="sr-acts">{x.balance>0&&d.can.record&&<button className="button secondary small" onClick={()=>{setAdding(false);setPaying(x.id);}}>Pay</button>}
      {x.canEdit&&<button className="button secondary small" onClick={()=>setChange({bill:x.id})}>Edit</button>}</div></td></tr>)}
