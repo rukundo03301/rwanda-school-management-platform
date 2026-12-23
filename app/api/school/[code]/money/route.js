@@ -74,7 +74,7 @@ export async function GET(request,{params}){
   return Response.json({
    school:{name:school.name},year:ctx.year,range:{from,to},can:p,customTypes,periods:{years,terms},
    pnl,totals,
-   expenses:expenses.map(e=>({...e,recordedByName:names.get(e.recorded_by)||""})),
+   expenses:expenses.map(e=>({...e,mine:e.recorded_by===ctx.user.id,recordedByName:names.get(e.recorded_by)||""})),
    staff:people.map(s=>({...s,pay:payBy.get(s.id)||null})).sort((a,b)=>a.name.localeCompare(b.name)),
    payroll:runs.map(r=>({...r,lines:lines.filter(l=>l.run_id===r.id).map(l=>({...l,checkedByName:l.checked_by?(names.get(l.checked_by)||"School owner"):""})).sort((a,b)=>a.name.localeCompare(b.name))})),
    payItems:payItems.map(i=>({...i,recordedByName:names.get(i.recorded_by)||""})),
@@ -113,7 +113,7 @@ export async function POST(request,{params}){
    return {added:plan.add.length,changed:plan.change.length,removed:plan.remove.length,total:await retotal(run.id)};
   };
   let result;
-  if(action==="expense.add"){
+  if(action==="expense.add"||action==="expense.edit"){
    recorder();
    const category=String(body.category||"");
    const customId=customIdOf(category);
@@ -122,12 +122,24 @@ export async function POST(request,{params}){
     if(!t)throw new ApiError(400,"This expense type was removed. Choose another one.");
    }else if(!isBuiltInType(category))throw new ApiError(400,"Choose what the money was spent on");
    const method=METHODS.includes(body.method)?body.method:"cash";
+   const editId=action==="expense.edit"?validateUuid(body.expenseId,"expense"):null;
    const row={school_id:school.id,category,title:text(body.title,160,2,"description"),amount_rwf:rwf(body.amount,"the amount"),spent_on:day(body.spentOn,"date"),
     paid_to:text(body.paidTo||"",160,0,"paid to"),method,reference:text(body.reference||"",120,0,"reference"),notes:text(body.notes||"",500,0,"notes"),
     recorded_by:user.id,status:p.owner?"approved":"pending",...(p.owner?{decided_by:user.id,decided_at:new Date().toISOString(),decision_note:"Recorded by the owner"}:{})};
-   const ins=await db.from("school_expenses").insert(row).select("id,status").single();
-   if(ins.error)throw new ApiError(400,"The expense could not be saved");
-   result=ins.data;
+   if(editId){
+    // The owner may correct any expense. Whoever recorded one may correct it until the owner decides.
+    const {school_id,recorded_by,status,decided_by,decided_at,decision_note,...fields}=row;
+    let q=db.from("school_expenses").update(fields).eq("school_id",school.id).eq("id",editId);
+    if(!p.owner)q=q.eq("status","pending").eq("recorded_by",user.id);
+    const up=await q.select("id,status");
+    if(up.error)throw new ApiError(400,"The expense could not be saved");
+    if(!up.data.length)throw new ApiError(409,"Only the owner can change an expense that was already decided or that someone else recorded");
+    result=up.data[0];
+   }else{
+    const ins=await db.from("school_expenses").insert(row).select("id,status").single();
+    if(ins.error)throw new ApiError(400,"The expense could not be saved");
+    result=ins.data;
+   }
   }else if(action==="expense.decide"){
    ownerOnly();
    const id=validateUuid(body.expenseId,"expense");const approve=body.decision==="approve";

@@ -3,7 +3,7 @@ import {useCallback,useEffect,useState} from "react";
 import {useSearchParams,useRouter} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
 import {Icon} from "../../../ui/DashboardShell.jsx";
-import {Issued} from "../students/StudentRecords.jsx";
+import {EditParent,Issued} from "../students/StudentRecords.jsx";
 import "../students/students.css";
 
 // People: one place for everyone at the school. Each tab says who may add that kind of person
@@ -72,8 +72,9 @@ function Staff({code,list,err,can,q,setQ}){
    <table className="sr-table"><thead><tr><th>Name</th><th>Position</th><th>Signs in with</th><th/></tr></thead><tbody>
     {list.map(m=><tr key={m.auth_user_id}><td><b>{m.name||m.email||"Staff member"}</b></td>
      <td>{m.customRole||m.roles.map(r=>ROLE[r]||r).join(" + ")}{m.customRole&&<><br/><small className="muted">{m.roles.map(r=>ROLE[r]||r).join(" + ")}</small></>}</td>
-     <td>{m.username?<>Username <b>{m.username}</b></>:m.schoolIssued?<span className="sr-wait">No username yet. Open Manage and press "New username".</span>:m.email}</td>
-     <td><a className="button secondary small" href={"/s/"+code+"/admin?tab=team"}>Manage</a></td></tr>)}
+     <td>{m.username?<>Username <b>{m.username}</b></>:m.schoolIssued?<span className="sr-wait">No username yet. Press Edit, then "New username".</span>:m.email}</td>
+     <td><div className="sr-acts"><a className="button secondary small" href={"/s/"+code+"/admin?tab=team&person="+m.auth_user_id}>Edit</a>
+      {!m.roles.includes("school_owner")&&<a className="button secondary small" href={"/s/"+code+"/admin?tab=team&person="+m.auth_user_id+"&do=remove"}>Delete</a>}</div></td></tr>)}
    </tbody></table>
    {!list.length&&<p className="muted">No staff match.</p>}</>}
  </section>;
@@ -89,7 +90,8 @@ function Students({code,d,err,can,q,setQ,match}){
    <table className="sr-table"><thead><tr><th>Student</th><th>Class</th>{d.can.finance&&<th>Fees still owed</th>}<th/></tr></thead><tbody>
     {list.slice(0,400).map(s=><tr key={s.id}><td><b>{s.name}</b><br/><small className="muted">{s.code}</small></td><td>{s.className}</td>
      {d.can.finance&&<td>{s.fees.balance>0?<span className="sr-owe">{rwf(s.fees.balance)}</span>:<span className="sr-paid">Paid</span>}</td>}
-     <td><a className="button secondary small" href={"/s/"+code+"/students?student="+s.id}>Open account</a></td></tr>)}
+     <td><a className="button secondary small" href={"/s/"+code+"/students?student="+s.id}>Open account</a>
+      {d.can.edit&&<>{" "}<a className="button secondary small" href={"/s/"+code+"/students?student="+s.id+"&do=edit"}>Edit</a>{" "}<a className="button secondary small" href={"/s/"+code+"/students?student="+s.id+"&do=remove"}>Delete</a></>}</td></tr>)}
    </tbody></table>
    {!list.length&&<p className="muted">No students match.</p>}
    {list.length>400&&<p className="muted">Showing the first 400. Search to narrow the list.</p>}</>}
@@ -97,7 +99,8 @@ function Students({code,d,err,can,q,setQ,match}){
 }
 
 function Parents({code,d,students,school,err,can,q,setQ,match,call,reload}){
- const [form,setForm]=useState(null),[busy,setBusy]=useState(false),[note,setNote]=useState(null),[issued,setIssued]=useState(null);
+ const [form,setForm]=useState(null),[busy,setBusy]=useState(false),[note,setNote]=useState(null),[issued,setIssued]=useState(null),[ed,setEd]=useState(null);
+ async function act(body,ok){setBusy(true);setNote(null);try{const j=await call("student-records",body);await reload();setNote({ok:true,text:ok(j.result)});return j;}catch(x){setNote({ok:false,text:x.message});return null;}finally{setBusy(false);}}
  const list=(d?.parents||[]).filter(p=>match(p.name+" "+p.username+" "+p.email+" "+p.children.map(c=>c.name+" "+c.code).join(" ")));
  const phones=(d?.phonesOnly||[]).filter(p=>match(p.phone+" "+p.label+" "+p.children.map(c=>c.name).join(" ")));
  const pick=students.filter(s=>form?.find&&(s.name+" "+s.code).toLowerCase().includes(form.find.toLowerCase())).slice(0,8);
@@ -123,11 +126,13 @@ function Parents({code,d,students,school,err,can,q,setQ,match,call,reload}){
   </form>}
   {err?<p role="alert">{err}</p>:!d?<p>Loading parents…</p>:<>
    <Search q={q} setQ={setQ} label="Search parent, phone or child" n={list.length}/>
-   <table className="sr-table"><thead><tr><th>Parent</th><th>Signs in with</th><th>Children</th><th>Last sign-in</th></tr></thead><tbody>
+   <table className="sr-table"><thead><tr><th>Parent</th><th>Signs in with</th><th>Children</th><th>Last sign-in</th>{can&&<th/>}</tr></thead><tbody>
     {list.map(p=><tr key={p.userId}><td><b>{p.name}</b><br/><small className="muted">{p.relationship.replace("_"," ")}</small></td>
      <td>{p.username?<>Phone <b>{p.username}</b></>:p.email}</td>
      <td>{p.children.map(c=><a key={c.id} className="people-kid" href={"/s/"+code+"/students?student="+c.id}>{c.name}</a>)}</td>
-     <td>{since(p.lastSignIn)}</td></tr>)}
+     <td>{since(p.lastSignIn)}</td>
+     {can&&<td>{p.username&&(ed?.userId===p.userId?<EditParent ed={ed} setEd={setEd} act={act} busy={busy}/>:<button className="button secondary small" onClick={()=>setEd({userId:p.userId,name:p.name,phone:p.username,was:p.username})}>Edit</button>)}
+      {p.children.map(c=><button key={c.id} className="button secondary small" disabled={busy} onClick={()=>{if(window.confirm("Remove "+p.name+" as a parent of "+c.name+"? They will no longer see this child."))act({action:"parent.unlink",userId:p.userId,studentId:c.id},()=>p.name+" was removed from "+c.name+".");}}>Remove{p.children.length>1?" from "+c.name:""}</button>)}</td>}</tr>)}
    </tbody></table>
    {!list.length&&<p className="muted">No parents with a login match.</p>}
    {phones.length>0&&<><h4 className="people-sub">Phone numbers without a login ({phones.length})</h4>

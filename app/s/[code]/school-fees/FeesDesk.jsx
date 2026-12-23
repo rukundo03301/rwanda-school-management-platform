@@ -4,7 +4,7 @@ import {useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
 import {buildXlsx,downloadBytes,MIME_XLSX} from "../../../../lib/export-files.js";
 import {Icon} from "../../../ui/DashboardShell.jsx";
-import {RecordPayment} from "../students/StudentRecords.jsx";
+import {RecordPayment,EVIDENCE} from "../students/StudentRecords.jsx";
 import "../students/students.css";
 
 // The fees desk: this is where the school makes its money. Every student with what was billed,
@@ -15,7 +15,6 @@ const SHOW=[["all","Everyone"],["owe","Still owe"],["part","Part paid"],["late",
 
 // One word and one colour for each student: green Paid, amber Part paid, red Owes.
 const statusOf=f=>!f?.bills?["No bills","none"]:!(f.balance>0)?["Paid","good"]:f.paid>0?["Part paid","wait"]:["Owes","bad"];
-const EVIDENCE=[["cash_count","I counted the cash"],["provider_statement","I saw it on MoMo or Airtel"],["bank_statement","I saw it at the bank"],["other","Something else"]];
 
 // Take a payment without leaving the page: find the student, see what they owe, write the amount.
 // The school owner can approve it straight away and print the receipt.
@@ -27,7 +26,7 @@ function TakePayment({code,d,start,api,call,reload,onClose}){
  const again=()=>{setPick(null);setOne(null);setDone(null);setReceipt(null);setNote(null);setQ("");setOk({evidence:"cash_count",review:""});};
  const bills=(one?.fees?.invoices||[]).filter(b=>b.balance-(b.pending||0)>0);
  async function approve(e){e.preventDefault();setBusy(true);setNote(null);
-  try{const j=await api("fees",{action:"payment.approve",paymentId:done.id,evidence:ok.evidence,review:ok.review});setReceipt(j.result);await reload();setOne((await call(null,"?student="+pick.id)).student);}
+  try{const j=await api("fees",{action:"payment.approve",paymentId:done.id,amount:done.amount,evidence:ok.evidence,review:ok.review});setReceipt(j.result);await reload();setOne((await call(null,"?student="+pick.id)).student);}
   catch(x){setNote({ok:false,text:x.message});}finally{setBusy(false);}}
  return <section className="ds-panel fd-take" id="take-payment">
   <div className="people-bar"><h3><Icon name="wallet"/> Take a payment</h3><button className="button secondary small" onClick={onClose}>Close</button></div>
@@ -109,6 +108,7 @@ export default function FeesDesk({code}){
     {d.can.record&&<button className="button" onClick={()=>openTake()}>Take payment</button>}
     {d.can.approve&&tot.wait>0&&<a className="button small" href={"/s/"+code+"/fees?tab=payments"}>Approve waiting payments</a>}
     {d.can.newFee&&<a className="button secondary small" href={"/s/"+code+"/fees?tab=catalog"}>Set a fee and bill a whole class</a>}
+    {d.can.newFee&&d.can.edit&&<a className="button secondary small" href={"/s/"+code+"/settings?section=fees"}>Automatic fees</a>}
     {d.can.remind&&tot.owing>0&&<button className="button secondary small" disabled={busy} onClick={remindAll}>{busy?"Sending…":"Remind all parents who owe"}</button>}
     <button className="button secondary small" onClick={excel}>Download this list (Excel)</button>
    </div>
@@ -122,12 +122,13 @@ export default function FeesDesk({code}){
    <p className="micro">{list.length} of {rows.length} students</p>
    <div className="sr-scroll"><table className="sr-table sr-click"><thead><tr><th>Student</th><th>Class</th><th>Billed</th><th>Paid</th><th>Still owed</th><th>Status</th><th/></tr></thead><tbody>
     {list.slice(0,400).map(r=>{const f=r.fees||{};return <tr key={r.id} onClick={()=>{location.href=acct(r);}}>
-     <td><a href={acct(r)} onClick={e=>e.stopPropagation()}><b>{r.name}</b></a><br/><small className="muted">{r.code}</small></td>
+     <td><a href={acct(r)} onClick={e=>e.stopPropagation()}><b>{r.name}</b></a>{r.feesFree&&<> <span className="sr-pay good">Studies free</span></>}<br/><small className="muted">{r.code}</small></td>
      <td>{r.className}</td><td>{f.bills?rwf(f.billed):<span className="muted">No bills</span>}</td><td className="pos">{f.paid?rwf(f.paid):""}</td>
      <td>{f.bills?(f.balance>0?<span className={"sr-owe"+(f.overdue>0?" late":"")}>{rwf(f.balance)}</span>:<span className="sr-paid">0 RWF</span>):""}
       {f.pending>0&&<><br/><small className="sr-wait">{rwf(f.pending)} waiting</small></>}</td>
      <td><span className={"sr-pay "+statusOf(f)[1]}>{statusOf(f)[0]}</span></td>
      <td className="sr-rowbtns" onClick={e=>e.stopPropagation()}>
+      {(d.can.bill||d.can.free)&&<a className="button secondary small" href={acct(r)+"#fees"}>Edit</a>}
       {d.can.record&&f.balance>0&&<button className="button small" onClick={()=>openTake(r)}>Take payment</button>}
       {d.can.bill&&<a className="button secondary small" href={acct(r,"bill")}>Add bill</a>}
      </td></tr>;})}

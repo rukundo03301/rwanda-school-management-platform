@@ -104,11 +104,11 @@ export default function OwnerDashboard({data,canBilling,canCreate,go,onAddSchool
  tenants.forEach(x=>{const dk=districtKey(x.district);const pv=x.province&&k0(prov,x.province)?x.province:(dk?DISTRICT_PROVINCE[dk]:null);
   if(dk)(byDistrict[dk]=byDistrict[dk]||[]).push(x);if(pv)prov[pv]+=1;else prov.none+=1;});
  // A school is counted once for every level it offers (selected at onboarding); TVET and university count as College / University.
- const LV_MAP={nursery:"nursery",primary:"primary",secondary:"secondary",tvet:"college",university:"college",college:"college"};
+ const LV_MAP={nursery:"nursery",primary:"primary",secondary:"secondary",tvet:"college",private:"secondary",university:"college",college:"college"};
  const lvl={none:0};Object.keys(LEVEL_LABEL).forEach(k=>lvl[k]=0);tenants.forEach(x=>{
   const ks=[...new Set((Array.isArray(x.levels)&&x.levels.length?x.levels:x.education_level?[x.education_level]:[]).map(l=>LV_MAP[l]).filter(Boolean))];
   if(!ks.length)lvl.none+=1;else ks.forEach(k=>{if(k0(lvl,k))lvl[k]+=1;});});
- const levelText=r=>{const ks=Array.isArray(r.levels)&&r.levels.length?r.levels:r.education_level?[r.education_level]:[];return ks.map(l=>({tvet:"TSS",university:"University"})[l]||LEVEL_LABEL[l]||l).join(", ")||"Not set";};
+ const levelText=r=>{const ks=Array.isArray(r.levels)&&r.levels.length?r.levels:r.education_level?[r.education_level]:[];return ks.map(l=>({tvet:"TSS",private:"Private candidates",university:"University"})[l]||LEVEL_LABEL[l]||l).join(", ")||"Not set";};
  const clock=paymentClock(tenants,data.feeTerms).filter(c=>c.state!=="ok"&&c.state!=="not_set");
  const plans=data.plans||[];const noPlan=tenants.filter(x=>!x.plan_code).length;const hl=data.health;
  const recent=tenants.slice(0,3);

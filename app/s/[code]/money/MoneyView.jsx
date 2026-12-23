@@ -1,4 +1,5 @@
 "use client";
+import JobTitle from "../../../ui/JobTitle.jsx";
 import {useCallback,useEffect,useState} from "react";
 import {useRouter,useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
@@ -132,7 +133,7 @@ function Expenses({d,run,busy,typeOf,period}){
    <div className="mn-files"><b>Download</b><button className="button secondary small" onClick={()=>downloadBytes("expenses-"+period.from+"-to-"+period.to+".xlsx",MIME_XLSX,buildXlsx([{name:"Expenses",title:(d.school?.name||"School")+" - Expenses - "+period.label+" ("+dmy(period.from)+" to "+dmy(period.to)+") - Report date "+dmy(today()),
     columns:[{header:"Date",width:12},{header:"Type",width:22},{header:"Description",width:40},{header:"Paid to",width:22},{header:"How",width:14},{header:"Reference",width:16},{header:"Amount (RWF)",width:16,type:"int"},{header:"Status",width:12},{header:"Recorded by",width:20}],
     rows:[...list.map(e=>[dmy(e.spent_on),typeOf(e.category).label,e.title,e.paid_to||"",METHOD[e.method]||e.method||"",e.reference||"",Number(e.amount_rwf),e.status,e.recordedByName||""]),[],["","","Total","","","",list.reduce((a,e)=>a+Number(e.amount_rwf),0),"",""]]}]))}>Expenses list (Excel)</button></div>
-   {f&&<form className="mn-form" onSubmit={async e=>{e.preventDefault();if(await run({action:"expense.add",...f},d.can.owner?"Expense saved":"Expense saved and sent to the owner for approval"))setF(null);}}>
+   {f&&<form className="mn-form" onSubmit={async e=>{e.preventDefault();if(await run({action:f.expenseId?"expense.edit":"expense.add",...f},f.expenseId?"Expense changed":d.can.owner?"Expense saved":"Expense saved and sent to the owner for approval"))setF(null);}}>
     <label>What was it for<select className="input" required value={f.category} onChange={e=>{if(e.target.value==="__new"){setNewType("");return;}setF({...f,category:e.target.value});}}>
      <option value="">Choose the type of expense</option>
      {EXPENSE_GROUPS.map(g=><optgroup key={g.group} label={g.group}>{g.items.map(([k,l])=><option key={k} value={k}>{l}</option>)}</optgroup>)}
@@ -147,7 +148,7 @@ function Expenses({d,run,busy,typeOf,period}){
     <label>Paid to<input className="input" maxLength={160} placeholder="Supplier or person" value={f.paidTo} onChange={e=>setF({...f,paidTo:e.target.value})}/></label>
     <label>Paid by<select className="input" value={f.method} onChange={e=>setF({...f,method:e.target.value})}>{Object.entries(METHOD).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
     <label>Receipt or reference<input className="input" maxLength={120} value={f.reference} onChange={e=>setF({...f,reference:e.target.value})}/></label>
-    <div className="mn-actions"><button className="button" disabled={busy}>Save expense</button><button type="button" className="button secondary" onClick={()=>{setF(null);setNewType(null);}}>Cancel</button></div></form>}
+    <div className="mn-actions"><button className="button" disabled={busy}>{f.expenseId?"Save change":"Save expense"}</button><button type="button" className="button secondary" onClick={()=>{setF(null);setNewType(null);}}>Cancel</button></div></form>}
    {d.can.owner&&custom.length>0&&<div className="mn-owntypes"><b>Your own types</b>{custom.map(x=><span key={x.id} className="mn-cat">{x.name}<button type="button" title={"Remove "+x.name+" from the list"} aria-label={"Remove "+x.name} disabled={busy} onClick={()=>run({action:"expenseType.remove",typeId:x.id},"\""+x.name+"\" removed from the list. Old expenses keep it.")}>×</button></span>)}</div>}
    <div className="mn-pills"><button className={cat==="all"?"on":""} onClick={()=>setCat("all")}>All</button>{used.map(k=>{const {label:l,color:c}=typeOf(k);return <button key={k} className={cat===k?"on":""} style={cat===k?{background:c,borderColor:c}:{borderColor:c,color:c}} onClick={()=>setCat(k)}>{l}</button>;})}</div>
    <div className="mn-pills sm">{[["all","Any status"],["pending","Waiting for approval"],["approved","Approved"],["rejected","Rejected"]].map(([k,l])=><button key={k} className={st===k?"on":""} onClick={()=>setSt(k)}>{l}</button>)}</div>
@@ -155,7 +156,8 @@ function Expenses({d,run,busy,typeOf,period}){
     {list.map(e=><tr key={e.id}><td>{dmy(e.spent_on)}</td><td><b>{e.title}</b><br/><small className="muted">{[e.paid_to,METHOD[e.method],e.reference,e.recordedByName&&"recorded by "+e.recordedByName].filter(Boolean).join(" · ")}</small></td>
      <td>{(()=>{const t=typeOf(e.category);return <span className="mn-cat" style={{background:t.color+"1a",color:t.color}}>{t.label}</span>;})()}</td><td><b>{rwf(e.amount_rwf)}</b></td>
      <td><span className={"mn-status "+e.status}>{e.status==="pending"?"Waiting for approval":e.status==="approved"?"Approved":"Rejected"}</span></td>
-     <td>{d.can.owner&&e.status==="pending"&&<div className="mn-row"><button className="button small" disabled={busy} onClick={()=>run({action:"expense.decide",expenseId:e.id,decision:"approve"},"Expense approved")}>Approve</button>
+     <td>{(d.can.owner||(e.mine&&e.status==="pending"))&&<button className="button secondary small" disabled={busy} onClick={()=>{setF({expenseId:e.id,category:e.category,title:e.title,amount:e.amount_rwf,spentOn:e.spent_on,paidTo:e.paid_to||"",method:e.method||"cash",reference:e.reference||"",notes:e.notes||""});window.scrollTo({top:0,behavior:"smooth"});}}>Edit</button>}
+      {d.can.owner&&e.status==="pending"&&<div className="mn-row"><button className="button small" disabled={busy} onClick={()=>run({action:"expense.decide",expenseId:e.id,decision:"approve"},"Expense approved")}>Approve</button>
       <button className="button secondary small" disabled={busy} onClick={()=>run({action:"expense.decide",expenseId:e.id,decision:"reject"},"Expense rejected")}>Reject</button></div>}
       {d.can.owner&&e.status!=="pending"&&<button className="button secondary small" disabled={busy} onClick={()=>run({action:"expense.delete",expenseId:e.id},"Expense deleted")}>Delete</button>}</td></tr>)}
     {!list.length&&<tr><td colSpan={6}>No expenses here yet.</td></tr>}
@@ -178,7 +180,7 @@ function Salaries({d,run,busy}){
   {!d.can.owner&&<p className="notice info">Only the school owner can set or change salaries.</p>}
   <table className="mn-table"><thead><tr><th>Name</th><th>Role</th><th>Job title</th><th>Monthly salary</th><th>Pay day</th><th>Paid on account</th><th/></tr></thead><tbody>
    {shown.map(s=>edit?.userId===s.id?<tr key={s.id}><td><b>{s.name}</b></td><td>{s.roles.map(r=>ROLE[r]||r).join(", ")}</td>
-    <td><input className="input" maxLength={80} aria-label="Job title" value={edit.jobTitle} onChange={e=>setEdit({...edit,jobTitle:e.target.value})}/></td>
+    <td><JobTitle value={edit.jobTitle} used={d.staff.map(x=>x.pay?.job_title)} onChange={v=>setEdit({...edit,jobTitle:v})}/></td>
     <td><input className="input mn-num" type="number" min={0} aria-label="Monthly salary" value={edit.monthlySalary} onChange={e=>setEdit({...edit,monthlySalary:e.target.value})}/></td>
     <td><select className="input" aria-label="Pay day" value={edit.payDay} onChange={e=>setEdit({...edit,payDay:Number(e.target.value)})}>{Array.from({length:28},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></td>
     <td><select className="input" aria-label="Paid by" value={edit.method} onChange={e=>setEdit({...edit,method:e.target.value})}>{Object.entries(METHOD).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>

@@ -40,7 +40,7 @@ export default function CoursesView({code}){
   :<CourseList code={code} call={call} go={go}/>;
 }
 
-const BAND={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
+const BAND={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",private:"Private candidates",university:"University"};
 function CourseList({code,call,go}){
  const [data,setData]=useState(null),[err,setErr]=useState(""),[q,setQ]=useState(""),[lens,setLens]=useState("all"),[sort,setSort]=useState("name"),[band,setBand]=useState("all");
  useEffect(()=>{call("").then(setData).catch(e=>setErr(e.message));},[call]);

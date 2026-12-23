@@ -4,24 +4,26 @@ import EmailLogin from "../../../ui/EmailLogin.jsx";
 import {useRouter,useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
 import {Icon} from "../../../ui/DashboardShell.jsx";
+import JobTitle from "../../../ui/JobTitle.jsx";
+import {SCHOOL_LEVELS} from "../../../../lib/school-levels.mjs";
 import "./settings.css";
 
-export const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary (O and A level)",tvet:"TSS",university:"University / College"};
-const LEVEL_SHORT={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
-const LEVEL_EXAMPLE={nursery:"Nursery 1",primary:"Primary 4",secondary:"Senior 2",tvet:"Level 3 Plumbing",university:"Year 1 Business"};
-const ALL_LEVELS=["nursery","primary","secondary","tvet","university"];
+export const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary (O and A level)",tvet:"TSS",private:"Private candidates",university:"University / College"};
+const LEVEL_SHORT={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",private:"Private candidate",university:"University"};
+const LEVEL_EXAMPLE={nursery:"Nursery 1",primary:"Primary 4",secondary:"Senior 2",tvet:"Level 3 Plumbing",private:"S6 MCB private candidates",university:"Year 1 Business"};
+const ALL_LEVELS=SCHOOL_LEVELS;
 const CATEGORY={tuition:"Tuition",registration:"Registration",boarding:"Boarding",transport:"Transport",meals:"Meals",examination:"Examination",other:"Other"};
 const rwf=v=>Number(v||0).toLocaleString("en-US")+" RWF";
 const day=d=>d?new Date(d+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"";
 const SECTIONS=[
- ["levels","School levels","Which levels your school teaches: nursery, primary, secondary, TSS, university","building"],
+ ["levels","School levels","Which levels your school teaches: nursery, primary, secondary, TSS, private candidates, university","building"],
  ["years","Academic years","The school calendar and which year is running now","calendar"],
  ["classes","Classes","Every class in each level, with how many students are in it","users"],
  ["courses","Subjects and courses","Your subjects, and which subjects each class studies","book"],
  ["teachers","Teachers","Add teachers, give them a login, and choose what they teach","cap"],
  ["fees","School fees","How much each class pays, per term or per year","wallet"],
  ["board","Board of directors","Board members and their terms","building"],
- ["homepage","Logo and homepage","Your logo, cover photo, homepage notice and advertisements","megaphone"],
+ ["homepage","School website","Everything on your public website: logo, photos, about, mission, vision, leader and contacts","megaphone"],
  ["staff","Staff access","Principals, staff, logins and permissions","gear"]
 ];
 
@@ -81,7 +83,7 @@ function LevelTabs({levels,value,onChange,all}){
  </div>;
 }
 const offered=d=>d.levels.length?ALL_LEVELS.filter(l=>d.levels.includes(l)):ALL_LEVELS;
-const yearClasses=d=>d.classes.filter(c=>c.status!=="archived"&&(!d.currentYear||c.academic_year_id===d.currentYear.id));
+const yearClasses=d=>d.classes.filter(c=>c.status!=="inactive"&&(!d.currentYear||c.academic_year_id===d.currentYear.id));
 // Open on the first level that really has classes, so a TSS school does not start on an empty one.
 // Open on the level where the school has the most classes.
 const firstLevel=d=>{const cs=yearClasses(d),n=l=>cs.filter(c=>c.level_band===l).length;return offered(d).reduce((a,l)=>n(l)>n(a)?l:a);};
@@ -110,11 +112,13 @@ function Years({d,run,busy}){
   <table className="st-table"><thead><tr><th>Year</th><th>Dates</th><th>Status</th><th/></tr></thead><tbody>
    {d.years.map(y=><tr key={y.id}><td><b>{y.name}</b></td><td>{day(y.starts_on)} to {day(y.ends_on)}</td>
     <td><span className={"st-tag "+(y.status==="current"?"ok":"")}>{y.status==="current"?"Current year":y.status==="planned"?"Planned":"Finished"}</span></td>
-    <td>{y.status!=="current"&&<button className="button secondary small" disabled={busy} onClick={()=>run("admin",{action:"academic.yearCurrent",id:y.id},y.name+" is now the current year")}>Make current</button>}</td></tr>)}
+    <td><div className="st-row" style={{justifyContent:"flex-start"}}><button className="button secondary small" disabled={busy} onClick={()=>setF({id:y.id,name:y.name,startsOn:y.starts_on,endsOn:y.ends_on})}>Edit</button>
+     {y.status!=="current"&&<button className="button secondary small" disabled={busy} onClick={()=>run("admin",{action:"academic.yearCurrent",id:y.id},y.name+" is now the current year")}>Make current</button>}</div></td></tr>)}
    {!d.years.length&&<tr><td colSpan={4}>No academic year yet. Add the first one below.</td></tr>}
   </tbody></table>
   {!f?<button className="button" onClick={()=>setF({name:"",startsOn:"",endsOn:""})}><Icon name="calendar" size={16}/> Add academic year</button>
-   :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("admin",{action:"academic.year",...f},"Academic year "+f.name+" added"))setF(null);}}>
+   :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("admin",{action:f.id?"academic.yearEdit":"academic.year",...f},"Academic year "+f.name+(f.id?" saved":" added")))setF(null);}}>
+    {f.id&&<strong style={{gridColumn:"1/-1"}}>Edit the academic year</strong>}
     <label>Name<input className="input" required minLength={3} maxLength={40} placeholder="2027-2028" value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></label>
     <label>Starts<input className="input" type="date" required value={f.startsOn} onChange={e=>setF({...f,startsOn:e.target.value})}/></label>
     <label>Ends<input className="input" type="date" required value={f.endsOn} onChange={e=>setF({...f,endsOn:e.target.value})}/></label>
@@ -128,13 +132,17 @@ function Classes({d,run,busy}){
  return <section className="ds-panel">
   {!d.currentYear&&<p className="notice error">Add an academic year and make it current first.</p>}
   <LevelTabs levels={lv} value={level} onChange={setLevel}/>
-  <table className="st-table"><thead><tr><th>Class</th><th>Grade</th><th>Students</th><th>Places</th><th>Subjects</th><th>Teachers</th></tr></thead><tbody>
+  <table className="st-table"><thead><tr><th>Class</th><th>Grade</th><th>Students</th><th>Places</th><th>Subjects</th><th>Teachers</th><th/></tr></thead><tbody>
    {list.map(c=><tr key={c.id}><td><b>{cname(c)}</b></td><td>{c.level}</td><td>{c.students}</td><td>{c.capacity||"Not set"}</td>
-    <td>{d.classSubjects.filter(m=>m.class_id===c.id).length}</td><td>{new Set(d.assignments.filter(a=>a.class_id===c.id).map(a=>a.teacher_id)).size}</td></tr>)}
-   {!list.length&&<tr><td colSpan={6}>No {LEVEL_SHORT[level]} classes in {d.currentYear?.name||"this year"} yet.</td></tr>}
+    <td>{d.classSubjects.filter(m=>m.class_id===c.id).length}</td><td>{new Set(d.assignments.filter(a=>a.class_id===c.id).map(a=>a.teacher_id)).size}</td>
+    <td><div className="st-row" style={{justifyContent:"flex-start"}}><button className="button secondary small" disabled={busy} onClick={()=>setF({id:c.id,name:c.name,level:c.level||"",section:c.section||"",capacity:c.capacity||"",levelBand:c.level_band})}>Edit</button>
+     <button className="button secondary small" disabled={busy} title={c.students?"Move the students to another class first":undefined} onClick={()=>{if(c.students){run("admin",{action:"academic.classRemove",id:c.id});return;}if(window.confirm("Remove the class "+cname(c)+"?"))run("admin",{action:"academic.classRemove",id:c.id},cname(c)+" was removed");}}>Remove</button></div></td></tr>)}
+   {!list.length&&<tr><td colSpan={7}>No {LEVEL_SHORT[level]} classes in {d.currentYear?.name||"this year"} yet.</td></tr>}
   </tbody></table>
   {d.currentYear&&(!f?<button className="button" onClick={()=>setF({name:"",level:"",section:"",capacity:""})}><Icon name="users" size={16}/> Add a {LEVEL_SHORT[level]} class</button>
-   :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("admin",{action:"academic.class",yearId:d.currentYear.id,levelBand:level,name:f.name,level:f.level||f.name,section:f.section,capacity:f.capacity},cname({name:f.name,section:f.section})+" added to "+LEVEL_SHORT[level]))setF(null);}}>
+   :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("admin",{action:f.id?"academic.classEdit":"academic.class",id:f.id,yearId:d.currentYear.id,levelBand:f.levelBand||level,name:f.name,level:f.level||f.name,section:f.section,capacity:f.capacity},f.id?cname({name:f.name,section:f.section})+" saved":cname({name:f.name,section:f.section})+" added to "+LEVEL_SHORT[level]))setF(null);}}>
+    {f.id&&<strong style={{gridColumn:"1/-1"}}>Edit the class</strong>}
+    {f.id&&<label>Level<select className="input" value={f.levelBand} onChange={e=>setF({...f,levelBand:e.target.value})}>{[...new Set([...lv,f.levelBand])].map(l=><option key={l} value={l}>{LEVEL_SHORT[l]}</option>)}</select></label>}
     <label>Class name<input className="input" required maxLength={100} placeholder={LEVEL_EXAMPLE[level]} value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></label>
     <label>Grade (optional)<input className="input" maxLength={100} placeholder={"Example: "+LEVEL_EXAMPLE[level]} value={f.level} onChange={e=>setF({...f,level:e.target.value})}/></label>
     <label>Stream (optional)<input className="input" maxLength={50} placeholder="A" value={f.section} onChange={e=>setF({...f,section:e.target.value})}/></label>
@@ -165,8 +173,12 @@ function Courses({d,run,busy}){
   </section>
   <section className="ds-panel"><h3>Subjects</h3>
    <p className="muted">{d.subjects.length} subjects. A subject is created once for the whole school, then ticked for each class above.</p>
+   {d.subjects.length>0&&<table className="st-table"><thead><tr><th>Subject</th><th>Code</th><th/></tr></thead><tbody>{d.subjects.map(s=><tr key={s.id}><td><b>{s.name}</b></td><td>{s.code}</td>
+    <td><div className="st-row" style={{justifyContent:"flex-start"}}><button className="button secondary small" disabled={busy} onClick={()=>setSf({id:s.id,code:s.code,name:s.name})}>Edit</button>
+     <button className="button secondary small" disabled={busy} onClick={()=>{if(window.confirm("Remove the subject "+s.name+"?"))run("admin",{action:"academic.subjectRemove",id:s.id},s.name+" was removed");}}>Remove</button></div></td></tr>)}</tbody></table>}
    {!sf?<button className="button" onClick={()=>setSf({code:"",name:""})}><Icon name="book" size={16}/> Add a subject</button>
-    :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("admin",{action:"academic.subject",...sf},"Subject "+sf.name+" added"))setSf(null);}}>
+    :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("admin",{action:sf.id?"academic.subjectEdit":"academic.subject",...sf},"Subject "+sf.name+(sf.id?" saved":" added")))setSf(null);}}>
+     {sf.id&&<strong style={{gridColumn:"1/-1"}}>Edit the subject</strong>}
      <label>Subject name<input className="input" required minLength={2} maxLength={100} placeholder="Mathematics" value={sf.name} onChange={e=>setSf({...sf,name:e.target.value})}/></label>
      <label>Short code<input className="input" required pattern="[A-Za-z0-9_\-]{2,20}" maxLength={20} placeholder="MATH" value={sf.code} onChange={e=>setSf({...sf,code:e.target.value.toUpperCase()})}/></label>
      <div className="st-actions"><button className="button" disabled={busy}>Save subject</button><button type="button" className="button secondary" onClick={()=>setSf(null)}>Cancel</button></div></form>}
@@ -250,7 +262,7 @@ function Teachers({d,code,run,busy,call,load,setNote}){
      <label><input type="radio" checked={add.mode==="email"} onChange={()=>setAdd({...add,mode:"email"})}/> With the teacher's own email address</label></fieldset>
     {add.mode==="email"&&<label>Teacher's email<input className="input" type="email" required value={add.email} onChange={e=>setAdd({...add,email:e.target.value})}/></label>}
     <fieldset className="st-radio st-pay"><legend>Pay (the owner can change it later in Salaries and Payroll)</legend>
-     <label>Job title<input className="input" maxLength={80} value={add.jobTitle} onChange={e=>setAdd({...add,jobTitle:e.target.value})}/></label>
+     <label>Job title<JobTitle value={add.jobTitle} onChange={v=>setAdd({...add,jobTitle:v})}/></label>
      <label>Monthly salary (RWF)<input className="input" type="number" min={0} step={1} required placeholder="250000" value={add.salary} onChange={e=>setAdd({...add,salary:e.target.value})}/></label>
      <label>Paid on day<select className="input" value={add.payDay} onChange={e=>setAdd({...add,payDay:Number(e.target.value)})}>{Array.from({length:28},(_,i)=>i+1).map(n=><option key={n} value={n}>{n} of each month</option>)}</select></label>
      <label>Paid by<select className="input" value={add.method} onChange={e=>setAdd({...add,method:e.target.value})}><option value="bank_transfer">Bank transfer</option><option value="mtn_momo">MTN MoMo</option><option value="airtel_money">Airtel Money</option><option value="cash">Cash</option></select></label></fieldset>
@@ -290,7 +302,17 @@ function Fees({d,code,run,busy}){
  const active=d.fees.filter(x=>x.status==="active").sort((a,b)=>(a.class_id?cname(C.get(a.class_id)):"").localeCompare(b.class_id?cname(C.get(b.class_id)):"")||a.label.localeCompare(b.label));
  const [edit,setEdit]=useState(null);
  // Changing a fee: the new amount is saved as a new fee and the old one is stopped. Bills already sent stay as they were.
+ // An automatic fee is changed in place, and bills nobody has paid on yet follow the new amount.
+ const reach=x=>classes.filter(c=>!x.class_id||c.id===x.class_id).reduce((n,c)=>n+Number(c.students||0),0);
+ async function auto(x,on){
+  if(on&&!window.confirm("Bill "+x.label+" ("+rwf(x.amount_rwf)+") to every student it is for, about "+reach(x)+" students now, and to every new student? Students already billed are not billed twice, and students who study free are left out. Parents are told."))return;
+  await run("fees",{action:"fee.auto",feeId:x.id,on},j=>on?x.label+" is now automatic. "+j.result.issued_count+" students were billed now.":x.label+" is no longer automatic. Bills already sent stay.");
+ }
  async function change(e){e.preventDefault();
+  if(edit.auto_bill){
+   if(await run("fees",{action:"fee.change",feeId:edit.id,label:edit.label,amount:String(edit.amount),dueOn:edit.due_on},j=>edit.label+" changed to "+rwf(edit.amount)+". "+j.result.changed+" bills follow the new amount"+(j.result.kept?", "+j.result.kept+" bills with a payment or their own amount stay as they were.":".")))setEdit(null);
+   return;
+  }
   const ok=await run("fees",{action:"fee.create",yearId:d.currentYear.id,classId:edit.class_id||null,category:edit.category,label:edit.label,term:edit.term_label||"",amount:String(edit.amount),dueOn:edit.due_on});
   if(!ok)return;
   if(await run("fees",{action:"fee.disable",feeId:edit.id,reason:"Replaced by a new amount in School Settings"},edit.label+" changed to "+rwf(edit.amount)+". Bills already sent keep the old amount."))setEdit(null);
@@ -299,23 +321,24 @@ function Fees({d,code,run,busy}){
  const perClass=classes.filter(c=>level==="all"||c.level_band===level).map(c=>({c,total:active.filter(x=>!x.class_id||x.class_id===c.id).reduce((a,x)=>a+Number(x.amount_rwf),0)}));
  return <>
   <section className="ds-panel">
-   <p>Set what each class pays in {d.currentYear?.name||"the current year"}. A fee for "All classes" applies to every class. After setting fees, bill students and record payments on the Fees and Payments page.</p>
+   <p>Set what each class pays in {d.currentYear?.name||"the current year"}. A fee for "All classes" applies to every class. An automatic fee goes to every student by itself, also to students who join later. To let one student study free or pay less, open the student and press "Studies free" or edit the bill.</p>
    {!d.currentYear&&<p className="notice error">Add an academic year and make it current first.</p>}
    <LevelTabs levels={lv} value={level} onChange={setLevel} all/>
-   <table className="st-table"><thead><tr><th>Fee</th><th>For</th><th>Term</th><th>Amount</th><th>Due</th><th/></tr></thead><tbody>
+   <table className="st-table"><thead><tr><th>Fee</th><th>For</th><th>Term</th><th>Amount</th><th>Due</th><th>Bills</th><th/></tr></thead><tbody>
     {shown.map(x=><tr key={x.id}><td><b>{x.label}</b><br/><small className="muted">{CATEGORY[x.category]||x.category}</small></td><td>{x.class_id?cname(C.get(x.class_id)):"All classes"}</td><td>{x.term_label||"Whole year"}</td>
      <td><b>{rwf(x.amount_rwf)}</b></td><td>{day(x.due_on)}</td>
+     <td>{x.auto_bill?<span className="st-tag ok">Automatic</span>:<span className="st-tag">By hand</span>}<br/><button className="button secondary small" style={{marginTop:6}} disabled={busy} onClick={()=>auto(x,!x.auto_bill)}>{x.auto_bill?"Turn off":"Bill automatically"}</button></td>
      <td><div className="st-row" style={{justifyContent:"flex-start"}}><button className="button secondary small" disabled={busy} onClick={()=>setEdit({...x,amount:x.amount_rwf})}>Change</button>
       <button className="button secondary small" disabled={busy} onClick={()=>run("fees",{action:"fee.disable",feeId:x.id,reason:"Stopped by the school in School Settings"},x.label+" stopped. Bills already sent are not changed.")}>Stop</button></div></td></tr>)}
-    {!shown.length&&<tr><td colSpan={6}>No fees set {level==="all"?"":"for "+LEVEL_SHORT[level]+" "}yet.</td></tr>}
+    {!shown.length&&<tr><td colSpan={7}>No fees set {level==="all"?"":"for "+LEVEL_SHORT[level]+" "}yet.</td></tr>}
    </tbody></table>
    {edit&&<form className="st-form" onSubmit={change} aria-label="Change fee"><strong style={{gridColumn:"1/-1"}}>Change {edit.label} for {edit.class_id?cname(C.get(edit.class_id)):"all classes"}</strong>
     <label>Fee name<input className="input" required minLength={3} maxLength={120} value={edit.label} onChange={e=>setEdit({...edit,label:e.target.value})}/></label>
     <label>Amount (RWF)<input className="input" required type="number" min={1} step={1} value={edit.amount} onChange={e=>setEdit({...edit,amount:e.target.value})}/></label>
     <label>Due date<input className="input" required type="date" value={edit.due_on} onChange={e=>setEdit({...edit,due_on:e.target.value})}/></label>
     <div className="st-actions"><button className="button" disabled={busy}>Save new amount</button><button type="button" className="button secondary" onClick={()=>setEdit(null)}>Cancel</button></div></form>}
-   {d.currentYear&&!edit&&(!f?<button className="button" onClick={()=>setF({classId:"",category:"tuition",label:"",term:"Term 1",amount:"",dueOn:""})}><Icon name="wallet" size={16}/> Add a fee</button>
-    :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("fees",{action:"fee.create",yearId:d.currentYear.id,classId:f.classId||null,category:f.category,label:f.label,term:f.term,amount:String(f.amount),dueOn:f.dueOn},f.label+" saved"))setF(null);}}>
+   {d.currentYear&&!edit&&(!f?<button className="button" onClick={()=>setF({classId:"",category:"tuition",label:"",term:"Term 1",amount:"",dueOn:"",auto:true})}><Icon name="wallet" size={16}/> Add a fee</button>
+    :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("fees",{action:"fee.create",yearId:d.currentYear.id,classId:f.classId||null,category:f.category,label:f.label,term:f.term,amount:String(f.amount),dueOn:f.dueOn,autoBill:f.auto},j=>f.label+" saved"+(f.auto?". "+j.result.issued_count+" students were billed.":". No student is billed yet.")))setF(null);}}>
      <label>Fee name<input className="input" required minLength={3} maxLength={120} placeholder="Term 1 tuition" value={f.label} onChange={e=>setF({...f,label:e.target.value})}/></label>
      <label>Type<select className="input" value={f.category} onChange={e=>setF({...f,category:e.target.value})}>{Object.entries(CATEGORY).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
      <label>For<select className="input" value={f.classId} onChange={e=>setF({...f,classId:e.target.value})}><option value="">All classes</option>
@@ -323,6 +346,8 @@ function Fees({d,code,run,busy}){
      <label>Term<input className="input" maxLength={50} placeholder="Term 1, or leave empty for the whole year" value={f.term} onChange={e=>setF({...f,term:e.target.value})}/></label>
      <label>Amount (RWF)<input className="input" required type="number" min={1} step={1} placeholder="150000" value={f.amount} onChange={e=>setF({...f,amount:e.target.value})}/></label>
      <label>Due date<input className="input" required type="date" value={f.dueOn} onChange={e=>setF({...f,dueOn:e.target.value})}/></label>
+     <label className="st-check" style={{gridColumn:"1/-1",display:"flex"}}><input type="checkbox" checked={f.auto} onChange={e=>setF({...f,auto:e.target.checked})}/>
+      <span><b>Bill every student automatically</b><small>{f.auto?"When you save, about "+reach({class_id:f.classId||null})+" students are billed and their parents are told. New students are billed when they get a class. Students who study free are left out.":"Nobody is billed until you bill them yourself."}</small></span></label>
      <div className="st-actions"><button className="button" disabled={busy}>Save fee</button><button type="button" className="button secondary" onClick={()=>setF(null)}>Cancel</button></div></form>)}
   </section>
   <section className="ds-panel"><h3>Total per student by class</h3>
@@ -339,11 +364,12 @@ function Board({d,run,busy}){
  return <section className="ds-panel">
   <table className="st-table"><thead><tr><th>Name</th><th>Position</th><th>Phone</th><th>Term</th><th/></tr></thead><tbody>
    {d.board.map(m=><tr key={m.id}><td><b>{m.full_name}</b></td><td>{m.position}</td><td>{m.phone||""}</td><td>{m.term_start?day(m.term_start):""}{m.term_end?" to "+day(m.term_end):""}</td>
-    <td><button className="button secondary small" disabled={busy} onClick={()=>run("operations",{action:"board.member.remove",memberId:m.id},m.full_name+" removed from the board")}>Remove</button></td></tr>)}
+    <td><button className="button secondary small" disabled={busy} onClick={()=>setF({memberId:m.id,fullName:m.full_name,position:m.position,phone:m.phone||"",termStart:m.term_start||"",termEnd:m.term_end||""})}>Edit</button>{" "}
+     <button className="button secondary small" disabled={busy} onClick={()=>run("operations",{action:"board.member.remove",memberId:m.id},m.full_name+" removed from the board")}>Remove</button></td></tr>)}
    {!d.board.length&&<tr><td colSpan={5}>No board members yet.</td></tr>}
   </tbody></table>
   {!f?<button className="button" onClick={()=>setF({fullName:"",position:"",phone:"",termStart:"",termEnd:""})}><Icon name="users" size={16}/> Add a board member</button>
-   :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("operations",{action:"board.member",...f},f.fullName+" added to the board"))setF(null);}}>
+   :<form className="st-form" onSubmit={async e=>{e.preventDefault();if(await run("operations",{action:f.memberId?"board.member.edit":"board.member",...f},f.fullName+(f.memberId?" saved":" added to the board")))setF(null);}}>
     <label>Full name<input className="input" required minLength={3} maxLength={120} value={f.fullName} onChange={e=>setF({...f,fullName:e.target.value})}/></label>
     <label>Position<input className="input" required minLength={2} maxLength={80} placeholder="Chairperson" list="st-positions" value={f.position} onChange={e=>setF({...f,position:e.target.value})}/>
      <datalist id="st-positions">{["Chairperson","Vice Chairperson","Secretary","Treasurer","Parents' representative","Teachers' representative","Community representative","Member"].map(p=><option key={p} value={p}/>)}</datalist></label>
@@ -375,11 +401,16 @@ function Staff({d,code}){
  </>;
 }
 
-// Logo, cover photo, homepage notice and up to three advertisements, saved and published in one step.
+function Words({k,label,rows,max,site,setSite}){
+ return <label style={{display:"grid",gap:5,margin:"10px 0",fontWeight:600,fontSize:14}}>{label}
+  <textarea className="input" rows={rows} maxLength={max} style={{width:"100%",fontWeight:400}} value={site[k]||""} onChange={e=>setSite(x=>({...x,[k]:e.target.value}))}/></label>;
+}
+
+// Everything on the public website except the photo gallery, saved and published in one step.
 function Homepage({d,code,call,busy,setNote}){
  const [site,setSite]=useState(null),[progress,setProgress]=useState(null),[saving,setSaving]=useState(false),[up,setUp]=useState("");
  useEffect(()=>{call("").then(j=>{setSite(j.site||{});setProgress(j.progress||{});}).catch(e=>setNote({ok:false,text:e.message}));},[call,setNote]);
- if(!d.actor.isOwner)return <section className="ds-panel"><p>Only the school owner can change the logo and the homepage.</p></section>;
+ if(!d.actor.isOwner)return <section className="ds-panel"><p>Only the school owner can change the school website.</p></section>;
  if(!site)return <section className="ds-panel"><p>Loading your homepage…</p></section>;
  const ads=[0,1,2].map(i=>({title:site.advertisements?.[i]?.title||"",description:site.advertisements?.[i]?.description||"",enabled:!!site.advertisements?.[i]?.enabled}));
  const setAd=(i,k,v)=>setSite(x=>({...x,advertisements:ads.map((a,j)=>j===i?{...a,[k]:v}:a)}));
@@ -421,6 +452,30 @@ function Homepage({d,code,call,busy,setNote}){
     <label>School colour<input className="input" type="color" value={site.primary_color||"#204a78"} onChange={e=>setSite({...site,primary_color:e.target.value})}/></label>
    </div>
   </section>
+  <section className="ds-panel"><h3>About, mission and vision</h3>
+   <p className="muted">These are the words visitors read on your public website. Change them here, then press Save and publish.</p>
+   <Words k="about_text" label="About the school" rows={6} max={2000} site={site} setSite={setSite}/>
+   <Words k="mission_statement" label="Our mission" rows={4} max={1600} site={site} setSite={setSite}/>
+   <Words k="vision_statement" label="Our vision" rows={4} max={1600} site={site} setSite={setSite}/>
+  </section>
+  <section className="ds-panel"><h3>School leader</h3>
+   <div className="st-form">
+    <label>Name<input className="input" maxLength={120} value={site.leader_name||""} onChange={e=>setSite({...site,leader_name:e.target.value})}/></label>
+    <label>Title<input className="input" maxLength={120} placeholder="Headteacher" value={site.leader_title||""} onChange={e=>setSite({...site,leader_title:e.target.value})}/></label></div>
+   <Words k="leader_message" label="Welcome message" rows={4} max={1800} site={site} setSite={setSite}/>
+  </section>
+  <section className="ds-panel"><h3>Programs and admissions</h3>
+   <Words k="programs_intro" label="About the programs" rows={3} max={1200} site={site} setSite={setSite}/>
+   <Words k="admissions_intro" label="About admissions" rows={3} max={1600} site={site} setSite={setSite}/>
+   <Words k="admissions_instructions" label="How to apply (one step on each line)" rows={4} max={1600} site={site} setSite={setSite}/>
+   <div className="st-form"><label>Admissions phone or email<input className="input" maxLength={254} value={site.admissions_contact||""} onChange={e=>setSite({...site,admissions_contact:e.target.value})}/></label></div>
+  </section>
+  <section className="ds-panel"><h3>Contacts</h3>
+   <div className="st-form">
+    <label>Phone<input className="input" maxLength={60} value={site.contact_phone||""} onChange={e=>setSite({...site,contact_phone:e.target.value})}/></label>
+    <label>Email<input className="input" type="email" maxLength={254} value={site.contact_email||""} onChange={e=>setSite({...site,contact_email:e.target.value})}/></label>
+    <label>Address<input className="input" maxLength={240} value={site.address_text||""} onChange={e=>setSite({...site,address_text:e.target.value})}/></label></div>
+  </section>
   <section className="ds-panel"><h3>Homepage notice</h3>
    <p className="muted">One short message shown at the top of your public homepage, for example "Admissions for 2027 are open".</p>
    <textarea className="input" rows={2} maxLength={300} style={{width:"100%"}} value={site.announcement||""} onChange={e=>setSite({...site,announcement:e.target.value})}/>
@@ -434,7 +489,7 @@ function Homepage({d,code,call,busy,setNote}){
   </section>
   <section className="ds-panel">
    <button className="button" disabled={saving||busy} onClick={save}>{saving?"Saving…":progress?.review_requested_at?"Save and publish":"Save"}</button>
-   <a className="button secondary" style={{marginLeft:8}} href={"/s/"+code+"/setup"}>Edit the full homepage (about, mission, leader, gallery, contacts)</a>
+   <a className="button secondary" style={{marginLeft:8}} href={"/s/"+code+"/setup"}>Photo gallery and leader photo</a>
   </section>
  </>;
 }

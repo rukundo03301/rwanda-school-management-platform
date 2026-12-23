@@ -1,3 +1,4 @@
+import {SCHOOL_LEVELS} from "../../../../../lib/school-levels.mjs";
 import {
   schoolAdminContext,requireSchoolPermission,requireSchoolOwner,
   validatedAdminPermissions,schoolAdminText,schoolAdminAudit,schoolAdminCan
@@ -405,6 +406,25 @@ export async function POST(request,{params}){
       await schoolAdminAudit(db,school.id,actor.id,"people.custom_role_assigned",{target,role:role.name});
       result={assigned:role.name};
     }
+  }else if(action==="member.rename"){
+    // Correct a staff member's name. It shows on their account, on reports they sign and on payroll.
+    requireSchoolPermission(actor,"people.manage");
+    const target=validateUuid(body.userId,"staff");
+    const name=schoolAdminText(String(body.name||"").replace(/\s+/g," "),120);
+    if(name.length<3)throw new ApiError(400,"Write the full name");
+    const held=await checked(db.from("school_memberships").select("school_id,role").eq("auth_user_id",target).eq("active",true));
+    const here=held.filter(m=>m.school_id===school.id&&m.role!=="student"&&m.role!=="parent");
+    if(!here.length)throw new ApiError(404,"This person is not on the staff list any more");
+    if(target!==actor.id&&here.some(m=>m.role==="school_owner"||m.role==="school_admin"))requireSchoolOwner(actor);
+    if(process.env.PLATFORM_OWNER_USER_ID&&target===process.env.PLATFORM_OWNER_USER_ID.trim().toLowerCase())throw new ApiError(403,"This is the platform support account");
+    if(held.some(m=>m.school_id!==school.id))throw new ApiError(409,"This person also uses this login at another school, so the name cannot be changed here");
+    const {data:found}=await db.auth.admin.getUserById(target);
+    if(!found?.user)throw new ApiError(404,"This person is not on the staff list any more");
+    const before=String(found.user.user_metadata?.display_name||found.user.user_metadata?.full_name||"");
+    const {error}=await db.auth.admin.updateUserById(target,{user_metadata:{...(found.user.user_metadata||{}),display_name:name,full_name:name}});
+    if(error)throw new ApiError(502,"The name could not be saved");
+    await schoolAdminAudit(db,school.id,actor.id,"people.renamed",{target,before,after:name});
+    result={userId:target,name};
   }else if(action==="member.position"){
     // One step to change what someone does: pick a job role (the school's own, one from the position list,
     // or just an account type). If the job uses a different account type, the account type changes too.
@@ -539,17 +559,76 @@ export async function POST(request,{params}){
     const name=schoolAdminText(body.name||"",100);
     const level=schoolAdminText(body.level||"",100);
     const levelBand=String(body.levelBand||"");
-    if(!["nursery","primary","secondary","tvet","university"].includes(levelBand))
+    if(!SCHOOL_LEVELS.includes(levelBand))
       throw new ApiError(400,"Choose the education level this class belongs to");
     const section=schoolAdminText(body.section||"",50,{required:false});
     const cap=body.capacity==null||body.capacity===""?null:Number(body.capacity);
     if(cap!==null&&(!Number.isInteger(cap)||cap<1||cap>2000))
       throw new ApiError(400,"Class capacity must be between 1 and 2000");
-    result=await checked(db.from("school_classes").insert({
+    // A class that was removed comes back when the school adds it again with the same name.
+    const old=await checked(db.from("school_classes").select("id").eq("school_id",school.id).eq("academic_year_id",yearId)
+      .eq("name",name).eq("section",section).eq("status","inactive").maybeSingle());
+    result=old?await checked(db.from("school_classes").update({level,level_band:levelBand,capacity:cap,status:"active"}).eq("school_id",school.id).eq("id",old.id).select("id,name").single())
+     :await checked(db.from("school_classes").insert({
       school_id:school.id,academic_year_id:yearId,name,level,level_band:levelBand,section,capacity:cap,
       created_by:actor.id
     }).select("id,name").single());
     await schoolAdminAudit(db,school.id,actor.id,"academic.class_created",{id:result.id,yearId});
+  }else if(action==="academic.yearEdit"){
+    requireSchoolPermission(actor,"academics.manage");
+    const id=validateUuid(body.id,"academic year"),name=schoolAdminText(body.name||"",40);
+    if(name.length<3)throw new ApiError(400,"Enter an academic year name");
+    const starts=validDate(body.startsOn),ends=validDate(body.endsOn);
+    if(starts>ends)throw new ApiError(400,"End date cannot precede start date");
+    const up=await db.from("school_academic_years").update({name,starts_on:starts,ends_on:ends}).eq("school_id",school.id).eq("id",id).select("id,name");
+    if(up.error?.code==="23505")throw new ApiError(409,"Another school year already has this name");
+    if(up.error||!up.data.length)throw new ApiError(404,"Academic year not found");
+    result=up.data[0];
+    await schoolAdminAudit(db,school.id,actor.id,"academic.year_edited",{id,name,starts,ends});
+  }else if(action==="academic.classEdit"){
+    requireSchoolPermission(actor,"academics.manage");
+    const id=validateUuid(body.id,"class");
+    const levelBand=String(body.levelBand||"");
+    if(!SCHOOL_LEVELS.includes(levelBand))throw new ApiError(400,"Choose the education level this class belongs to");
+    const cap=body.capacity==null||body.capacity===""?null:Number(body.capacity);
+    if(cap!==null&&(!Number.isInteger(cap)||cap<1||cap>2000))throw new ApiError(400,"Class capacity must be between 1 and 2000");
+    const before=await checked(db.from("school_classes").select("name,level,level_band,section,capacity").eq("school_id",school.id).eq("id",id).maybeSingle());
+    if(!before)throw new ApiError(404,"Class not found");
+    const next={name:schoolAdminText(body.name||"",100),level:schoolAdminText(body.level||body.name||"",100),section:schoolAdminText(body.section||"",50,{required:false}),capacity:cap,
+      ...(levelBand!==before.level_band?{level_band:levelBand}:{})};
+    const up=await db.from("school_classes").update(next).eq("school_id",school.id).eq("id",id).select("id,name");
+    if(up.error?.code==="23505")throw new ApiError(409,"Another class already has this name and stream");
+    if(up.error)throw new ApiError(400,/does not offer/.test(up.error.message||"")?"Tick this level under School levels first":"The class could not be saved");
+    result=up.data[0];
+    await schoolAdminAudit(db,school.id,actor.id,"academic.class_edited",{id,before,after:next});
+  }else if(action==="academic.classRemove"){
+    // Only a class with no students and no teacher can go; the database checks. Its marks and bills stay on record.
+    requireSchoolPermission(actor,"academics.manage");
+    const id=validateUuid(body.id,"class");
+    const cls=await checked(db.rpc("school_class_remove",{p_school:school.id,p_class:id}));
+    await schoolAdminAudit(db,school.id,actor.id,"academic.class_removed",cls);
+    result={id,removed:true};
+  }else if(action==="academic.subjectEdit"){
+    requireSchoolPermission(actor,"academics.manage");
+    const id=validateUuid(body.id,"subject"),name=schoolAdminText(body.name||"",100),codeText=schoolAdminText(body.code||"",20).toUpperCase();
+    if(name.length<2)throw new ApiError(400,"Subject name is too short");
+    if(!/^[A-Z0-9_-]{2,20}$/.test(codeText))throw new ApiError(400,"Subject code must be 2–20 letters/numbers");
+    const before=await checked(db.from("school_subjects").select("code,name").eq("school_id",school.id).eq("id",id).maybeSingle());
+    const up=await db.from("school_subjects").update({name,code:codeText}).eq("school_id",school.id).eq("id",id).select("id,code,name");
+    if(up.error?.code==="23505")throw new ApiError(409,"Another subject already has this code");
+    if(up.error||!up.data.length)throw new ApiError(404,"Subject not found");
+    result=up.data[0];
+    await schoolAdminAudit(db,school.id,actor.id,"academic.subject_edited",{id,before,after:{code:codeText,name}});
+  }else if(action==="academic.subjectRemove"){
+    requireSchoolPermission(actor,"academics.manage");
+    const id=validateUuid(body.id,"subject");
+    const used=await checked(db.from("school_class_subjects").select("class_id").eq("school_id",school.id).eq("subject_id",id).limit(1));
+    if(used.length)throw new ApiError(409,"A class still studies this subject. Untick it in every class first.");
+    const del=await db.from("school_subjects").delete().eq("school_id",school.id).eq("id",id).select("code,name");
+    if(del.error)throw new ApiError(409,"This subject already has marks, homework or reports, so it stays.");
+    if(!del.data.length)throw new ApiError(404,"Subject not found");
+    await schoolAdminAudit(db,school.id,actor.id,"academic.subject_removed",del.data[0]);
+    result={id,removed:true};
   }else if(action==="academic.subject"){
     requireSchoolPermission(actor,"academics.manage");
     const codeText=schoolAdminText(body.code||"",20).toUpperCase();

@@ -87,7 +87,7 @@ export default function SchoolFees({code}){
    const result=await api(body);
    const extra=body.action==="invoice.batch"?
      " New invoices: "+result.result?.issued_count+". Existing invoices were not duplicated.":"";
-   setNotice(msg+extra);setModal(null);setForm({});
+   setNotice((typeof msg==="function"?msg(result):msg)+extra);setModal(null);setForm({});
    await reload();
    return result;
   }catch(e){setError(e.message);return null;}
@@ -237,12 +237,12 @@ export default function SchoolFees({code}){
    <div className="fee-section-actions"><div><h2>Fee items by academic year</h2>
     <p>Only eligible students receive invoices. Updating a future fee never rewrites issued invoice amounts.</p></div>
     {has("fees.manage")&&<button className="button" disabled={!year} onClick={()=>open("fee",{
-     yearId:year.id,category:"tuition",label:"",term:"Term 1",dueOn:year.starts_on,
+     auto:true,yearId:year.id,category:"tuition",label:"",term:"Term 1",dueOn:year.starts_on,
      amount:"",classId:""})}>+ Create Fee</button>}</div>
    <section className="fee-panel"><div className="table-wrap"><table>
     <thead><tr><th>Fee schedule</th><th>Category</th><th>Eligible class</th><th>Amount</th><th>Due date</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>{fees.map(f=><tr key={f.id}><td><strong>{f.label}</strong>
-      <small className="fee-table-sub">{f.term_label||"Full year"}</small></td>
+      <small className="fee-table-sub">{f.term_label||"Full year"}{f.auto_bill?" · Bills every student automatically":""}</small></td>
      <td>{cap(f.category)}</td>
      <td>{classes.find(c=>c.id===f.class_id)?.name||"All current-year classes"}</td>
      <td><strong>{displayRwf(f.amount_rwf)}</strong></td><td>{f.due_on}</td>
@@ -251,6 +251,8 @@ export default function SchoolFees({code}){
        {has("invoices.issue")&&f.status==="active"&&<>
         <button className="button small secondary" onClick={()=>open("issue",{feeId:f.id,studentId:""})}>Invoice Pupil</button>
         <button className="button small secondary" onClick={()=>open("batch",{fee:f})}>Issue to Eligible Class</button></>}
+       {has("fees.manage")&&has("invoices.issue")&&f.status==="active"&&<button className="fee-text-link" disabled={busy}
+         onClick={()=>{if(f.auto_bill||window.confirm("Bill "+f.label+" to every student it is for now, and to every new student? Nobody is billed twice, and parents are told."))action({action:"fee.auto",feeId:f.id,on:!f.auto_bill},r=>f.auto_bill?"No longer automatic. Bills already sent stay.":"Now automatic. "+(r.result?.issued_count||0)+" students were billed.");}}>{f.auto_bill?"Turn off automatic":"Bill automatically"}</button>}
        {has("fees.manage")&&f.status==="active"&&<button className="fee-text-link"
          onClick={()=>open("feeDisable",{fee:f,reason:""})}>Deactivate</button>}
       </div></td></tr>)}</tbody></table>
@@ -365,7 +367,7 @@ export default function SchoolFees({code}){
    {error&&<div className="notice error" role="alert">{error}</div>}
    {modal==="fee"&&<form onSubmit={e=>{e.preventDefault();action({action:"fee.create",
      yearId:year.id,classId:form.classId||null,category:form.category,
-     label:form.label,term:form.term,amount:form.amount,dueOn:form.dueOn});}}>
+     label:form.label,term:form.term,amount:form.amount,dueOn:form.dueOn,autoBill:form.auto&&has("invoices.issue")},form.auto&&has("invoices.issue")?r=>"Fee saved. "+(r.result?.issued_count||0)+" students were billed.":"Fee saved. No student is billed yet.");}}>
     <Field label="Fee label"><input className="input" minLength={3} maxLength={120}
      value={form.label||""} required placeholder="e.g. Term 1 Tuition" onChange={e=>setForm({...form,label:e.target.value})}/></Field>
     <Field label="Fee category"><select className="input" value={form.category}
@@ -382,7 +384,8 @@ export default function SchoolFees({code}){
     <Field label="Payment due date"><input className="input" type="date" required
      value={form.dueOn||""} min={year?.starts_on} max={year?.ends_on}
      onChange={e=>setForm({...form,dueOn:e.target.value})}/></Field>
-    <p className="fee-callout">This creates a fee definition, not an invoice. You must issue invoices to eligible pupils separately. The appropriate school permissions are required.</p>
+    {has("invoices.issue")&&<label className="row" style={{gap:8,margin:"8px 0"}}><input type="checkbox" checked={!!form.auto} onChange={e=>setForm({...form,auto:e.target.checked})}/> <span>Bill every student automatically, also students who join later</span></label>}
+    <p className="fee-callout">{form.auto&&has("invoices.issue")?"When you save, every student this fee is for is billed and their parents are told. Students who study free are left out.":"Nobody is billed until you bill them yourself."}</p>
     <button className="button" disabled={busy} type="submit">Save new fee</button>
    </form>}
    {modal==="issue"&&<form onSubmit={e=>{e.preventDefault();action({
@@ -431,6 +434,7 @@ export default function SchoolFees({code}){
    </form>}
    {modal==="approve"&&<form onSubmit={e=>{e.preventDefault();action({
     action:"payment.approve",paymentId:form.payment.id,
+    amount:form.payment.amount_rwf,reference:form.payment.reference,
     evidence:form.evidence,review:form.review
    },"School payment approved. An RWF receipt has been created.");}}>
     <p>Reference <strong>{form.payment.reference}</strong> · {displayRwf(form.payment.amount_rwf)} via {LABELS[form.payment.method]||form.payment.method}</p>

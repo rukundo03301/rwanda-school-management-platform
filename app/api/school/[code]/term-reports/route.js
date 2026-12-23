@@ -1,3 +1,4 @@
+import {reportBand} from "../../../../../lib/school-levels.mjs";
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
 import {cleanContent,missingForSubmit} from "../../../../../lib/report-templates.mjs";
@@ -46,7 +47,7 @@ export async function GET(request,{params}){
   const {db,school,owner,perms,teachClasses,user}=ctx;
   const url=new URL(request.url);
   const year=await checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).eq("status","current").maybeSingle());
-  const allClasses=await checked(db.from("school_classes").select("id,name,section,level_band,academic_year_id").eq("school_id",school.id)
+  const allClasses=await checked(db.from("school_classes").select("id,name,level,section,level_band,academic_year_id").eq("school_id",school.id)
    .eq("status","active").limit(500));
   const classes=allClasses.filter(c=>c.academic_year_id===year?.id&&(teachClasses.includes(c.id)));
   // Read school-specific branding from the tenant record, not a shared default logo.
@@ -60,7 +61,7 @@ export async function GET(request,{params}){
    school:{name:school.name,code:school.school_code,logoUrl:publishedBrand?.logo_url||null,
     primaryColor:publishedBrand?.primary_color||"#1E3A8A",tagline:publishedBrand?.tagline||"",
     ...(await reportHeaderDetails(db,school.id,publishedBrand))},
-   classes:classes.map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:c.level_band}))};
+   classes:classes.map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:reportBand(c)}))};
   const term=Number(url.searchParams.get("term")||1);
   const classId=url.searchParams.get("classId");
   if(classId&&year){
@@ -78,7 +79,7 @@ export async function GET(request,{params}){
    const students=ids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",ids)):[];
    const subjectRows=subjects.length?await checked(db.from("school_subjects").select("id,name,code").eq("school_id",school.id).in("id",subjects.map(s=>s.subject_id))):[];
    const byStudent=new Map((await withSignatures(db,reports)).map(r=>[r.student_id,r]));
-   const earlier=YEAR_TEMPLATES.includes(cls?.level_band)?await attachYearTerms(db,school.id,ids.map(id=>({template:cls.level_band,student_id:id,academic_year_id:year.id,term_number:term}))):[];
+   const earlier=YEAR_TEMPLATES.includes(reportBand(cls))?await attachYearTerms(db,school.id,ids.map(id=>({template:reportBand(cls),student_id:id,academic_year_id:year.id,term_number:term}))):[];
    const earlierBy=new Map(earlier.map(e=>[e.student_id,e.year_terms||[]]));
    // Positions from the marks of the whole class, written into each learner's report and earlier terms.
    const placed=await attachPositions(db,school.id,ids.map(id=>{const r=byStudent.get(id);return {class_id:cid,academic_year_id:year.id,student_id:id,term_number:term,content:r?.content||{},year_terms:earlierBy.get(id)||[]};}),design);
@@ -86,13 +87,13 @@ export async function GET(request,{params}){
    const photos=await studentPhotoUrls(db,school.id,students.map(s=>s.id));
    // The class's own report template: its modules, Weights and words. Reports still being written
    // follow it, so a subject added to the class after the first save also reaches every draft.
-   const tvet=cls?.level_band==="tvet";
+   const tvet=reportBand(cls)==="tvet";
    const classD=tvet?classDesign(design,templates[cid]):design;
    const catalog=tvet?await checked(db.from("school_subjects").select("name,code").eq("school_id",school.id).limit(1000)):[];
    const template=tvet?resolveTemplate(templates[cid],subjectRows.map(s=>({name:s.name,code:s.code||""})),catalog):null;
    const view=(report,placedContent)=>{const content=placedContent||report.content;
     return {...report,content:tvet&&["draft","returned"].includes(report.status)?syncModules(content,template,classD).content:content};};
-   out.classView={id:cid,level:cls?.level_band,term,subjects:subjectRows.map(s=>s.name).sort(),design:classD,
+   out.classView={id:cid,level:reportBand(cls),term,subjects:subjectRows.map(s=>s.name).sort(),design:classD,
     ...(tvet?{template,catalog:catalog.map(s=>({name:s.name,code:s.code||""})).sort((a,b)=>a.code.localeCompare(b.code)),templateSaved:!!templates[cid]}:{}),
     // TVET modules keep their RTB code so the report can group them (CCM, GEN, specific).
     modules:template?template.modules:subjectRows.map(s=>({name:s.name,code:s.code||""})).sort((a,b)=>(a.code||a.name).localeCompare(b.code||b.name)),
@@ -120,7 +121,7 @@ export async function GET(request,{params}){
   // Conduct marks (discipline office): every class of the year, one class at a time.
   if(perms.includes("reports.conduct")&&year){
    out.me.conduct=true;
-   out.conductClasses=allClasses.filter(c=>c.academic_year_id===year.id).map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:c.level_band}))
+   out.conductClasses=allClasses.filter(c=>c.academic_year_id===year.id).map(c=>({id:c.id,name:c.name+(c.section?" "+c.section:""),level:reportBand(c)}))
     .sort((a,b)=>a.name.localeCompare(b.name));
    const cq=url.searchParams.get("conductClass");
    if(cq){
@@ -131,8 +132,8 @@ export async function GET(request,{params}){
      checked(db.from("school_term_reports").select("student_id,status,content").eq("school_id",school.id).eq("academic_year_id",year.id).eq("term_number",term).limit(1000))]);
     const ids=enr.map(e=>e.student_id),rb=new Map(reps.map(r=>[r.student_id,r]));
     const st=ids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",ids)):[];
-    const cd=cls.level_band==="tvet"?classDesign(design,templates[cid]):design;
-    out.conductView={id:cid,term,level:cls.level_band,conductMax:Number(cd.conductMax)||40,
+    const cd=reportBand(cls)==="tvet"?classDesign(design,templates[cid]):design;
+    out.conductView={id:cid,term,level:reportBand(cls),conductMax:Number(cd.conductMax)||40,
      students:st.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>{const r=rb.get(s.id),c=r?.content||{};
       return {id:s.id,name:nameOf(s),code:s.student_code,status:r?.status||"none",marks:c.conductMarks??"",comment:c.conduct||""};})};
    }
@@ -234,8 +235,8 @@ export async function POST(request,{params}){
   if(body.action==="template.save"){
    const classId=validateUuid(body.classId,"class");
    if(!ctx.teachClasses.includes(classId)&&!(ctx.owner||ctx.perms.includes("reports.approve")))throw new ApiError(403,"You can only change the report template of classes you teach.");
-   const cls=await checked(db.from("school_classes").select("id,level_band,academic_year_id").eq("school_id",school.id).eq("id",classId).maybeSingle());
-   if(cls?.level_band!=="tvet")throw new ApiError(400,"Report templates are for TSS classes.");
+   const cls=await checked(db.from("school_classes").select("id,name,level,level_band,academic_year_id").eq("school_id",school.id).eq("id",classId).maybeSingle());
+   if(reportBand(cls)!=="tvet")throw new ApiError(400,"Report templates are for TSS classes.");
    const problems=[],clean=cleanClassTemplate(body.template,problems);
    if(problems.length)throw new ApiError(400,problems.slice(0,4).join(" "));
    if(!clean.modules.length)throw new ApiError(400,"Keep at least one module on the report.");
@@ -272,9 +273,9 @@ export async function POST(request,{params}){
    if(!ctx.perms.includes("reports.conduct"))throw new ApiError(403,"Only the person in charge of discipline can enter conduct marks.");
    const classId=validateUuid(body.classId,"class"),term=Number(body.term);
    if(![1,2,3].includes(term))throw new ApiError(400,"Choose term 1, 2 or 3");
-   const cls=await checked(db.from("school_classes").select("level_band").eq("school_id",school.id).eq("id",classId).maybeSingle());
+   const cls=await checked(db.from("school_classes").select("name,level,level_band").eq("school_id",school.id).eq("id",classId).maybeSingle());
    if(!cls)throw new ApiError(404,"Class not found");
-   const max=Number((cls.level_band==="tvet"?classDesign(schoolDesign,templates[classId]):schoolDesign).conductMax)||40;
+   const max=Number((reportBand(cls)==="tvet"?classDesign(schoolDesign,templates[classId]):schoolDesign).conductMax)||40;
    const items=Array.isArray(body.items)?body.items.slice(0,300):[];
    const results=[];
    for(const it of items){
@@ -295,11 +296,11 @@ export async function POST(request,{params}){
    const classId=validateUuid(item.classId,"class"),studentId=validateUuid(item.studentId,"student");
    const term=Number(item.term);
    if(![1,2,3].includes(term))throw new ApiError(400,"Choose term 1, 2 or 3");
-   const cls=await checked(db.from("school_classes").select("level_band").eq("school_id",school.id).eq("id",classId).maybeSingle());
-   if(!cls?.level_band)throw new ApiError(400,"Set this class's education level before drafting reports");
-   const design=cls.level_band==="tvet"?classDesign(schoolDesign,templates[classId]):schoolDesign;
+   const cls=await checked(db.from("school_classes").select("name,level,level_band").eq("school_id",school.id).eq("id",classId).maybeSingle());
+   if(!reportBand(cls))throw new ApiError(400,"Set this class's education level before drafting reports");
+   const design=reportBand(cls)==="tvet"?classDesign(schoolDesign,templates[classId]):schoolDesign;
    let content;
-   try{content=cleanContent(cls.level_band,item.content,undefined,design);}catch(e){throw new ApiError(400,e.message);}
+   try{content=cleanContent(reportBand(cls),item.content,undefined,design);}catch(e){throw new ApiError(400,e.message);}
    // Conduct entered by the discipline office stays as they entered it.
    const prev=await checked(db.from("school_term_reports").select("content").eq("school_id",school.id).eq("student_id",studentId)
     .eq("class_id",classId).eq("term_number",term).maybeSingle());
@@ -307,7 +308,7 @@ export async function POST(request,{params}){
     if(prev.content.conductMarks!=null&&prev.content.conductMarks!=="")content.conductMarks=prev.content.conductMarks;else delete content.conductMarks;}
    const comment=typeof item.teacherComment==="string"?item.teacherComment.trim().slice(0,1500):"";
    if(submit){
-    const missing=missingForSubmit(cls.level_band,content,design);
+    const missing=missingForSubmit(reportBand(cls),content,design);
     if(missing.length)throw new ApiError(400,"Complete before submitting: "+missing.slice(0,6).join(", "));
     if(comment.length<5)throw new ApiError(400,"Write the teacher comment before submitting");
    }

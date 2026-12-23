@@ -4,7 +4,7 @@ import {
  FEE_CATEGORIES,PAYMENT_METHODS,REVIEW_EVIDENCE
 } from "../../../../../lib/school-fees.mjs";
 import {ApiError,checked,jsonError} from "../../../../../lib/platform-server.js";
-import {notifyFamilies,studentBalances,billText,paidText} from "../../../../../lib/family-notices.mjs";
+import {notifyFamilies,studentBalances,billText,paidText,billChangedText,correctedText} from "../../../../../lib/family-notices.mjs";
 
 // After a bill is issued or a payment confirmed, the child's parents get a message on their page.
 async function tellParentsAboutBills(db,schoolId,actorId,feeId,studentId){
@@ -16,7 +16,7 @@ async function tellParentsAboutBills(db,schoolId,actorId,feeId,studentId){
  for(let i=0;i<ids.length;i+=400)for(const st of await checked(db.from("school_students").select("id,first_name,last_name").eq("school_id",schoolId).in("id",ids.slice(i,i+400))))names.set(st.id,st.first_name+" "+st.last_name);
  await notifyFamilies(db,schoolId,actorId,inv.map(i=>({studentId:i.student_id,body:billText(names.get(i.student_id)||"your child",i.description,i.amount_rwf,i.due_on)})));
 }
-async function tellParentsAboutPayment(db,schoolId,actorId,paymentId){
+async function tellParentsAboutPayment(db,schoolId,actorId,paymentId,words=paidText){
  try{
   const pay=await checked(db.from("school_fee_payments").select("invoice_id,amount_rwf,status").eq("school_id",schoolId).eq("id",paymentId).maybeSingle());
   if(!pay||pay.status!=="posted")return;
@@ -24,7 +24,14 @@ async function tellParentsAboutPayment(db,schoolId,actorId,paymentId){
   const st=inv&&await checked(db.from("school_students").select("first_name,last_name").eq("school_id",schoolId).eq("id",inv.student_id).maybeSingle());
   const rc=await checked(db.from("school_fee_receipts").select("receipt_number").eq("school_id",schoolId).eq("payment_id",paymentId).eq("status","active").maybeSingle());
   const bal=(await studentBalances(db,schoolId,[inv.student_id])).get(inv.student_id)?.total||0;
-  await notifyFamilies(db,schoolId,actorId,[{studentId:inv.student_id,body:paidText(st?st.first_name+" "+st.last_name:"your child",pay.amount_rwf,inv.description,rc?.receipt_number,bal)}]);
+  await notifyFamilies(db,schoolId,actorId,[{studentId:inv.student_id,body:words(st?st.first_name+" "+st.last_name:"your child",pay.amount_rwf,inv.description,rc?.receipt_number,bal)}]);
+ }catch{}
+}
+async function tellParentsBillChanged(db,schoolId,actorId,invoiceId){
+ try{
+  const inv=await checked(db.from("school_fee_invoices").select("student_id,description,amount_rwf,due_on").eq("school_id",schoolId).eq("id",invoiceId).maybeSingle());
+  const st=inv&&await checked(db.from("school_students").select("first_name,last_name").eq("school_id",schoolId).eq("id",inv.student_id).maybeSingle());
+  if(inv)await notifyFamilies(db,schoolId,actorId,[{studentId:inv.student_id,body:billChangedText(st?st.first_name+" "+st.last_name:"your child",inv.description,inv.amount_rwf,inv.due_on)}]);
  }catch{}
 }
 export const runtime="nodejs";
@@ -76,7 +83,7 @@ export async function GET(request,{params}){
   const seeAll=invoiceAccess;
   const [feeCatalog,allClasses,studentRows,invoicesAll,summary]=await Promise.all([
    catalogAccess&&year?checked(db.from("school_fee_catalog")
-    .select("id,academic_year_id,class_id,term_label,category,label,amount_rwf,due_on,status")
+    .select("id,academic_year_id,class_id,term_label,category,label,amount_rwf,due_on,status,auto_bill")
     .eq("school_id",school.id).eq("academic_year_id",year.id)
     .order("created_at",{ascending:false}).limit(400)):Promise.resolve([]),
    (isManager||seeAll)&&year?checked(db.from("school_classes")
@@ -227,6 +234,28 @@ export async function POST(request,{params}){
     p_amount:rwfAmount(body.amount),p_due:financeDate(body.dueOn),
     p_actor:user.id
    }));
+   // Automatic fee: everyone it is for is billed now, and every new student when they get a class.
+   if(body.autoBill===true){
+    try{
+     const on=await checked(db.rpc("school_fee_set_auto",{p_school:school.id,p_fee:result.id,p_on:true,p_actor:user.id}));
+     result={...result,...on};
+    }catch{throw new ApiError(400,"The fee was saved, but the students were not billed. Press \"Bill automatically\" next to the fee to try again");}
+    try{await tellParentsAboutBills(db,school.id,user.id,result.id,null);}catch{}
+   }
+  }else if(action==="fee.auto"){
+   required(ctx,"fees.manage");required(ctx,"invoices.issue");
+   const feeId=financeId(body.feeId,"fee");
+   result=await checked(db.rpc("school_fee_set_auto",{p_school:school.id,p_fee:feeId,p_on:body.on===true,p_actor:user.id}));
+   if(result.issued_count)try{await tellParentsAboutBills(db,school.id,user.id,feeId,null);}catch{}
+  }else if(action==="fee.change"){
+   required(ctx,"fees.manage");required(ctx,"invoices.issue");
+   const feeId=financeId(body.feeId,"fee"),label=financeText(body.label,120,{min:3}),amount=rwfAmount(body.amount),due=financeDate(body.dueOn);
+   const {students,...counts}=await checked(db.rpc("school_fee_change_auto",{p_school:school.id,p_fee:feeId,p_label:label,p_amount:amount,p_due:due,p_actor:user.id}));
+   result=counts;
+   try{
+    const names=new Map();for(let i=0;i<students.length;i+=400)for(const st of await checked(db.from("school_students").select("id,first_name,last_name").eq("school_id",school.id).in("id",students.slice(i,i+400))))names.set(st.id,st.first_name+" "+st.last_name);
+    await notifyFamilies(db,school.id,user.id,students.map(id=>({studentId:id,body:billChangedText(names.get(id)||"your child",label,amount,due)})));
+   }catch{}
   }else if(action==="fee.disable"){
    required(ctx,"fees.manage");
    result=await checked(db.rpc("school_fee_disable_catalog",{
@@ -267,12 +296,47 @@ export async function POST(request,{params}){
    }));
   }else if(action==="payment.approve"){
    required(ctx,"payments.approve");
+   // A waiting payment can be edited, so the reviewer must approve the amount they actually saw.
+   if(body.amount!=null||body.reference!=null){
+    const now=await checked(db.from("school_fee_payments").select("amount_rwf,reference").eq("school_id",school.id).eq("id",financeId(body.paymentId,"payment")).maybeSingle());
+    if(now&&((body.amount!=null&&String(now.amount_rwf)!==String(body.amount))||(body.reference!=null&&now.reference!==String(body.reference).trim())))
+     throw new ApiError(409,"This payment was edited after you opened it. Refresh the page and check it again");
+   }
    result=await checked(db.rpc("school_fee_post_payment",{
     p_school:school.id,p_payment:financeId(body.paymentId,"payment"),
     p_evidence:enumValue(body.evidence,REVIEW_EVIDENCE,"evidence type"),
     p_review:financeText(body.review,500,{min:15}),p_actor:user.id
    }));
    await tellParentsAboutPayment(db,school.id,user.id,body.paymentId);
+  }else if(action==="payment.edit"){
+   required(ctx,"payments.record");
+   result=await checked(db.rpc("school_fee_edit_payment",{
+    p_school:school.id,p_payment:financeId(body.paymentId,"payment"),
+    p_amount:rwfAmount(body.amount),
+    p_method:enumValue(body.method,PAYMENT_METHODS,"payment method"),
+    p_reference:financeText(body.reference,120,{min:4}),
+    p_paid:financeDate(body.paidOn),p_actor:user.id
+   }));
+  }else if(action==="payment.correct"){
+   if(!ctx.owner)throw new ApiError(403,"Only the school owner can correct an approved payment");
+   result=await checked(db.rpc("school_fee_correct_payment",{
+    p_school:school.id,p_payment:financeId(body.paymentId,"payment"),
+    p_amount:rwfAmount(body.amount),
+    p_method:enumValue(body.method,PAYMENT_METHODS,"payment method"),
+    p_reference:financeText(body.reference,120,{min:4}),
+    p_paid:financeDate(body.paidOn),
+    p_evidence:enumValue(body.evidence,REVIEW_EVIDENCE,"evidence type"),
+    p_reason:financeText(body.reason,500,{min:15}),p_actor:user.id
+   }));
+   await tellParentsAboutPayment(db,school.id,user.id,result.id,correctedText);
+  }else if(action==="invoice.edit"){
+   if(!ctx.owner)throw new ApiError(403,"Only the school owner can edit a bill");
+   result=await checked(db.rpc("school_fee_edit_invoice",{
+    p_school:school.id,p_invoice:financeId(body.invoiceId,"invoice"),
+    p_description:financeText(body.description,120,{min:3}),
+    p_amount:rwfAmount(body.amount),p_due:financeDate(body.dueOn),p_actor:user.id
+   }));
+   await tellParentsBillChanged(db,school.id,user.id,body.invoiceId);
   }else if(action==="payment.reject"){
    required(ctx,"payments.approve");
    result=await checked(db.rpc("school_fee_reject_payment",{

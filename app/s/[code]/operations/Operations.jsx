@@ -21,7 +21,7 @@ export default function Operations({code}){
  // Links from dashboards and the bell: ?tab=stock|assets|board|social and ?request= (a maintenance request).
  const sp=useSearchParams(),wantTab=sp.get("tab")||"",focus=sp.get("request")||"";
  const [busy,setBusy]=useState(false);
- const [form,setForm]=useState({});
+ const [form,setForm]=useState({}),[ed,setEd]=useState(null);
 
  const call=useCallback(async(c,body)=>{
   const {data:{session}}=await c.auth.getSession();
@@ -47,8 +47,8 @@ export default function Operations({code}){
 
  async function act(body,message){
   setBusy(true);setError("");setNotice("");
-  try{const j=await call(client,body);setNotice(typeof message==="function"?message(j.result||{}):message);setForm({});await refresh(client);}
-  catch(e){setError(e.message);}
+  try{const j=await call(client,body);setNotice(typeof message==="function"?message(j.result||{}):message);setForm({});await refresh(client);return true;}
+  catch(e){setError(e.message);return false;}
   finally{setBusy(false);}
  }
  const set=k=>e=>setForm(f=>({...f,[k]:e.target.value}));
@@ -84,7 +84,7 @@ export default function Operations({code}){
    {office&&<section className="adm-panel"><strong style={{fontSize:28}}>{data.assets.length}</strong><p className="micro">School assets, {repair.length} needing repair</p></section>}
    {a.manager&&<section className="adm-panel"><strong style={{fontSize:28}}>{data.boardMembers.length}</strong><p className="micro">Board members</p></section>}
   </div>
-  <p>{tabs.map(([id,label])=><button key={id} type="button" className={"button small "+(tab===id?"":"secondary")} style={{marginRight:8,marginBottom:8}} onClick={()=>{setTab(id);setForm({});setNotice("");setError("");}}>{label}</button>)}</p>
+  <p>{tabs.map(([id,label])=><button key={id} type="button" className={"button small "+(tab===id?"":"secondary")} style={{marginRight:8,marginBottom:8}} onClick={()=>{setTab(id);setEd(null);setForm({});setNotice("");setError("");}}>{label}</button>)}</p>
 
   {tab==="maintenance"&&<section className="adm-panel"><h2>Maintenance</h2>
    <p className="muted">Report anything broken or unsafe. {office?"Office staff update each request until it is done.":"You can follow the requests you reported."}</p>
@@ -112,12 +112,21 @@ export default function Operations({code}){
     <label>Reorder at<input type="number" min="0" value={val("reorderLevel")} onChange={set("reorderLevel")}/></label>
     <button type="button" className="button small" disabled={busy} onClick={()=>act({action:"stock.add",name:val("name"),category:val("category")||"food",unit:val("unit"),quantity:val("quantity"),reorderLevel:val("reorderLevel")||0},"Stock item added.")}>Add stock item</button>
    </div>}
-   {data.stock.length?<div style={{overflowX:"auto"}}><table style={TABLE}><thead><tr><th style={CELL}>Item</th><th style={CELL}>Category</th><th style={CELL}>In stock</th><th style={CELL}>Reorder at</th><th style={CELL}>Received or used</th></tr></thead>
+   {ed?.kind==="stock"&&<form style={{...GRID,padding:12,border:"1px solid #c7d2fe",borderRadius:12}} onSubmit={async e=>{e.preventDefault();if(await act({action:"stock.edit",itemId:ed.id,name:ed.name,category:ed.category,unit:ed.unit,reorderLevel:ed.reorderLevel},"Saved."))setEd(null);}}>
+    <strong style={{gridColumn:"1/-1"}}>Edit {ed.title}</strong>
+    <label>Item<input value={ed.name} onChange={e=>setEd({...ed,name:e.target.value})} required maxLength={120}/></label>
+    <label>Category<select value={ed.category} onChange={e=>setEd({...ed,category:e.target.value})}>{data.options.stock.map(p=><option key={p} value={p}>{nice(p)}</option>)}</select></label>
+    <label>Unit<input value={ed.unit} onChange={e=>setEd({...ed,unit:e.target.value})} required maxLength={20}/></label>
+    <label>Reorder at<input value={ed.reorderLevel} onChange={e=>setEd({...ed,reorderLevel:e.target.value})} type="number" min="0"/></label>
+    <button className="button small" disabled={busy}>Save</button><button type="button" className="button secondary small" onClick={()=>setEd(null)}>Cancel</button></form>}
+   {data.stock.length?<div style={{overflowX:"auto"}}><table style={TABLE}><thead><tr><th style={CELL}>Item</th><th style={CELL}>Category</th><th style={CELL}>In stock</th><th style={CELL}>Reorder at</th><th style={CELL}>Received or used</th>{a.manager&&<th style={CELL}/>}</tr></thead>
     <tbody>{data.stock.map(s=><tr key={s.id}><td style={CELL}><strong>{s.name}</strong>{Number(s.quantity)<=Number(s.reorder_level)&&<><br/><span className="micro">Reorder now</span></>}</td>
      <td style={CELL}>{nice(s.category)}</td><td style={CELL}>{Number(s.quantity)} {s.unit}</td><td style={CELL}>{Number(s.reorder_level)} {s.unit}</td>
      <td style={CELL}><input type="number" style={{width:90}} aria-label={"Quantity for "+s.name} value={val("q_"+s.id)} onChange={set("q_"+s.id)}/>{" "}
       <button type="button" className="button secondary small" disabled={busy||!Number(val("q_"+s.id))} onClick={()=>act({action:"stock.move",itemId:s.id,change:Math.abs(Number(val("q_"+s.id))),note:"Received"},"Stock received.")}>Received</button>{" "}
-      <button type="button" className="button secondary small" disabled={busy||!Number(val("q_"+s.id))} onClick={()=>act({action:"stock.move",itemId:s.id,change:-Math.abs(Number(val("q_"+s.id))),note:"Used"},"Stock use recorded.")}>Used</button></td></tr>)}</tbody></table></div>
+      <button type="button" className="button secondary small" disabled={busy||!Number(val("q_"+s.id))} onClick={()=>act({action:"stock.move",itemId:s.id,change:-Math.abs(Number(val("q_"+s.id))),note:"Used"},"Stock use recorded.")}>Used</button></td>
+     {a.manager&&<td style={CELL}><button type="button" className="button secondary small" onClick={()=>setEd({kind:"stock",id:s.id,title:s.name,name:s.name,category:s.category,unit:s.unit,reorderLevel:Number(s.reorder_level)})}>Edit</button>{" "}
+      <button type="button" className="button secondary small" disabled={busy} onClick={()=>{if(window.confirm("Remove "+s.name+" from the stock list?"))act({action:"stock.remove",itemId:s.id},s.name+" removed.");}}>Remove</button></td>}</tr>)}</tbody></table></div>
     :<div className="adm-empty"><strong>No stock items yet</strong><p>The school owner or an administrator adds the first items.</p></div>}
    {data.movements.length>0&&<><h3>Latest movements</h3><ul>{data.movements.slice(0,12).map(m=><li key={m.id} className="micro">{new Date(m.created_at).toLocaleDateString()}: {itemName(m.item_id)} {Number(m.change)>0?"+":""}{Number(m.change)} {m.note||""}</li>)}</ul></>}
   </section>}
@@ -138,10 +147,18 @@ export default function Operations({code}){
     const rows=Object.values(g).sort((a,b)=>b.n-a.n);
     return <><h3>Count by item</h3><div style={{overflowX:"auto"}}><table style={TABLE}><thead><tr><th style={CELL}>Item</th><th style={CELL}>Category</th><th style={CELL}>How many</th><th style={CELL}>Need repair</th><th style={CELL}>Total value</th></tr></thead>
      <tbody>{rows.map(r=><tr key={r.category+r.name}><td style={CELL}><strong>{r.name}</strong></td><td style={CELL}>{nice(r.category)}</td><td style={CELL}>{r.n}</td><td style={CELL}>{r.repair||"None"}</td><td style={CELL}>{r.value?r.value.toLocaleString()+" RWF":"Not recorded"}</td></tr>)}</tbody></table></div><h3>Every item</h3></>;})()}
-   {data.assets.length?<div style={{overflowX:"auto"}}><table style={TABLE}><thead><tr><th style={CELL}>Code</th><th style={CELL}>Asset</th><th style={CELL}>Location</th><th style={CELL}>Value</th><th style={CELL}>Condition</th></tr></thead>
+   {ed?.kind==="asset"&&<form style={{...GRID,padding:12,border:"1px solid #c7d2fe",borderRadius:12}} onSubmit={async e=>{e.preventDefault();if(await act({action:"asset.edit",assetId:ed.id,name:ed.name,location:ed.location,valueRwf:ed.valueRwf},"Saved."))setEd(null);}}>
+    <strong style={{gridColumn:"1/-1"}}>Edit {ed.title}</strong>
+    <label>Name<input value={ed.name} onChange={e=>setEd({...ed,name:e.target.value})} required maxLength={120}/></label>
+    <label>Location<input value={ed.location} onChange={e=>setEd({...ed,location:e.target.value})} maxLength={120}/></label>
+    <label>Value (RWF)<input value={ed.valueRwf} onChange={e=>setEd({...ed,valueRwf:e.target.value})} type="number" min="0"/></label>
+    <button className="button small" disabled={busy}>Save</button><button type="button" className="button secondary small" onClick={()=>setEd(null)}>Cancel</button></form>}
+   {data.assets.length?<div style={{overflowX:"auto"}}><table style={TABLE}><thead><tr><th style={CELL}>Code</th><th style={CELL}>Asset</th><th style={CELL}>Location</th><th style={CELL}>Value</th><th style={CELL}>Condition</th>{a.manager&&<th style={CELL}/>}</tr></thead>
     <tbody>{data.assets.map(x=><tr key={x.id}><td style={CELL}>{x.asset_code}</td><td style={CELL}><strong>{x.name}</strong><br/><span className="micro">{nice(x.category)}</span></td><td style={CELL}>{x.location||"Not stated"}</td>
      <td style={CELL}>{x.value_rwf!=null?Number(x.value_rwf).toLocaleString()+" RWF":"Not recorded"}</td>
-     <td style={CELL}><select value={x.condition} disabled={busy} onChange={e=>act({action:"asset.condition",assetId:x.id,condition:e.target.value},"Asset condition updated.")}>{data.options.condition.map(s=><option key={s} value={s}>{nice(s)}</option>)}</select></td></tr>)}</tbody></table></div>
+     <td style={CELL}><select value={x.condition} disabled={busy} onChange={e=>act({action:"asset.condition",assetId:x.id,condition:e.target.value},"Asset condition updated.")}>{data.options.condition.map(s=><option key={s} value={s}>{nice(s)}</option>)}</select></td>
+     {a.manager&&<td style={CELL}><button type="button" className="button secondary small" onClick={()=>setEd({kind:"asset",id:x.id,title:x.asset_code+" "+x.name,name:x.name,location:x.location||"",valueRwf:x.value_rwf??""})}>Edit</button>{" "}
+      <button type="button" className="button secondary small" disabled={busy} onClick={()=>{if(window.confirm("Remove "+x.asset_code+" "+x.name+" from the register?"))act({action:"asset.remove",assetId:x.id},x.name+" removed.");}}>Remove</button></td>}</tr>)}</tbody></table></div>
     :<div className="adm-empty"><strong>No assets recorded yet</strong><p>The school owner or an administrator adds the asset register.</p></div>}
   </section>}
 
@@ -155,9 +172,17 @@ export default function Operations({code}){
     <label>Term end<input type="date" value={val("termEnd")} onChange={set("termEnd")}/></label>
     <button type="button" className="button small" disabled={busy} onClick={()=>act({action:"board.member",fullName:val("fullName"),position:val("position"),phone:val("phone"),termStart:val("termStart"),termEnd:val("termEnd")},"Board member added.")}>Add board member</button>
    </div>
+   {ed?.kind==="board"&&<form style={{...GRID,padding:12,border:"1px solid #c7d2fe",borderRadius:12}} onSubmit={async e=>{e.preventDefault();if(await act({action:"board.member.edit",memberId:ed.id,fullName:ed.fullName,position:ed.position,phone:ed.phone,termStart:ed.termStart,termEnd:ed.termEnd},"Saved."))setEd(null);}}>
+    <strong style={{gridColumn:"1/-1"}}>Edit {ed.title}</strong>
+    <label>Full name<input value={ed.fullName} onChange={e=>setEd({...ed,fullName:e.target.value})} required maxLength={120}/></label>
+    <label>Position<input value={ed.position} onChange={e=>setEd({...ed,position:e.target.value})} required maxLength={80}/></label>
+    <label>Phone<input value={ed.phone} onChange={e=>setEd({...ed,phone:e.target.value})} maxLength={30}/></label>
+    <label>Term start<input value={ed.termStart} onChange={e=>setEd({...ed,termStart:e.target.value})} type="date"/></label>
+    <label>Term end<input value={ed.termEnd} onChange={e=>setEd({...ed,termEnd:e.target.value})} type="date"/></label>
+    <button className="button small" disabled={busy}>Save</button><button type="button" className="button secondary small" onClick={()=>setEd(null)}>Cancel</button></form>}
    {data.boardMembers.length?<div style={{overflowX:"auto"}}><table style={TABLE}><thead><tr><th style={CELL}>Name</th><th style={CELL}>Position</th><th style={CELL}>Phone</th><th style={CELL}>Term</th><th style={CELL}></th></tr></thead>
     <tbody>{data.boardMembers.map(m=><tr key={m.id}><td style={CELL}><strong>{m.full_name}</strong></td><td style={CELL}>{m.position}</td><td style={CELL}>{m.phone||"Not recorded"}</td><td style={CELL}>{(m.term_start||"?")+" to "+(m.term_end||"?")}</td>
-     <td style={CELL}><button type="button" className="button secondary small" disabled={busy} onClick={()=>act({action:"board.member.remove",memberId:m.id},"Board member removed.")}>Remove</button></td></tr>)}</tbody></table></div>
+     <td style={CELL}><button type="button" className="button secondary small" onClick={()=>setEd({kind:"board",id:m.id,title:m.full_name,fullName:m.full_name,position:m.position,phone:m.phone||"",termStart:m.term_start||"",termEnd:m.term_end||""})}>Edit</button>{" "}<button type="button" className="button secondary small" disabled={busy} onClick={()=>act({action:"board.member.remove",memberId:m.id},"Board member removed.")}>Remove</button></td></tr>)}</tbody></table></div>
     :<div className="adm-empty"><strong>No board members yet</strong><p>Add the chairperson first.</p></div>}
    <h3>Board meetings</h3>
    <div style={GRID}>

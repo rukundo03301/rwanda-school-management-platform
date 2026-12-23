@@ -6,7 +6,7 @@ import {SCHOOL_ADMIN_ACTIONS} from "../../../../lib/school-admin-permissions.mjs
 import {ADMISSIONS_ACTIONS} from "../../../../lib/school-admissions-permissions.mjs";
 import {BASE_ROLES,POSITION_CATALOG,REPORT_WORKFLOW,FINANCE_SWITCHES,COMMS_SWITCHES,roleLabel} from "../../../../lib/school-custom-roles.mjs";
 import {listedTwice,nameKey} from "../../../../lib/same-name.mjs";
-const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
+const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",private:"Private candidates",university:"University"};
 
 const SECTIONS=[
  {id:"overview",name:"Overview",icon:"◫"},
@@ -195,7 +195,11 @@ export default function SchoolAdmin({code}){
   const q=new URLSearchParams(window.location.search),t=q.get("tab"),r=q.get("role");
   if(["overview","team","academics","activity"].includes(t))setTab(t);
   const base=BASE_ROLES.find(([k])=>k===r);
-  if(t==="team"&&base)open("roleMembers",{baseRole:base[0],roleName:base[1]});
+  const who=t==="team"&&q.get("person")?data.team.filter(m=>m.auth_user_id===q.get("person")&&m.active):[];
+  const one=who.find(m=>m.role==="school_owner")||who[0];
+  if(one&&q.get("do")==="remove"&&one.role!=="school_owner"&&one.auth_user_id!==data.actor?.id&&(data.actor?.isOwner||data.actor?.permissions?.includes("people.manage")))open("revoke",{member:one,what:"all",reason:""});
+  else if(one)open("person",{member:one,customRoleId:one.customRoleId||""});
+  else if(t==="team"&&base)open("roleMembers",{baseRole:base[0],roleName:base[1]});
   else if(t==="team"&&q.get("add")==="1"&&(data.actor?.isOwner||data.actor?.permissions?.includes("people.invite")))open("add",{signIn:"login",permissions:[]});
  },[data]);
  function showRole(k){const base=BASE_ROLES.find(([x])=>x===k);setTab("team");open("roleMembers",{baseRole:k,roleName:base?.[1]||k});}
@@ -550,6 +554,10 @@ export default function SchoolAdmin({code}){
          {form.id&&<button className="button secondary danger" type="button" disabled={busy} onClick={()=>{if(window.confirm("Remove the role "+form.name+"? People keep their account and current switches."))act({action:"role.archive",id:form.id});}}>Remove role</button>}
        </div>
      </form>}
+     {modal==="person"&&allowed("people.manage")&&(owner||form.member.auth_user_id===actor.id||!["school_owner","school_admin"].includes(form.member.role))&&<form className="person-card" onSubmit={e=>{e.preventDefault();act({action:"member.rename",userId:form.member.auth_user_id,name:form.newName??form.member.name??""});}}>
+       <Field label="Edit name"><input className="input" required minLength={3} maxLength={120} value={form.newName??form.member.name??""} onChange={e=>setForm({...form,newName:e.target.value})}/></Field>
+       <button className="button" type="submit" disabled={busy||(form.newName??form.member.name??"").trim()===(form.member.name||"")}>Save name</button>
+     </form>}
      {modal==="person"&&<div className="person-card">
        <dl className="person-facts">
          <dt>Name</dt><dd>{form.member.name||"Not given"}</dd>
@@ -571,7 +579,7 @@ export default function SchoolAdmin({code}){
              act({action:"member.position",userId:form.member.auth_user_id,fromRole:form.member.role,keepTeaching:!!form.keepTeaching,
                ...(kind==="role"?{customRoleId:val}:kind==="cat"?{position:val}:kind==="base"?{accountType:val}:{accountType:form.member.role})});}}
            onEditSwitches={owner&&form.member.role!=="school_owner"?()=>open("permissions",accessForm(data.team,form.member)):null}
-           onRevoke={allowed("people.manage")?()=>open("revoke",{member:form.member,reason:""}):null}/>)}
+           onRevoke={allowed("people.manage")?()=>open("revoke",{member:form.member,what:"all",reason:""}):null}/>)}
      </div>}
      {modal==="person"&&allowed("people.manage")&&form.member.role!=="school_owner"&&form.member.auth_user_id!==actor.id&&(owner||form.member.role!=="school_admin")&&<div className="person-card">
        <h3>Login and access</h3>

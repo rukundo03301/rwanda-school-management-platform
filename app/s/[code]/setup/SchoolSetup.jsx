@@ -3,7 +3,7 @@ import {useCallback,useEffect,useState} from "react";
 import {browserSupabase} from "../../../../lib/client.js";
 const STEPS=["School identity","Logo & photos","Your homepage","School essentials","Review & launch"];
 const TYPES=["nursery","primary","secondary","tvet","university","mixed"];
-const LEVELS=["nursery","primary","secondary","tvet","university"];
+const LEVELS=["nursery","primary","secondary","tvet","private","university"];
 function asForm(p={},s={}){
  return {
    schoolType:p.school_type||"primary",
@@ -285,7 +285,7 @@ export default function SchoolSetup({code}){
          {step===4&&<>
            <h1>Set up the essentials</h1><p className="muted">Only a few choices now. Subjects, homework, grading, fees and staff can be completed when their modules are ready.</p>
            <strong style={{display:"block",marginBottom:8}}>Education levels offered</strong>
-           <div className="school-levels">{LEVELS.map(level=><label key={level}><input type="checkbox" checked={form.educationLevels.includes(level)} onChange={e=>set("educationLevels",e.target.checked?[...form.educationLevels,level]:form.educationLevels.filter(v=>v!==level))}/>{level}</label>)}</div>
+           <div className="school-levels">{LEVELS.map(level=><label key={level}><input type="checkbox" checked={form.educationLevels.includes(level)} onChange={e=>set("educationLevels",e.target.checked?[...form.educationLevels,level]:form.educationLevels.filter(v=>v!==level))}/>{({tvet:"TSS",private:"private candidates"})[level]||level}</label>)}</div>
            <div className="grid-2">
              <FormField label="Current academic year"><input className="input" value={form.academicYear} maxLength={40} onChange={e=>set("academicYear",e.target.value)} placeholder="e.g. 2026–2027"/></FormField>
              <FormField label="Term / semester structure"><select className="input" value={form.termSystem} onChange={e=>set("termSystem",e.target.value)}><option value="terms">Terms</option><option value="semesters">Semesters</option><option value="continuous">Continuous</option></select></FormField>

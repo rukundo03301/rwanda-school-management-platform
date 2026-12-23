@@ -3,6 +3,7 @@ import {notFound} from "next/navigation";
 import {clients} from "../../../lib/platform-server.js";
 import {LANDMARKS,landmarkUrl,landmarkSourcePage} from "../../../lib/rwanda-landmarks.mjs";
 import {schoolIconMetadata} from "../../../lib/school-brand.mjs";
+import EditSite from "./EditSite.jsx";
 import "./site.css";
 
 export const dynamic="force-dynamic";
@@ -12,7 +13,7 @@ export const dynamic="force-dynamic";
 const NEUTRAL={title:"School website",description:"Official school website.",robots:{index:false,follow:false}};
 // Only levels a school selected itself are listed. These are level names, not
 // invented course lists.
-const LEVEL_LABELS={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
+const LEVEL_LABELS={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",private:"Private candidates",university:"University"};
 
 // One loader serves both the browser metadata and the page, so the title,
 // logo, colour and content always come from the same school row.
@@ -101,6 +102,7 @@ export default async function SchoolHome({params}) {
       <input type="checkbox" id="site-menu-toggle" className="site-menu-toggle" aria-label="Show or hide the school website menu"/>
       <label htmlFor="site-menu-toggle" className="site-menu-button"><span aria-hidden="true">☰</span> Menu</label>
       <nav aria-label="School website"><a href="#top">Home</a><a href="#about">About</a>{hasMission&&<a href="#mission">Mission &amp; Vision</a>}{hasLeader&&<a href="#leadership">Leadership</a>}{hasPrograms&&<a href="#programs">Programs</a>}{hasAdmissions&&<a href="#admissions">Admissions</a>}{gallery.length>0&&<a href="#gallery">Gallery</a>}{promos.length>0&&<a href="#opportunities">News &amp; Events</a>}<a href="#contact">Contact</a><a href={"/s/"+code+"/login"} className="site-portal-link">School Login</a></nav></header>
+    <EditSite code={code}/>
     {site.announcement&&<div className="site-announcement">{site.announcement}</div>}
     <section className="site-hero v2-hero" aria-label={"Welcome to "+school.name}>
       <div className="v2-slides" aria-hidden="true">

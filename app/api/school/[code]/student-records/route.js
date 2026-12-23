@@ -2,7 +2,8 @@ import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {kigaliToday} from "../../../../../lib/school-fees.mjs";
 import {notifyFamilies,studentBalances,reminderText,billText} from "../../../../../lib/family-notices.mjs";
 import {saveStudentPhoto,removeStudentPhoto} from "../../../../../lib/student-photos.mjs";
-import {linkParentByPhone,normalPhone,resetParentPassword,usernameOf} from "../../../../../lib/family-logins.mjs";
+import {linkParentByPhone,normalPhone,resetParentPassword,changeParent,unlinkParent,usernameOf} from "../../../../../lib/family-logins.mjs";
+import {SCHOOL_LEVELS} from "../../../../../lib/school-levels.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -12,7 +13,7 @@ const noStore={"Cache-Control":"private, no-store"};
 // (uniform, student card, exam papers...). The owner, principals and office staff can open it.
 // Fee amounts are shown only to the owner and to people with the finance.read right.
 const CATEGORIES=["uniform","card","materials","exam","fees","other"];
-const LEVELS=["all","nursery","primary","secondary","tvet","university"];
+const LEVELS=["all",...SCHOOL_LEVELS];
 const STATUSES=["done","missing","waived"];
 // Kinds of bill the office can add to one student: [id, label, fee category stored in the database].
 const BILL_KINDS=[["tuition","School fees","tuition"],["boarding","Boarding","boarding"],["meals","Meals","meals"],["transport","Transport","transport"],
@@ -33,9 +34,15 @@ async function context(request,code){
   finance=rights.includes("finance.read");record=rights.includes("payments.record");
  }
  const right=p=>owner||rights.includes(p);
+ // Editing or removing a student needs the same right as placing students in classes.
+ let enrol=owner;
+ if(!owner&&manager){
+  const ad=await checked(db.from("school_admissions_permissions").select("permissions").eq("school_id",school.id).eq("auth_user_id",user.id).maybeSingle());
+  enrol=Array.isArray(ad?.permissions)&&ad.permissions.includes("enrollments.manage");
+ }
  const billing={bill:right("invoices.issue"),newFee:right("fees.manage")&&right("invoices.issue"),approve:right("payments.approve")};
  const year=await checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).eq("status","current").maybeSingle());
- return {...base,owner,manager,staff,finance,record,rights,billing,year};
+ return {...base,owner,manager,staff,finance,record,rights,billing,year,enrol};
 }
 const applies=(item,band)=>item.level_band==="all"||item.level_band===band;
 
@@ -88,9 +95,15 @@ export async function GET(request,{params}){
   const sid=school.id;
   const url=new URL(request.url);
   if(url.searchParams.get("parents")==="1")return Response.json(await parentList(ctx),{headers:noStore});
+  if(url.searchParams.get("removed")==="1"){
+   // Students taken off the lists, so a mistake can be put right.
+   if(!ctx.enrol)throw new ApiError(403,"You need the right to manage enrolled students");
+   const gone=await checked(db.from("school_students").select("id,student_code,first_name,last_name,left_reason,left_at").eq("school_id",sid).eq("status","inactive").order("left_at",{ascending:false,nullsFirst:false}).limit(500));
+   return Response.json({removed:gone.map(s=>({id:s.id,code:s.student_code,name:s.first_name+" "+s.last_name,reason:s.left_reason||"",at:s.left_at}))},{headers:noStore});
+  }
   const one=url.searchParams.get("student");
   const studentId=one?validateUuid(one,"student"):null;
-  let studentQ=db.from("school_students").select("id,student_code,first_name,last_name,date_of_birth,status,created_at").eq("school_id",sid);
+  let studentQ=db.from("school_students").select("id,student_code,first_name,last_name,date_of_birth,status,created_at,fees_free,fees_free_reason").eq("school_id",sid);
   studentQ=studentId?studentQ.eq("id",studentId):studentQ.eq("status","active").order("student_code").limit(3000);
   const [students,classes,enrolls,items,marks]=await Promise.all([
    checked(studentQ),
@@ -128,7 +141,7 @@ export async function GET(request,{params}){
    let billed=0,paid=0,balance=0,overdue=0;
    const list=mine.map(x=>{const b=balBy.get(x.id);const bal=b?Number(b.balance_rwf):Number(x.amount_rwf);const late=bal>0&&x.due_on<today;
     billed+=Number(x.amount_rwf);paid+=b?Number(b.paid_rwf):0;balance+=bal;if(late)overdue+=bal;
-    return {id:x.id,number:x.invoice_number,description:x.description||x.category,term:x.term_label,amount:Number(x.amount_rwf),paid:b?Number(b.paid_rwf):0,waived:b?Number(b.waived_rwf):0,balance:bal,pending:pendingBy.get(x.id)||0,dueOn:x.due_on,late};});
+    return {id:x.id,number:x.invoice_number,description:x.description||x.category,term:x.term_label,amount:Number(x.amount_rwf),paid:b?Number(b.paid_rwf):0,waived:b?Number(b.waived_rwf):0,balance:bal,pending:pendingBy.get(x.id)||0,dueOn:x.due_on,late,canEdit:ctx.owner&&(!b||(Number(b.paid_rwf)===0&&Number(b.waived_rwf)===0))&&!pendingBy.get(x.id)};});
    const pending=list.reduce((a,x)=>a+x.pending,0);
    return {billed,paid,balance,overdue,pending,invoices:studentId?list:undefined,bills:list.length};
   };
@@ -137,7 +150,8 @@ export async function GET(request,{params}){
    const mine=items.filter(i=>applies(i,band));
    const checklist=mine.map(i=>{const m=markBy.get(s.id+"|"+i.id);return {itemId:i.id,status:m?.status||"missing",note:m?.note||"",updatedAt:m?.updated_at||null};});
    const done=checklist.filter(c=>c.status!=="missing").length;
-   return {id:s.id,code:s.student_code,name:s.first_name+" "+s.last_name,dateOfBirth:studentId?s.date_of_birth:undefined,status:s.status,
+   return {id:s.id,code:s.student_code,name:s.first_name+" "+s.last_name,first:s.first_name,last:s.last_name,dateOfBirth:studentId?s.date_of_birth:undefined,status:s.status,
+    feesFree:ctx.finance?s.fees_free===true:undefined,feesFreeReason:studentId&&ctx.finance?s.fees_free_reason||"":undefined,
     classId:cls?.id||null,className:cls?[cls.name,cls.section].filter(Boolean).join(" "):"No class this year",levelBand:band,
     checklist:studentId?checklist:undefined,done,total:checklist.length,missing:checklist.filter(c=>c.status==="missing").map(c=>c.itemId),
     fees:feeOf(s.id)};
@@ -172,9 +186,9 @@ export async function GET(request,{params}){
    const ids=invoices.map(x=>x.id);
    const [pays,rcts]=await Promise.all([
     checked(db.from("school_fee_payments").select("id,invoice_id,amount_rwf,method,reference,paid_on,status,source,proposed_by,proposed_at").eq("school_id",sid).in("invoice_id",ids).order("proposed_at",{ascending:false}).limit(300)),
-    checked(db.from("school_fee_receipts").select("payment_id,receipt_number").eq("school_id",sid).eq("status","active").in("invoice_id",ids).limit(300))]);
-   const rn=new Map(rcts.map(r=>[r.payment_id,r.receipt_number])),desc=new Map(invoices.map(x=>[x.id,x.description||x.category]));
-   payments=pays.map(p=>({id:p.id,bill:desc.get(p.invoice_id)||"",amount:Number(p.amount_rwf),method:p.method,reference:p.reference,paidOn:p.paid_on,status:p.status,receipt:rn.get(p.id)||"",mine:p.proposed_by===user.id,canApprove:ctx.billing.approve&&(p.proposed_by!==user.id||(ctx.owner&&p.source==="school_operator"))}));
+    checked(db.from("school_fee_receipts").select("id,payment_id,receipt_number").eq("school_id",sid).eq("status","active").in("invoice_id",ids).limit(300))]);
+   const rn=new Map(rcts.map(r=>[r.payment_id,r])),desc=new Map(invoices.map(x=>[x.id,x.description||x.category]));
+   payments=pays.map(p=>({id:p.id,bill:desc.get(p.invoice_id)||"",amount:Number(p.amount_rwf),method:p.method,reference:p.reference,paidOn:p.paid_on,status:p.status,receipt:rn.get(p.id)?.receipt_number||"",receiptId:rn.get(p.id)?.id||"",canEdit:p.status==="pending"&&p.source==="school_operator"&&ctx.record&&(ctx.owner||p.proposed_by===user.id),canCorrect:p.status==="posted"&&ctx.owner,mine:p.proposed_by===user.id,canApprove:ctx.billing.approve&&(p.proposed_by!==user.id||(ctx.owner&&p.source==="school_operator"))}));
   }
   if(studentId&&(ctx.billing.bill)&&year){
    const clsId=enrolBy.get(studentId)||null;
@@ -194,7 +208,7 @@ export async function GET(request,{params}){
   }
   return Response.json({
    school:{name:school.name},year,can:{finance:ctx.finance,manage:ctx.manager,mark:ctx.manager||ctx.staff,
-    record:ctx.record,bill:ctx.billing.bill,newFee:ctx.billing.newFee,approve:ctx.billing.approve,approveOwn:ctx.owner,remind:ctx.manager||ctx.finance||ctx.record,photo:ctx.manager||ctx.staff,logins:ctx.manager,parents:ctx.manager,message:ctx.manager||ctx.finance||ctx.record},
+    record:ctx.record,bill:ctx.billing.bill,newFee:ctx.billing.newFee,approve:ctx.billing.approve,approveOwn:ctx.owner,remind:ctx.manager||ctx.finance||ctx.record,photo:ctx.manager||ctx.staff,logins:ctx.manager,parents:ctx.manager,edit:ctx.enrol,free:ctx.owner,cancelBills:ctx.owner,message:ctx.manager||ctx.finance||ctx.record},
    items,classes:classes.map(c=>({id:c.id,name:[c.name,c.section].filter(Boolean).join(" "),levelBand:c.level_band})).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),
    students:studentId?undefined:rows,student:studentId?{...rows[0],guardians,phones,login,messages,payments,billable}:undefined,
    options:{categories:CATEGORIES,levels:LEVELS}
@@ -297,6 +311,34 @@ export async function POST(request,{params}){
    const relationship=["parent","legal_guardian"].includes(body.relationship)?body.relationship:"parent";
    const r=await linkParentByPhone(db,user.id,{school,studentId,phone,name:body.name,relationship});
    result={username:r.username,password:r.password,name:r.name,existing:r.existing};
+  }else if(action==="student.edit"){
+   if(!ctx.enrol)throw new ApiError(403,"You need the right to manage enrolled students");
+   const studentId=validateUuid(body.studentId,"student");
+   const first=text(body.first,"First name",1,90),last=text(body.last,"Last name",1,90);
+   const dob=String(body.dateOfBirth||"");if(dob&&!/^\d{4}-\d{2}-\d{2}$/.test(dob))throw new ApiError(400,"Choose the date of birth");
+   result=await checked(db.rpc("school_student_edit",{p_school:sid,p_student:studentId,p_first:first,p_last:last,p_dob:dob||null,p_class:body.classId?validateUuid(body.classId,"class"):null,p_actor:user.id}));
+   // The name shown when the student signs in follows the change.
+   try{
+    const acc=await checked(db.from("school_student_accounts").select("auth_user_id").eq("school_id",sid).eq("student_id",studentId).maybeSingle());
+    if(acc){const {data}=await db.auth.admin.getUserById(acc.auth_user_id);const m=data?.user?.user_metadata||{};if(m.student_login)await db.auth.admin.updateUserById(acc.auth_user_id,{user_metadata:{...m,display_name:first+" "+last}});}
+   }catch{}
+  }else if(action==="student.remove"){
+   if(!ctx.enrol)throw new ApiError(403,"You need the right to manage enrolled students");
+   result=await checked(db.rpc("school_student_remove",{p_school:sid,p_student:validateUuid(body.studentId,"student"),p_reason:text(body.reason,"The reason",8,400),p_cancel_bills:ctx.owner&&body.cancelBills===true,p_actor:user.id}));
+  }else if(action==="student.restore"){
+   if(!ctx.enrol)throw new ApiError(403,"You need the right to manage enrolled students");
+   result=await checked(db.rpc("school_student_restore",{p_school:sid,p_student:validateUuid(body.studentId,"student"),p_actor:user.id}));
+  }else if(action==="student.free"){
+   if(!ctx.owner)throw new ApiError(403,"Only the school owner can let a student study free");
+   const free=body.free===true;
+   result=await checked(db.rpc("school_student_set_free",{p_school:sid,p_student:validateUuid(body.studentId,"student"),p_free:free,p_reason:free?text(body.reason,"The reason",8,400):null,p_clear:free&&body.clear===true,p_actor:user.id}));
+  }else if(action==="parent.edit"){
+   if(!ctx.manager)throw new ApiError(403,"Only the school owner or a principal can edit a parent");
+   const phone=body.phone?normalPhone(body.phone):"";if(body.phone&&!phone)throw new ApiError(400,"Enter the parent's phone number like 0788123456");
+   result=await changeParent(db,{school,userId:validateUuid(body.userId,"parent"),name:text(body.name,"The parent's name",2,60),phone});
+  }else if(action==="parent.unlink"){
+   if(!ctx.manager)throw new ApiError(403,"Only the school owner or a principal can remove a parent");
+   result=await unlinkParent(db,{school,userId:validateUuid(body.userId,"parent"),studentId:validateUuid(body.studentId,"student")});
   }else if(action==="parent.reset"){
    if(!ctx.manager)throw new ApiError(403,"Only the school owner or a principal can reset a parent's password");
    result=await resetParentPassword(db,{school,studentId:validateUuid(body.studentId,"student"),userId:validateUuid(body.userId,"parent")});

@@ -1,3 +1,4 @@
+import {SCHOOL_LEVELS} from "../../../../lib/school-levels.mjs";
 import {schoolContext,schoolText,schoolStep} from "../../../../lib/school-server.js";
 import {checked,ApiError,audit,jsonError} from "../../../../lib/platform-server.js";
 export const runtime="nodejs";
@@ -47,11 +48,11 @@ export async function POST(request,{params}){
     if(action==="saveLevels"){
       // Owner changes only the levels the school offers (nursery to university) from School Settings.
       const levels=body.educationLevels;
-      const allowed=["nursery","primary","secondary","tvet","university"];
-      if(!Array.isArray(levels)||!levels.length||levels.length>5||levels.some(l=>!allowed.includes(l)))
+      const allowed=[...SCHOOL_LEVELS];
+      if(!Array.isArray(levels)||!levels.length||levels.length>SCHOOL_LEVELS.length||levels.some(l=>!allowed.includes(l)))
         throw new ApiError(400,"Choose at least one education level");
       const uniq=allowed.filter(l=>levels.includes(l));
-      const upd=await checked(db.from("school_onboarding").update({education_levels:uniq,school_type:uniq.length===1?uniq[0]:"mixed",
+      const upd=await checked(db.from("school_onboarding").update({education_levels:uniq,school_type:uniq.length===1&&uniq[0]!=="private"?uniq[0]:"mixed",
         updated_by:user.id,updated_at:new Date().toISOString()}).eq("school_id",school.id).select("school_id"));
       if(!upd.length)throw new ApiError(409,"Finish the first school setup step before changing levels");
       await audit(db,{id:user.id},"school.levels_updated",school.id,{levels:uniq});
@@ -59,8 +60,8 @@ export async function POST(request,{params}){
     }
     if(action==="saveProfile"){
       const levels=body.educationLevels;
-      const allowed=["nursery","primary","secondary","tvet","university"];
-      if(!Array.isArray(levels)||levels.length>5||levels.some(l=>!allowed.includes(l)))
+      const allowed=[...SCHOOL_LEVELS];
+      if(!Array.isArray(levels)||levels.length>SCHOOL_LEVELS.length||levels.some(l=>!allowed.includes(l)))
         throw new ApiError(400,"Invalid education levels");
       const schoolType=String(body.schoolType||"");
       if(![...allowed,"mixed"].includes(schoolType))throw new ApiError(400,"Invalid school type");
@@ -189,7 +190,7 @@ export async function POST(request,{params}){
       // The education levels the school itself selected during onboarding are
       // published as a snapshot of known levels; nothing is invented.
       const setup=await checked(db.from("school_onboarding").select("education_levels").eq("school_id",school.id).maybeSingle());
-      const knownLevels=["nursery","primary","secondary","tvet","university"];
+      const knownLevels=[...SCHOOL_LEVELS];
       const offered=Array.isArray(setup?.education_levels)?setup.education_levels.map(l=>String(l).toLowerCase()):[];
       const educationLevels=knownLevels.filter(l=>offered.includes(l));
       await checked(db.from("platform_school_sites").upsert({

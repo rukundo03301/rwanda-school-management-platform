@@ -144,6 +144,37 @@ export async function POST(request,{params}){
    await checked(db.from("school_stock_movements").insert({school_id:sid,item_id:itemId,change,
      note:optional(body.note,"Note",300),created_by:user.id}));
    result={quantity:next};
+  }else if(action==="stock.edit"){
+   managerOnly();
+   const itemId=validateUuid(body.itemId,"stock item"),name=text(body.name,"Item name",2,120);
+   const same=await checked(db.from("school_stock_items").select("id").eq("school_id",sid).eq("name",name).neq("id",itemId).limit(1));
+   if(same.length)throw new ApiError(409,"This stock item already exists");
+   const updated=await checked(db.from("school_stock_items").update({name,category:pick(body.category,STOCK,"stock category"),unit:text(body.unit,"Unit",1,20),
+     reorder_level:amount(body.reorderLevel??0,"Reorder level",1000000),updated_at:now}).eq("school_id",sid).eq("id",itemId).eq("active",true).select("id"));
+   if(!updated.length)throw new ApiError(404,"Stock item not found");
+   result={updated:true};
+  }else if(action==="stock.remove"||action==="asset.remove"){
+   // Taken off the list; its history is kept.
+   managerOnly();
+   const stock=action==="stock.remove";
+   const updated=await checked(db.from(stock?"school_stock_items":"school_assets").update({active:false,updated_at:now})
+     .eq("school_id",sid).eq("id",validateUuid(stock?body.itemId:body.assetId,"item")).eq("active",true).select("id"));
+   if(!updated.length)throw new ApiError(404,"Item not found");
+   result={removed:true};
+  }else if(action==="asset.edit"){
+   managerOnly();
+   const updated=await checked(db.from("school_assets").update({name:text(body.name,"Asset name",2,120),location:optional(body.location,"Location",120),
+     value_rwf:body.valueRwf===""||body.valueRwf==null?null:Math.round(amount(body.valueRwf,"Value in RWF",100000000000)),updated_at:now})
+     .eq("school_id",sid).eq("id",validateUuid(body.assetId,"asset")).eq("active",true).select("id"));
+   if(!updated.length)throw new ApiError(404,"Asset not found");
+   result={updated:true};
+  }else if(action==="board.member.edit"){
+   managerOnly();
+   const updated=await checked(db.from("school_board_members").update({full_name:text(body.fullName,"Full name",3,120),position:text(body.position,"Position",2,80),
+     phone:optional(body.phone,"Phone",30),term_start:day(body.termStart,"Term start",false),term_end:day(body.termEnd,"Term end",false)})
+     .eq("school_id",sid).eq("id",validateUuid(body.memberId,"board member")).eq("active",true).select("id"));
+   if(!updated.length)throw new ApiError(404,"Board member not found");
+   result={updated:true};
   }else if(action==="asset.add"){
    managerOnly();
    const category=pick(body.category,ASSET,"asset category");

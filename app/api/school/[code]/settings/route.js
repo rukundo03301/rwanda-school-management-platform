@@ -27,7 +27,7 @@ export async function GET(request,{params}){
   ]);
   const current=years.find(y=>y.status==="current")||null;
   const enrol=current?await checked(db.from("school_student_enrollments").select("class_id").eq("school_id",school.id).eq("academic_year_id",current.id).eq("status","active").limit(5000)):[];
-  const fees=current?await checked(db.from("school_fee_catalog").select("id,class_id,term_label,category,label,amount_rwf,due_on,status").eq("school_id",school.id).eq("academic_year_id",current.id).order("created_at",{ascending:false}).limit(400)):[];
+  const fees=current?await checked(db.from("school_fee_catalog").select("id,class_id,term_label,category,label,amount_rwf,due_on,status,auto_bill").eq("school_id",school.id).eq("academic_year_id",current.id).order("created_at",{ascending:false}).limit(400)):[];
   const ids=[...new Set(members.map(m=>m.auth_user_id))];
   const people2=await Promise.all(ids.map(async id=>{
    const {data}=await db.auth.admin.getUserById(id);const u=data?.user;const m=u?.user_metadata||{};
