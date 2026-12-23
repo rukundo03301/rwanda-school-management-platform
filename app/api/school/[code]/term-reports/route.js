@@ -8,7 +8,7 @@ import {cleanDesign,designProblems} from "../../../../../lib/report-design.mjs";
 import {cleanClassTemplate,compactTemplate,resolveTemplate,classDesign,syncModules} from "../../../../../lib/report-class-template.mjs";
 import {getStaffSignature,signTermReport,clearSignature,withSignatures} from "../../../../../lib/signatures.mjs";
 import {sendMail,mailReady} from "../../../../../lib/school-mail.mjs";
-import {parentEmails,reportEmail} from "../../../../../lib/report-email.mjs";
+import {familyEmails,validReportEmail,reportEmail} from "../../../../../lib/report-email.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store"};
@@ -109,12 +109,12 @@ export async function GET(request,{params}){
    const sm=new Map(students.map(s=>[s.id,nameOf(s)])),studentCodes=new Map(students.map(s=>[s.id,s.student_code])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
    const photos=await studentPhotoUrls(db,school.id,sids);
    out.queue=(await attachPositions(db,school.id,await attachYearTerms(db,school.id,await withSignatures(db,queue)),design)).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null,yearTerms:q.year_terms||[],design:classDesign(design,templates[q.class_id])}));
-   // Published reports: the parents' email addresses, so they can be emailed the report.
+   // Published reports: the parents' and students' email addresses, so they can be emailed the report.
    if(owner||perms.includes("reports.publish")){
     out.mailReady=mailReady();
     const pub=[...new Set(out.queue.filter(q=>q.status==="published").map(q=>q.student_id))];
-    const pe=await parentEmails(db,school.id,pub).catch(()=>new Map());
-    out.queue=out.queue.map(q=>q.status==="published"?{...q,parentEmails:(pe.get(q.student_id)||[]).map(x=>x.email)}:q);
+    const pe=await familyEmails(db,school.id,pub).catch(()=>new Map());
+    out.queue=out.queue.map(q=>q.status==="published"?{...q,familyEmails:(pe.get(q.student_id)||[]).map(x=>x.email)}:q);
    }
   }
   // Conduct marks (discipline office): every class of the year, one class at a time.
@@ -352,10 +352,13 @@ export async function POST(request,{params}){
    if(action==="return"||action==="withdraw")
     await clearSignature(db,school,reportId,"headteacher");
   }else if(body.action==="email"){
-   // Email published report cards to the parents (marks, summary and a link to the full report).
-   if(!ctx.owner&&!ctx.perms.includes("reports.publish"))throw new ApiError(403,"Only people who can publish reports can email them to parents.");
+   // Email published report cards to the parents and students, or one report to an address the school types (marks, summary and a link to the full report).
+   if(!ctx.owner&&!ctx.perms.includes("reports.publish"))throw new ApiError(403,"Only people who can publish reports can email them.");
    const ids=[...new Set(Array.isArray(body.reportIds)?body.reportIds:[])].slice(0,100).map(id=>validateUuid(id,"report"));
    if(!ids.length)throw new ApiError(400,"Choose the reports to email");
+   const typed=body.to?validReportEmail(body.to):"";
+   if(body.to&&!typed)throw new ApiError(400,"Check the email address");
+   if(typed&&ids.length!==1)throw new ApiError(400,"Send one report at a time to a typed address");
    if(!mailReady())throw new ApiError(503,"Email is not switched on for the school yet. Use \"Open in my email app\" on each report instead.");
    const hourAgo=new Date(Date.now()-3600e3).toISOString();
    const {count}=await db.from("school_report_audit").select("id",{count:"exact",head:true}).eq("school_id",school.id).eq("event","term_report.emailed").gte("created_at",hourAgo);
@@ -368,7 +371,7 @@ export async function POST(request,{params}){
     sids.length?checked(db.from("school_students").select("id,first_name,last_name").eq("school_id",school.id).in("id",sids)):[],
     checked(db.from("school_classes").select("id,name,section").eq("school_id",school.id).in("id",[...new Set(pub.map(r=>r.class_id))])),
     checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).in("id",[...new Set(pub.map(r=>r.academic_year_id))])),
-    parentEmails(db,school.id,sids)]);
+    typed?new Map(sids.map(id=>[id,[{email:typed,name:"",other:true}]])):familyEmails(db,school.id,sids)]);
    const sn=new Map(studs.map(s=>[s.id,nameOf(s)])),cn=new Map(cls.map(c=>[c.id,c.name+(c.section?" "+c.section:"")])),yn=new Map(yrs.map(y=>[y.id,y.name]));
    const url=(process.env.NEXT_PUBLIC_SITE_URL||new URL(request.url).origin).replace(/\/$/,"")+"/s/"+school.school_code+"/report-card";
    let sent=0;const noEmail=[],failed=[],audit=[];
@@ -378,7 +381,7 @@ export async function POST(request,{params}){
     let ok=0;
     for(const p of to){
      try{await sendMail({to:p.email,fromName:school.name,...reportEmail({school:school.name,student,className:cn.get(r.class_id)||"",term:r.term_number,yearName:yn.get(r.academic_year_id)||"",
-      template:r.template,content:r.content||{},teacherComment:r.teacher_comment||"",headComment:r.headteacher_comment||"",url,parentName:p.name})});ok++;sent++;}
+      template:r.template,content:r.content||{},teacherComment:r.teacher_comment||"",headComment:r.headteacher_comment||"",url,parentName:p.name,to:p.other?"other":p.student?"student":"parent"})});ok++;sent++;}
      catch(e){failed.push(student+" ("+p.email+"): "+e.message);}
     }
     if(ok)audit.push({school_id:school.id,actor_id:user.id,event:"term_report.emailed",resource_id:r.id,metadata:{to:ok}});

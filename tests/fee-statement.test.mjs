@@ -59,7 +59,7 @@ test("there is one payslip page per person",()=>{
 });
 test("the Excel pay sheet adds up",()=>{
  const [sh]=paySheets("St Francis",run,{});const tot=sh.rows[sh.rows.length-1];
- assert.equal(monthLabel("2026-11"),"November 2026");assert.deepEqual(tot.slice(3,7),[320000,20000,10000,330000]);
+ assert.equal(monthLabel("2026-11"),"November 2026");assert.deepEqual(tot.slice(4,10),[320000,20000,0,0,10000,330000]);
 });
 test("a long school name is shown in full by using a smaller font",()=>{
  const s=latin1(statementPdf({...sample,school:{...sample.school,name:"St Francis Good Shepherd B TSS"}},{bytes:new Uint8Array([255,216,255,217]),width:1,height:1}));

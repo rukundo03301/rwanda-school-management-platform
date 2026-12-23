@@ -5,6 +5,7 @@ import {browserSupabase} from "../../../../lib/client.js";
 import {SCHOOL_ADMIN_ACTIONS} from "../../../../lib/school-admin-permissions.mjs";
 import {ADMISSIONS_ACTIONS} from "../../../../lib/school-admissions-permissions.mjs";
 import {BASE_ROLES,POSITION_CATALOG,REPORT_WORKFLOW,FINANCE_SWITCHES,COMMS_SWITCHES,roleLabel} from "../../../../lib/school-custom-roles.mjs";
+import {listedTwice,nameKey} from "../../../../lib/same-name.mjs";
 const LEVEL_NAME={nursery:"Nursery",primary:"Primary",secondary:"Secondary",tvet:"TSS",university:"University"};
 
 const SECTIONS=[
@@ -153,6 +154,7 @@ export default function SchoolAdmin({code}){
  const [modal,setModal]=useState(null);
  const [form,setForm]=useState({});
  const [message,setMessage]=useState("");
+ const [onlyName,setOnlyName]=useState("");
  const [error,setError]=useState("");
 
  useEffect(()=>{
@@ -221,7 +223,7 @@ export default function SchoolAdmin({code}){
    try{
      const response=await call(body);
      setModal(null);setForm({});
-     setMessage(body.action==="role.suggested"?"Suggested roles added. Open any role to change it.":body.action==="role.save"?"Role saved. Everyone holding it has the updated access.":body.action==="member.customRole"||body.action==="member.position"?"Position saved and access applied.":body.action==="member.invite"?
+     setMessage(body.action==="role.suggested"?"Suggested roles added. Open any role to change it.":body.action==="role.save"?"Role saved. Everyone holding it has the updated access.":body.action==="member.remove"?"Removed from the school."+(response.result?.classes?" "+response.result.classes+" of their classes or subjects now need a teacher.":"")+(response.result?.signInBlocked===false?" Their sign-in could not be blocked, but they can no longer open this school.":""):body.action==="member.customRole"||body.action==="member.position"?"Position saved and access applied.":body.action==="member.invite"?
        "Invitation saved. "+(response.result?.mailStatus==="provider_accepted"?
         "The email provider accepted the invitation.":"The recipient can use their school login link; email delivery was not confirmed."):
        "School record updated successfully.");
@@ -254,6 +256,8 @@ export default function SchoolAdmin({code}){
  const currentYear=data.years.find(y=>y.status==="current");
  const adminCount=data.team.filter(x=>x.role==="school_admin"&&x.active).length;
  const teacherCount=data.team.filter(x=>x.role==="teacher"&&x.active).length;
+ const twice=listedTwice(data.team),twiceKeys=new Set(twice.map(t=>t.key));
+ const rolesOf=m=>data.team.filter(x=>x.auth_user_id===m.auth_user_id&&x.active).map(x=>x.role);
  const peopleRead=allowed("people.read"),academicRead=allowed("academics.read");
 
  return <div className="school-admin-shell" style={{"--school-color":school.primaryColor||"#204a78"}}>
@@ -373,12 +377,15 @@ export default function SchoolAdmin({code}){
          </div>
          {data.customRolesReady!==false&&!(data.customRoles||[]).length&&<p className="muted">No custom roles yet. Use "Add suggested roles" for common school jobs or create your own.</p>}
        </section>
-       <section className="panel"><div className="table-wrap"><table className="team-table">
+       {twice.length>0&&<div className="notice info" role="status"><strong>Listed more than once:</strong> {twice.map(t=>
+         <button key={t.key} type="button" className={"button small"+(onlyName===t.key?"":" secondary")} style={{margin:"4px 0 4px 8px"}} aria-pressed={onlyName===t.key} onClick={()=>setOnlyName(onlyName===t.key?"":t.key)}>{t.name} ({t.count})</button>)}
+         <div className="micro">Press a name to see the copies side by side, then press Remove on the one you do not need. Keep the one the person signs in with.</div></div>}
+       <section className="panel">{onlyName&&<p><button type="button" className="button small secondary" onClick={()=>setOnlyName("")}>Show everyone</button></p>}<div className="table-wrap"><table className="team-table">
          <thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Access</th><th>Actions</th></tr></thead>
-         <tbody>{data.team.map(m=><tr key={m.auth_user_id+"#"+m.role} className="clickable" tabIndex={0}
+         <tbody>{data.team.filter(m=>!onlyName||nameKey(m.name)===onlyName).map(m=><tr key={m.auth_user_id+"#"+m.role} className="clickable" tabIndex={0}
            onClick={e=>{if(e.target.closest("button"))return;open("person",{member:m,customRoleId:m.customRoleId||""});}}
            onKeyDown={e=>{if(e.key==="Enter")open("person",{member:m,customRoleId:m.customRoleId||""});}}>
-           <td><strong>{m.name||m.email||"School member"}</strong><div className="micro">{m.name?m.email:m.auth_user_id.slice(0,8)+"…"}</div></td>
+           <td><strong>{m.name||m.email||"School member"}</strong><div className="micro">{m.name?m.email:m.auth_user_id.slice(0,8)+"…"}</div>{twiceKeys.has(nameKey(m.name))&&m.active&&<div className="micro">Last sign-in: {m.lastSignIn?new Date(m.lastSignIn).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"Africa/Kigali"}):"never"}</div>}</td>
            <td>{m.customRole?<><strong>{m.customRole}</strong><div className="micro">{roleLabel(m.role)}</div></>:roleLabel(m.role)}{m.platformSupport&&<div className="micro">Platform support</div>}</td>
            <td><span className="school-admin-state">{m.active?"Active":"Off"}</span></td>
            <td>{m.role==="school_owner"?"School ownership":(()=>{const a=m.access||{},n=(m.role==="school_admin"?(m.permissions||[]).length:0)+["admissions","finance","comms","reports"].reduce((t,k)=>t+(a[k]||[]).length,0);return m.role==="teacher"&&!n?"Their classes":n+(n===1?" permission":" permissions");})()}</td>
@@ -387,7 +394,7 @@ export default function SchoolAdmin({code}){
              {owner&&m.role!=="school_owner"&&m.active&&m.auth_user_id!==actor.id&&<button className="button small secondary" onClick={()=>open("permissions",accessForm(data.team,m))}>Edit access</button>}
              {allowed("people.manage")&&!owner&&m.role==="school_admin"?null:
                allowed("people.manage")&&m.active&&m.role!=="school_owner"&&m.auth_user_id!==actor.id?
-               <button className="button small secondary" onClick={()=>open("revoke",{member:m,reason:""})}>Revoke</button>:null}
+               <button className="button small secondary" onClick={()=>open("revoke",{member:m,reason:"",what:rolesOf(m).includes("school_owner")?m.role:"all"})}>Remove</button>:null}
            </div></td>
          </tr>)}</tbody>
        </table>{!data.team.length&&<Empty name="No school team yet" hint="Invite the school's verified administrators, teachers and staff."/>}</div></section>
@@ -428,7 +435,7 @@ export default function SchoolAdmin({code}){
      </section>}
      <p className="school-admin-footer">School-specific management · No SaaS subscription or private platform billing data.</p>
    </main>
-   {modal&&<Dialog title={({roleMembers:form.roleName||"Role",login:"Generate a login",add:"Add a staff member",issued:"Sign-in details",invite:"Invite school colleague",role:form.id?"Edit role":"New school role",person:form.member?.name||form.member?.email||"School member",permissions:"Edit access",revoke:"Revoke school access",
+   {modal&&<Dialog title={({roleMembers:form.roleName||"Role",login:"Generate a login",add:"Add a staff member",issued:"Sign-in details",invite:"Invite school colleague",role:form.id?"Edit role":"New school role",person:form.member?.name||form.member?.email||"School member",permissions:"Edit access",revoke:"Remove from the school",
      year:"Create academic year",class:"Create class",subject:"Create subject",assignment:"Assign subject to class"})[modal]} close={()=>{setModal(null);setError("");}}>
      {error&&<div className="notice error" role="alert">{error}</div>}
      {modal==="roleMembers"&&(()=>{
@@ -579,13 +586,16 @@ export default function SchoolAdmin({code}){
            <button type="button" className="button" disabled={busy} onClick={()=>loginAct({action:"member.setAccess",userId:form.member.auth_user_id,on:true})}>Turn on access</button>}
        </div>
      </div>}
-     {modal==="revoke"&&<form onSubmit={e=>{e.preventDefault();act({action:"member.revoke",
-       userId:form.member.auth_user_id,role:form.member.role,reason:form.reason});}}>
-       <p>Revoke this person's <strong>{form.member.role.replaceAll("_"," ")}</strong> access to <strong>{school.name}</strong>?</p>
-       <p className="muted">They will be denied by the school's protected APIs on their next request; this will not delete their account in any other school.</p>
-       <Field label="Required reason"><textarea className="input" required minLength={8} maxLength={500}
+     {modal==="revoke"&&<form onSubmit={e=>{e.preventDefault();act(form.what==="all"?{action:"member.remove",userId:form.member.auth_user_id,reason:form.reason}:
+       {action:"member.revoke",userId:form.member.auth_user_id,role:form.what,reason:form.reason});}}>
+       <p>Remove <strong>{form.member.name||form.member.email||"this person"}</strong> <span className="muted">({form.member.email||roleLabel(form.member.role)})</span> from <strong>{school.name}</strong>?</p>
+       {rolesOf(form.member).length>1&&!rolesOf(form.member).includes("school_owner")&&<Field label="What to remove"><select className="input" value={form.what} onChange={e=>setForm({...form,what:e.target.value})}>
+         <option value="all">The person, with all their roles</option>
+         {rolesOf(form.member).map(r=><option key={r} value={r}>Only their {roleLabel(r)} role</option>)}</select></Field>}
+       <p className="muted">{form.what==="all"?"They leave the staff list, can no longer sign in here, and their classes become free for another teacher. Marks and records they made stay. To bring them back, open the person and turn access on.":"They keep their other role and can still sign in."}</p>
+       <Field label="Why? (for example: listed twice)"><textarea className="input" required minLength={8} maxLength={500}
          value={form.reason||""} onChange={e=>setForm({...form,reason:e.target.value})}/></Field>
-       <button className="button danger" type="submit" disabled={busy}>Revoke access</button>
+       <button className="button danger" type="submit" disabled={busy}>{busy?"Removing…":"Yes, remove"}</button>
      </form>}
      {modal==="year"&&<form onSubmit={e=>{e.preventDefault();act({action:"academic.year",name:form.name,
        startsOn:form.startsOn,endsOn:form.endsOn});}}>

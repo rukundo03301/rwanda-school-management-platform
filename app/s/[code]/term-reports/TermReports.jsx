@@ -97,7 +97,7 @@ export default function TermReports({code}){
  const qs=useSearchParams().toString(),deep=useRef(null),seen=useRef(null);
  if(seen.current!==qs){seen.current=qs;deep.current=Object.fromEntries(new URLSearchParams(qs));}
  const [tab,setTab]=useState(""),[classId,setClassId]=useState(deep.current.class||""),[term,setTerm]=useState(()=>[1,2,3].includes(Number(deep.current.term))?Number(deep.current.term):1),[open,setOpen]=useState(null);
- const [content,setContent]=useState(null),[comment,setComment]=useState(""),[filter,setFilter]=useState("submitted"),[stepText,setStepText]=useState({});
+ const [content,setContent]=useState(null),[comment,setComment]=useState(""),[filter,setFilter]=useState("submitted"),[stepText,setStepText]=useState({}),[typed,setTyped]=useState({});
  const [sigOpen,setSigOpen]=useState(()=>deep.current.sig==="1");
  // My saved signature, shown in report previews where it will be applied.
  const [mySig,setMySig]=useState(null),[sigVersion,setSigVersion]=useState(0);
@@ -150,20 +150,21 @@ export default function TermReports({code}){
  const editable=r=>!r||r.status==="draft"||r.status==="returned";
  const queue=(data.queue||[]).filter(q=>filter==="all"||q.status===filter);
  const reportUrl=()=>window.location.origin+"/s/"+(data.school?.code||"")+"/report-card";
- const mailtoFor=q=>"mailto:"+q.parentEmails.map(encodeURIComponent).join(",")+"?subject="+encodeURIComponent(q.student+": Term "+q.term_number+" report card · "+(data.school?.name||""))+
+ const mailtoFor=(q,to=q.familyEmails)=>"mailto:"+to.map(encodeURIComponent).join(",")+"?subject="+encodeURIComponent(q.student+": Term "+q.term_number+" report card · "+(data.school?.name||""))+
   "&body="+encodeURIComponent(reportMailText({school:data.school?.name||"",student:q.student,className:q.className,term:q.term_number,yearName:data.year?.name||"",template:q.template,content:q.content||{},
    teacherComment:q.teacher_comment||"",headComment:q.headteacher_comment||"",url:reportUrl()}).slice(0,1800));
- async function emailReports(list){
+ async function emailReports(list,to){
   if(!list.length)return;setBusy(true);setNote("");
-  try{const r=(await call({action:"email",reportIds:list.map(q=>q.id)})).result||{};
-   setNote(r.sent+(r.sent===1?" email sent":" emails sent")+" for "+r.reports+(r.reports===1?" report.":" reports.")+(r.noEmail?.length?" No parent email: "+r.noEmail.slice(0,5).join(", ")+".":"")+(r.failed?.length?" Not sent: "+r.failed.slice(0,3).join("; "):""));}
+  try{const r=(await call({action:"email",reportIds:list.map(q=>q.id),...(to?{to}:{})})).result||{};
+   setNote(r.sent+(r.sent===1?" email sent":" emails sent")+" for "+r.reports+(r.reports===1?" report.":" reports.")+(r.noEmail?.length?" No email on file: "+r.noEmail.slice(0,5).join(", ")+".":"")+(r.failed?.length?" Not sent: "+r.failed.slice(0,3).join("; "):""));}
   catch(e){setNote(e.message);}finally{setBusy(false);}
  }
  const can=p=>data.me.perms.includes(p);
  const tabs=[data.me.teacher&&["write","Write reports"],data.me.conduct&&["conduct","Conduct marks"],data.me.perms.length&&["queue",data.me.perms.some(p=>p!=="reports.conduct")?"Review, approve and publish":"All submitted reports"],data.me.canDesign&&["design","Report design"],data.me.owner&&["roles","Who can do what"]].filter(Boolean);
  return <main className="rem-resources">
   <header><h1>Term Reports</h1><p>Teachers draft reports for their classes. The report template follows each class's education level. The people the school owner chooses review, approve and publish them to families.</p></header>
-  <div className="rem-resource-toolbar">{tabs.map(([k,l])=><button key={k} type="button" className={"button"+(tab===k?"":" secondary")} onClick={()=>{setTab(k);setNote("");}}>{l}</button>)}</div>
+  <div className="rem-resource-toolbar">{tabs.map(([k,l])=><button key={k} type="button" className={"button"+(tab===k&&!(k==="queue"&&filter==="published")?"":" secondary")} onClick={()=>{if(tab==="write"&&k!=="write"&&!leaveGrid())return;setTab(k);if(k==="queue"&&filter==="published")setFilter("submitted");setNote("");}}>{l}</button>)}
+   {data.me.perms.length>0&&<button type="button" className={"button"+(tab==="queue"&&filter==="published"?"":" secondary")} onClick={()=>{if(tab==="write"&&!leaveGrid())return;setTab("queue");setFilter("published");setPicked([]);setNote("");}}>Published reports ({(data.queue||[]).filter(q=>q.status==="published").length})</button>}</div>
   {(data.me.teacher||data.me.perms.includes("reports.approve"))&&<div className={"sig-panel"+(data.me.hasSignature?"":" missing")}>
    <div><strong>My e-signature</strong><small>{data.me.hasSignature?"Saved. It is applied when you "+(data.me.teacher?"submit":"approve")+" a report.":"Not set up yet. You need it to "+(data.me.teacher?"submit":"approve")+" reports."}</small></div>
    <button type="button" className={"button small"+(data.me.hasSignature?" secondary":"")} onClick={()=>setSigOpen(true)}>{data.me.hasSignature?"View or change":"Set up my e-signature"}</button>
@@ -252,7 +253,7 @@ export default function TermReports({code}){
   {tab==="queue"&&<section>
    <div className="rem-resource-toolbar" role="group" aria-label="Show reports">
     {["submitted","reviewed","approved","returned","published","all"].map(s=><button key={s} type="button" aria-pressed={filter===s} className={"button small"+(filter===s?"":" secondary")} onClick={()=>{setFilter(s);setPicked([]);}}>{s==="all"?"All":STATUS[s]} ({(data.queue||[]).filter(q=>s==="all"||q.status===s).length})</button>)}</div>
-   {filter==="published"&&queue.length>0&&<p className="muted">Published reports stay here as the school's copy. Open one to print, save as PDF or email it to the parents.</p>}
+   {filter==="published"&&queue.length>0&&<p className="muted">Published reports stay here as the school's copy. Open one to print, save as PDF or email it to the parents and the student.</p>}
    {!queue.length&&<p className="ds-empty">No reports in this list.</p>}
    {queue.length>1&&(()=>{const sel=queue.filter(q=>picked.includes(q.id));const run=async(step,ok,label)=>{
      if(step==="approve"&&!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then approve.");return;}
@@ -265,7 +266,7 @@ export default function TermReports({code}){
      {can("reports.review")&&<button type="button" className="button small secondary" disabled={busy||!sel.length} onClick={()=>run("review",q=>q.status==="submitted","reviewed")}>Mark selected reviewed</button>}
      {can("reports.approve")&&<button type="button" className="button small" disabled={busy||!sel.length} onClick={()=>run("approve",q=>["submitted","reviewed"].includes(q.status),"signed and approved")}>Sign and approve selected</button>}
      {can("reports.publish")&&<button type="button" className="button small secondary" disabled={busy||!sel.length} onClick={()=>run("publish",q=>q.status==="approved","published to families")}>Publish selected</button>}
-     {can("reports.publish")&&data.mailReady&&<button type="button" className="button small secondary" disabled={busy||!sel.some(q=>q.status==="published")} onClick={()=>emailReports(sel.filter(q=>q.status==="published"))}>Email selected to parents</button>}
+     {can("reports.publish")&&data.mailReady&&<button type="button" className="button small secondary" disabled={busy||!sel.some(q=>q.status==="published")} onClick={()=>emailReports(sel.filter(q=>q.status==="published"))}>Email selected to families</button>}
      <small>Open each report below to read it before you sign.</small></div>;})()}
    {queue.map(q=><details key={q.id} id={"rep-"+q.id} open={q.id===deep.current.report||undefined} ref={el=>{if(el&&q.id===deep.current.report&&!deep.current.scrolled){deep.current.scrolled=true;setTimeout(()=>el.scrollIntoView({behavior:"smooth",block:"start"}),100);}}} className="rem-resource-card" style={{marginBottom:10,scrollMarginTop:80,...(q.id===deep.current.report?{outline:"3px solid #f5b400"}:{})}}>
     <summary><input type="checkbox" aria-label={"Select report for "+q.student} checked={picked.includes(q.id)} onClick={e=>e.stopPropagation()} onChange={e=>setPicked(e.target.checked?[...picked,q.id]:picked.filter(x=>x!==q.id))}/> <strong>{q.student}</strong> · {q.className} · Term {q.term_number} · {LEVEL[q.template]} · {STATUS[q.status]}</summary>
@@ -280,10 +281,13 @@ export default function TermReports({code}){
      {["submitted","reviewed"].includes(q.status)&&can("reports.approve")&&<button type="button" className="button" disabled={busy} onClick={()=>{if(!data.me.hasSignature){setSigOpen(true);setNote("Add your e-signature first, then approve.");return;}act({action:"advance",reportId:q.id,step:"approve",comment:stepText[q.id]||""},"Report signed and approved. The comment is printed as the headteacher comment.");}}>Sign and approve</button>}
      {q.status==="approved"&&can("reports.publish")&&<button type="button" className="button" disabled={busy} onClick={()=>act({action:"advance",reportId:q.id,step:"publish"},"Report published. The family can now read it.")}>Publish to family</button>}
      {["submitted","reviewed","approved"].includes(q.status)&&(can("reports.review")||can("reports.approve"))&&<button type="button" className="button secondary" disabled={busy} onClick={()=>act({action:"advance",reportId:q.id,step:"return",comment:stepText[q.id]||""},"Report returned to the teacher.")}>Return to teacher</button>}
-     {q.status==="published"&&can("reports.publish")&&(q.parentEmails?.length?(data.mailReady
-      ?<button type="button" className="button" disabled={busy} onClick={()=>emailReports([q])}>Email to parents ({q.parentEmails.length})</button>
-      :<a className="button" href={mailtoFor(q)}>Email to parents (open in my email app)</a>)
-      :<small className="muted">No parent email on file. Add one on the student's admission form or parent login.</small>)}
+     {q.status==="published"&&can("reports.publish")&&(q.familyEmails?.length?(data.mailReady
+      ?<button type="button" className="button" disabled={busy} onClick={()=>emailReports([q])}title={q.familyEmails.join(", ")}>Email to parents and student ({q.familyEmails.length})</button>
+      :<a className="button" href={mailtoFor(q)}>Email to parents and student (open in my email app)</a>)
+      :<small className="muted">No parent or student email on file. Type one below, or add it on the student's admission form.</small>)}
+     {q.status==="published"&&can("reports.publish")&&<form style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}} onSubmit={async e=>{e.preventDefault();const to=(typed[q.id]||"").trim();if(!to)return;if(data.mailReady){await emailReports([q],to);setTyped(t=>({...t,[q.id]:""}));}else window.location.href=mailtoFor(q,[to]);}}>
+      <input type="email" required maxLength={254} className="input" style={{maxWidth:260}} aria-label={"Send the report of "+q.student+" to an email"} placeholder="Student or parent email" value={typed[q.id]||""} onChange={e=>setTyped({...typed,[q.id]:e.target.value})}/>
+      <button className="button small secondary" disabled={busy}>Send to this email</button></form>}
      {q.status==="published"&&can("reports.publish")&&<button type="button" className="button secondary" disabled={busy} onClick={()=>act({action:"advance",reportId:q.id,step:"withdraw",comment:stepText[q.id]||""},"Report withdrawn and returned to the teacher.")}>Withdraw</button>}
     </div>
    </details>)}

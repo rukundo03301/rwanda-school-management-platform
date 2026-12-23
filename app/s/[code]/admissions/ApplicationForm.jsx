@@ -104,7 +104,7 @@ export default function ApplicationForm({code,api,client,years:initialYears,clas
   day:dob[2]?String(+dob[2]):"",month:dob[1]?String(+dob[1]):"",year:dob[0]||"",
   yearId:application?.academic_year_id||initialYears.find(y=>y.status==="current")?.id||initialYears[0]?.id||"",
   coming:d.coming||"new",previous:{school:"",location:"",level:"",section:"",yearLeft:"",...(d.previous||{})},
-  applyingFor:{level:"",section:"",...(d.applyingFor||{})},notes:d.notes||"",
+  applyingFor:{level:"",section:"",...(d.applyingFor||{})},notes:d.notes||"",studentEmail:d.studentEmail||"",
   extra:Array.isArray(d.extra)?d.extra.map(x=>({...x})):[],
   parents:d.parents?.length?d.parents.map(p=>({...emptyParent("guardian"),...p})):[emptyParent("father"),emptyParent("mother")]});
  const [docs,setDocs]=useState([]),[busy,setBusy]=useState(""),[err,setErr]=useState(""),[photo,setPhoto]=useState(null);
@@ -143,7 +143,7 @@ export default function ApplicationForm({code,api,client,years:initialYears,clas
   e.preventDefault();setErr("");
   let dateOfBirth;try{dateOfBirth=dobValue();}catch(x){setErr(x.message);return;}
   if(willAdmit&&!classToAdmit){setErr("Choose the class to admit the child into, or untick \"Admit now\".");return;}
-  const details={coming:f.coming,previous:f.coming==="transfer"?f.previous:null,applyingFor:f.applyingFor,parents:f.parents,notes:f.notes,extra:f.extra};
+  const details={coming:f.coming,previous:f.coming==="transfer"?f.previous:null,applyingFor:f.applyingFor,parents:f.parents,notes:f.notes,extra:f.extra,studentEmail:f.studentEmail};
   setBusy("save");
   try{
    const base={firstName:f.firstName,lastName:f.lastName,dateOfBirth,yearId:f.yearId,details};
@@ -218,6 +218,7 @@ export default function ApplicationForm({code,api,client,years:initialYears,clas
   </fieldset>
 
   <fieldset><legend><b>4</b> Parents and guardians</legend>
+   <label>Student's own email (optional, for report cards)<input className="input" type="email" maxLength={254} placeholder="student@example.com" value={f.studentEmail} onChange={e=>set("studentEmail",e.target.value)}/></label>
    <p className="af-hint">At least one with a phone number. When the child is admitted, the Rwandan numbers are added to the student's account so the school can reach them.</p>
    {f.parents.map((p,i)=><div className="af-parent" key={i}>
     <select className="input" aria-label="Relationship" value={p.relationship} onChange={e=>setParent(i,"relationship",e.target.value)}>{RELATIONS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
@@ -296,7 +297,7 @@ export function ApplicationFile({code,client,api,application:a,yearName,canManag
     {canManage&&["submitted","under_review"].includes(a.status)&&<button className="button small" onClick={onReview}>Decide: admit or not</button>}</div></div>
   {student&&<button type="button" className="af-student" onClick={()=>onStudent(student)}><span>Student ID</span><b>{student.student_code}</b><em>Photo, login and printable sign-in card →</em></button>}
   <div className="af-cols">
-   <section><h4>The child</h4>{photoUrl&&<img className="af-file-photo" src={photoUrl} alt={"Photo of "+a.first_name}/>}<Row k="Date of birth" v={dmy(a.date_of_birth)}/><Row k="Level going to" v={d.applyingFor?.level||"—"}/><Row k="Option" v={d.applyingFor?.section}/></section>
+   <section><h4>The child</h4>{photoUrl&&<img className="af-file-photo" src={photoUrl} alt={"Photo of "+a.first_name}/>}<Row k="Date of birth" v={dmy(a.date_of_birth)}/><Row k="Level going to" v={d.applyingFor?.level||"—"}/><Row k="Option" v={d.applyingFor?.section}/><Row k="Student's email" v={d.studentEmail}/></section>
    <section><h4>Coming from</h4>{d.previous?<><Row k="School" v={d.previous.school}/><Row k="Location" v={d.previous.location}/><Row k="Last level" v={[d.previous.level,d.previous.section].filter(Boolean).join(" · ")}/><Row k="Year left" v={d.previous.yearLeft}/></>:<p className="muted">{d.coming?"Starting school / first school":"Not recorded"}</p>}</section>
   </div>
   <section><h4>Parents and guardians</h4>{(d.parents||[]).length?<ul className="af-people">{d.parents.map((p,i)=><li key={i}><b>{p.name}</b><span>{rel[p.relationship]||"Guardian"}</span>{p.phone&&<a href={"tel:"+p.phone}>{p.phone}</a>}{p.email&&<a href={"mailto:"+p.email}>{p.email}</a>}</li>)}</ul>:<p className="muted">None recorded yet.{canManage?" Use Edit details.":""}</p>}</section>

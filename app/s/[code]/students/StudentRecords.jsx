@@ -201,13 +201,13 @@ function Messages({d,s,act,busy}){
  </section>;
 }
 
-function RecordPayment({s,bills,start,api,reload,setNote,onDone}){
+export function RecordPayment({s,bills,start,api,reload,setNote,onDone,approveOwn=false}){
  const left=b=>Math.max(b.balance-(b.pending||0),1);
  const [bill,setBill]=useState(start);const x=bills.find(b=>b.id===bill)||bills[0];
  const [f,setF]=useState({amount:String(left(x)),method:"mtn_momo",reference:"",paidOn:new Date().toISOString().slice(0,10)}),[busy,setBusy]=useState(false);
  async function save(e){e.preventDefault();setBusy(true);setNote(null);
-  try{await api("fees",{action:"payment.report",invoiceId:x.id,amount:Number(f.amount),method:f.method,reference:f.reference,paidOn:f.paidOn});
-   setNote({ok:true,text:"Payment of "+rwf(Number(f.amount))+" recorded for "+s.name+". Another person with approval rights confirms it, then it counts as paid."});onDone();await reload();}
+  try{const j=await api("fees",{action:"payment.report",invoiceId:x.id,amount:Number(f.amount),method:f.method,reference:f.reference,paidOn:f.paidOn});
+   setNote({ok:true,text:"Payment of "+rwf(Number(f.amount))+" recorded for "+s.name+". "+(approveOwn?"Approve it to finish, then it counts as paid.":"Another person with approval rights confirms it, then it counts as paid.")});onDone({id:j.result?.id,amount:Number(f.amount),method:f.method});await reload();}
   catch(e2){setNote({ok:false,text:e2.message});}finally{setBusy(false);}}
  return <form className="sr-form sr-box" onSubmit={save}>
   <b>Record a payment from {s.name}</b>
@@ -217,7 +217,7 @@ function RecordPayment({s,bills,start,api,reload,setNote,onDone}){
   <label>How<select className="input" value={f.method} onChange={e=>setF({...f,method:e.target.value})}><option value="mtn_momo">MTN MoMo</option><option value="airtel_money">Airtel Money</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="other">Other</option></select></label>
   <label>Reference (MoMo or bank number, or receipt book number)<input className="input" required minLength={4} maxLength={120} value={f.reference} onChange={e=>setF({...f,reference:e.target.value})}/></label>
   <label>Date paid<input className="input" type="date" required value={f.paidOn} onChange={e=>setF({...f,paidOn:e.target.value})}/></label>
-  <div className="row"><button className="button small" disabled={busy}>{busy?"Saving…":"Record payment"}</button><button type="button" className="button secondary small" onClick={onDone}>Cancel</button></div>
+  <div className="row"><button className="button small" disabled={busy}>{busy?"Saving…":"Record payment"}</button><button type="button" className="button secondary small" onClick={()=>onDone()}>Cancel</button></div>
  </form>;
 }
 
@@ -268,7 +268,7 @@ function FeesCard({code,d,s,f,act,api,reload,setNote,busy}){
   </div>
   {d.can.record&&!open.length&&<p className="micro">Nothing is owed right now. To take money for something new (uniform, meals, boarding…), first press "+ Add a bill", then record the payment.</p>}
   {adding&&<AddBill s={s} d={d} act={act} busy={busy} onDone={()=>setAdding(false)}/>}
-  {paying&&<RecordPayment key={paying} s={s} bills={open} start={paying} api={api} reload={reload} setNote={setNote} onDone={()=>setPaying(null)}/>}
+  {paying&&<RecordPayment key={paying} s={s} bills={open} start={paying} api={api} reload={reload} setNote={setNote} approveOwn={d.can.approveOwn} onDone={()=>setPaying(null)}/>}
   <h4 className="sr-sub">Bills</h4>
   {f.invoices?.length?<table className="sr-table"><thead><tr><th>Bill</th><th>Due</th><th>Amount</th><th>Still owed</th><th/></tr></thead><tbody>
    {f.invoices.map(x=><tr key={x.id}><td>{x.description}<br/><small className="muted">{x.number}{x.term?" · "+x.term:""}</small></td><td>{dmy(x.dueOn)}</td><td>{rwf(x.amount)}</td>
@@ -280,8 +280,8 @@ function FeesCard({code,d,s,f,act,api,reload,setNote,busy}){
   {s.payments?.length?<table className="sr-table"><thead><tr><th>Date</th><th>For</th><th>How</th><th>Amount</th><th>Status</th></tr></thead><tbody>
    {s.payments.map(p=><tr key={p.id}><td>{dmy(p.paidOn)}</td><td>{p.bill}</td><td>{METHODS[p.method]||p.method}<br/><small className="muted">Ref {p.reference}</small></td><td>{rwf(p.amount)}</td>
     <td><span className={"sr-pay "+(PAY_STATUS[p.status]||["",""])[1]}>{(PAY_STATUS[p.status]||[p.status])[0]}</span>{p.receipt&&<><br/><small className="muted">Receipt {p.receipt}</small></>}
-     {p.status==="pending"&&d.can.approve&&!p.mine&&<><br/><a href={"/s/"+code+"/fees?tab=payments"}>Approve →</a></>}
-     {p.status==="pending"&&p.mine&&<><br/><small className="muted">Another person must approve it</small></>}</td></tr>)}
+     {p.status==="pending"&&p.canApprove&&<><br/><a href={"/s/"+code+"/fees?tab=payments"}>Approve →</a></>}
+     {p.status==="pending"&&p.mine&&!p.canApprove&&<><br/><small className="muted">Another person must approve it</small></>}</td></tr>)}
   </tbody></table>:<p className="muted">No payments recorded yet.</p>}
  </section>;
 }

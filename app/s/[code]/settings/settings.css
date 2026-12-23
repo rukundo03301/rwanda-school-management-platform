@@ -82,3 +82,7 @@
 .st-table .button{white-space:nowrap}
 .st-teachers th:first-child,.st-teachers td:first-child{width:220px;min-width:180px}
 .st-teachers th:last-child,.st-teachers td:last-child{width:190px;min-width:170px}
+.st-chip button.st-edit{width:auto;padding:0 7px;color:#1b4fd8;font-size:12px}
+.st-chip button.st-edit:hover{background:#dbe6ff}
+.st-editbox{margin-top:10px;padding:12px;border:1px solid #c7d2fe;border-radius:12px;background:#f5f8ff}
+.st-editbox>b{grid-column:1/-1}

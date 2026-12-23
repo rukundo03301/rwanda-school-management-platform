@@ -171,10 +171,10 @@ export async function GET(request,{params}){
   if(studentId&&ctx.finance&&invoices.length){
    const ids=invoices.map(x=>x.id);
    const [pays,rcts]=await Promise.all([
-    checked(db.from("school_fee_payments").select("id,invoice_id,amount_rwf,method,reference,paid_on,status,proposed_by,proposed_at").eq("school_id",sid).in("invoice_id",ids).order("proposed_at",{ascending:false}).limit(300)),
+    checked(db.from("school_fee_payments").select("id,invoice_id,amount_rwf,method,reference,paid_on,status,source,proposed_by,proposed_at").eq("school_id",sid).in("invoice_id",ids).order("proposed_at",{ascending:false}).limit(300)),
     checked(db.from("school_fee_receipts").select("payment_id,receipt_number").eq("school_id",sid).eq("status","active").in("invoice_id",ids).limit(300))]);
    const rn=new Map(rcts.map(r=>[r.payment_id,r.receipt_number])),desc=new Map(invoices.map(x=>[x.id,x.description||x.category]));
-   payments=pays.map(p=>({id:p.id,bill:desc.get(p.invoice_id)||"",amount:Number(p.amount_rwf),method:p.method,reference:p.reference,paidOn:p.paid_on,status:p.status,receipt:rn.get(p.id)||"",mine:p.proposed_by===user.id}));
+   payments=pays.map(p=>({id:p.id,bill:desc.get(p.invoice_id)||"",amount:Number(p.amount_rwf),method:p.method,reference:p.reference,paidOn:p.paid_on,status:p.status,receipt:rn.get(p.id)||"",mine:p.proposed_by===user.id,canApprove:ctx.billing.approve&&(p.proposed_by!==user.id||(ctx.owner&&p.source==="school_operator"))}));
   }
   if(studentId&&(ctx.billing.bill)&&year){
    const clsId=enrolBy.get(studentId)||null;
@@ -194,7 +194,7 @@ export async function GET(request,{params}){
   }
   return Response.json({
    school:{name:school.name},year,can:{finance:ctx.finance,manage:ctx.manager,mark:ctx.manager||ctx.staff,
-    record:ctx.record,bill:ctx.billing.bill,newFee:ctx.billing.newFee,approve:ctx.billing.approve,remind:ctx.manager||ctx.finance||ctx.record,photo:ctx.manager||ctx.staff,logins:ctx.manager,parents:ctx.manager,message:ctx.manager||ctx.finance||ctx.record},
+    record:ctx.record,bill:ctx.billing.bill,newFee:ctx.billing.newFee,approve:ctx.billing.approve,approveOwn:ctx.owner,remind:ctx.manager||ctx.finance||ctx.record,photo:ctx.manager||ctx.staff,logins:ctx.manager,parents:ctx.manager,message:ctx.manager||ctx.finance||ctx.record},
    items,classes:classes.map(c=>({id:c.id,name:[c.name,c.section].filter(Boolean).join(" "),levelBand:c.level_band})).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),
    students:studentId?undefined:rows,student:studentId?{...rows[0],guardians,phones,login,messages,payments,billable}:undefined,
    options:{categories:CATEGORIES,levels:LEVELS}

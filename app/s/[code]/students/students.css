@@ -127,3 +127,16 @@
 .sr-box>.sr-seg button{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px}
 .sr-box>.sr-seg button.on{background:#0f766e;color:#fff;border-color:#0f766e}
 .sr-box>.sr-seg button:disabled{opacity:.5;cursor:not-allowed}
+.sr-pay.none{background:#e2e8f0;color:#334155}
+/* Take a payment */
+.fd-take{border-top:4px solid #16a34a;margin:12px 0!important}
+.fd-take .people-pick button{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fd-take .people-pick .sr-pay{margin-left:auto}
+.fd-steps{list-style:none;display:flex;flex-wrap:wrap;gap:8px 18px;padding:0;margin:12px 0;font-size:14px;color:#64748b}
+.fd-steps li{display:flex;align-items:center;gap:7px}
+.fd-steps span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#e2e8f0;font-size:12px;font-weight:700}
+.fd-steps .now{color:#142447;font-weight:700}.fd-steps .now span{background:#1d4ed8;color:#fff}
+.fd-steps .done span{background:#16a34a;color:#fff}
+.fd-who{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;padding:12px 14px;border-radius:12px;background:#f6f8fd}
+.fd-who small{display:block;color:#5d6b8a;font-size:12px}.fd-who .pos{color:#15803d}.fd-who .neg{color:#b91c1c}
+.fd-who>button{margin-left:auto}

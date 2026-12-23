@@ -46,6 +46,8 @@ export default function SchoolFees({code}){
  useTabParam(["overview","catalog","invoices","payments","family","receipts","access"],setTab);
  const [form,setForm]=useState({}),[busy,setBusy]=useState(false);
  const [selectedReceipt,setSelectedReceipt]=useState("");
+ // A link to one receipt (?tab=receipts&receipt=…) opens it ready to print.
+ useEffect(()=>{const r=new URLSearchParams(window.location.search).get("receipt");if(r)setSelectedReceipt(r);},[]);
  const [search,setSearch]=useState(""),[invoiceStatus,setInvoiceStatus]=useState("all");
  useEffect(()=>{
   const c=browserSupabase();setClient(c);
@@ -117,6 +119,9 @@ export default function SchoolFees({code}){
  const day=kigaliDate();
  const canApprove=has("payments.approve");
  const canRecord=has("payments.record")||parent;
+ // Only the school owner may approve a payment they recorded for the school; the written note is kept.
+ const mine=p=>p?.proposed_by===actor?.id;
+ const mustBeOther=p=>mine(p)&&!(actor?.owner&&p.source==="school_operator");
  const receiptById=receipts.find(r=>r.id===selectedReceipt);
  const printedInvoice=invoices.find(i=>i.id===receiptById?.invoice_id);
  const receiptPayment=payments.find(p=>p.id===receiptById?.payment_id);
@@ -284,7 +289,7 @@ export default function SchoolFees({code}){
   </>}
   {tab==="payments"&&(has("payments.record")||has("payments.approve"))&&<>
    <div className="fee-section-actions"><div><h2>Pending and verified collections</h2>
-    <p>Payment submissions are not revenue. A separate authorized person must verify the evidence before posting.</p></div></div>
+    <p>Payment submissions are not revenue. Someone other than the person who recorded it checks the evidence and approves it. The school owner can also approve payments they recorded, with a written note.</p></div></div>
    <section className="fee-panel"><h3>Waiting for school review</h3>
     <div className="table-wrap"><table><thead><tr><th>Date</th><th>Invoice</th><th>Method</th><th>Reference</th><th>Amount</th><th>Submitted by</th><th>Action</th></tr></thead>
     <tbody>{claimed.map(p=><tr key={p.id}><td>{p.paid_on}</td>
@@ -293,10 +298,10 @@ export default function SchoolFees({code}){
      <td><strong>{displayRwf(p.amount_rwf)}</strong></td>
      <td>{p.source==="guardian_claim"?"Parent / Guardian":"School cashier"}</td>
      <td><div className="fee-actions">
-      {canApprove&&<><button className="button small" disabled={p.proposed_by===actor.id}
+      {canApprove&&<><button className="button small" disabled={mustBeOther(p)}
        onClick={()=>open("approve",{payment:p,evidence:"provider_statement",review:""})}>Review / Approve</button>
        <button className="fee-text-link" onClick={()=>open("reject",{payment:p,reason:""})}>Reject</button></>}
-      {p.proposed_by===actor.id&&<small>Different reviewer required</small>}
+      {mustBeOther(p)?<small>Someone else must approve it</small>:mine(p)&&<small>You recorded this one</small>}
      </div></td></tr>)}</tbody></table>
     {!claimed.length&&<Empty title="No pending payment references" description="Confirmed collections appear only after independent review."/>}</div></section>
    <section className="fee-panel"><h3>Previously reviewed collections</h3>
@@ -429,13 +434,13 @@ export default function SchoolFees({code}){
     evidence:form.evidence,review:form.review
    },"School payment posted after independent review. An RWF receipt has been created.");}}>
     <p>Reference <strong>{form.payment.reference}</strong> · {displayRwf(form.payment.amount_rwf)} via {LABELS[form.payment.method]||form.payment.method}</p>
-    <div className="fee-callout">You must independently check actual provider, bank, or cash evidence. A parent-entered transfer reference alone is insufficient. The original submitter cannot approve their own record.</div>
+    <div className="fee-callout">You must independently check actual provider, bank, or cash evidence. A parent-entered transfer reference alone is insufficient.{mine(form.payment)?" You recorded this payment yourself. Write below what you checked. Your name and this note stay on record.":" The person who recorded a payment cannot approve it, except the school owner."}</div>
     <Field label="Independent evidence examined"><select className="input"
      value={form.evidence} onChange={e=>setForm({...form,evidence:e.target.value})}>
      {REVIEW_EVIDENCE.map(x=><option key={x} value={x}>{cap(x)}</option>)}</select></Field>
     <Field label="Review note · at least 15 characters"><textarea className="input" required minLength={15} maxLength={500}
      value={form.review||""} onChange={e=>setForm({...form,review:e.target.value})}/></Field>
-    <button type="submit" className="button" disabled={busy||form.payment.proposed_by===actor.id}>Approve and issue school receipt </button>
+    <button type="submit" className="button" disabled={busy||mustBeOther(form.payment)}>Approve and issue school receipt </button>
    </form>}
    {["feeDisable","reject","reverse","cancelInvoice"].includes(modal)&&<form onSubmit={e=>{
     e.preventDefault();

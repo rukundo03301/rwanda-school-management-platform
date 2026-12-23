@@ -178,11 +178,11 @@ export async function GET(request,{params}){
     const ids=[...new Set(data.team.map(m=>m.auth_user_id))].slice(0,300);
     const profiles=new Map(await Promise.all(ids.map(async id=>{
       const {data:u}=await db.auth.admin.getUserById(id);const meta=u?.user?.user_metadata||{};
-      return [id,{name:meta.display_name||meta.full_name||meta.name||"",email:u?.user?.email||""}];})));
+      return [id,{name:meta.display_name||meta.full_name||meta.name||"",email:u?.user?.email||"",lastSignIn:u?.user?.last_sign_in_at||null}];})));
     data.team=data.team.map(m=>{const p=profiles.get(m.auth_user_id)||{};
       const username=usernameFromEmail(school.school_code,p.email);
       const email=username||m.email||(p.email&&!/\.test$/i.test(p.email)?p.email:"")||p.email||"";
-      return {...m,name:p.name||"",email,username,schoolIssued:SCHOOL_ISSUED.test(p.email||""),
+      return {...m,name:p.name||"",lastSignIn:p.lastSignIn||null,email,username,schoolIssued:SCHOOL_ISSUED.test(p.email||""),
         platformSupport:!!process.env.PLATFORM_OWNER_USER_ID&&m.auth_user_id===process.env.PLATFORM_OWNER_USER_ID.trim().toLowerCase()};});
     data.customRolesReady=true;data.customRoles=[];
     try{
@@ -325,6 +325,26 @@ export async function POST(request,{params}){
       p_school_id:school.id,p_target:target,p_role:role,
       p_reason:reason,p_actor:actor.id
     }));
+  }else if(action==="member.remove"){
+    // Takes a person off the school's staff: every role they hold here, their classes and their sign-in.
+    // Past records keep their name, and "Turn on access" brings them back.
+    requireSchoolPermission(actor,"people.manage");
+    const target=validateUuid(body.userId,"staff");
+    if(target===actor.id)throw new ApiError(400,"You cannot remove yourself");
+    const reason=schoolAdminText(body.reason||"",500);
+    if(reason.length<8)throw new ApiError(400,"Write why this person is removed (at least 8 letters)");
+    const held=await checked(db.from("school_memberships").select("role").eq("school_id",school.id).eq("auth_user_id",target).eq("active",true));
+    if(held.some(r=>r.role==="school_owner"))throw new ApiError(403,"The school owner cannot be removed here");
+    if(held.some(r=>r.role==="school_admin"))requireSchoolOwner(actor);
+    if(!held.length)throw new ApiError(404,"This person is not on the staff list any more");
+    for(const r of held)await checked(db.rpc("school_revoke_member",{p_school_id:school.id,p_target:target,p_role:r.role,p_reason:reason,p_actor:actor.id}));
+    const freed=await checked(db.from("school_teacher_assignments").update({active:false}).eq("school_id",school.id).eq("teacher_id",target).eq("active",true).select("class_id"));
+    // A school-issued login belongs to this school only, so the account is blocked from signing in.
+    const {data:found}=await db.auth.admin.getUserById(target);
+    let signInBlocked=true;
+    if(SCHOOL_ISSUED.test(found?.user?.email||"")){const {error}=await db.auth.admin.updateUserById(target,{ban_duration:"876000h"});signInBlocked=!error;}
+    await schoolAdminAudit(db,school.id,actor.id,"people.removed",{target,roles:held.map(r=>r.role),classes:freed.length,reason});
+    result={userId:target,classes:freed.length,signInBlocked};
   }else if(action==="role.save"){
     requireSchoolOwner(actor);
     let role;try{role=normalizeCustomRole(body);}catch(e){throw new ApiError(400,e.message);}

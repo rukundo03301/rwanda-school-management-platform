@@ -82,6 +82,8 @@ function LevelTabs({levels,value,onChange,all}){
 }
 const offered=d=>d.levels.length?ALL_LEVELS.filter(l=>d.levels.includes(l)):ALL_LEVELS;
 const yearClasses=d=>d.classes.filter(c=>c.status!=="archived"&&(!d.currentYear||c.academic_year_id===d.currentYear.id));
+// Open on the first level that really has classes, so a TSS school does not start on an empty one.
+const firstLevel=d=>{const lv=offered(d),cs=yearClasses(d);return lv.find(l=>cs.some(c=>c.level_band===l))||lv[0];};
 const cname=c=>c?c.name+(c.section?" "+c.section:""):"Class";
 
 function Levels({d,run,busy}){
@@ -120,7 +122,7 @@ function Years({d,run,busy}){
 }
 
 function Classes({d,run,busy}){
- const lv=offered(d),[level,setLevel]=useState(lv[0]),[f,setF]=useState(null);
+ const lv=offered(d),[level,setLevel]=useState(()=>firstLevel(d)),[f,setF]=useState(null);
  const list=yearClasses(d).filter(c=>c.level_band===level);
  return <section className="ds-panel">
   {!d.currentYear&&<p className="notice error">Add an academic year and make it current first.</p>}
@@ -141,7 +143,7 @@ function Classes({d,run,busy}){
 }
 
 function Courses({d,run,busy}){
- const lv=offered(d),[level,setLevel]=useState(lv[0]),[sf,setSf]=useState(null);
+ const lv=offered(d),[level,setLevel]=useState(()=>firstLevel(d)),[sf,setSf]=useState(null);
  const list=yearClasses(d).filter(c=>c.level_band===level);
  const [cls,setCls]=useState("");
  const c=list.find(x=>x.id===cls)||list[0];
@@ -173,7 +175,7 @@ function Courses({d,run,busy}){
 
 function Teachers({d,code,run,busy,call,load,setNote}){
  const lv=offered(d);
- const [level,setLevel]=useState(lv[0]),[a,setA]=useState({teacherId:"",classId:"",subjectId:""}),[add,setAdd]=useState(null),[issued,setIssued]=useState(null),[q,setQ]=useState(""),[confirmId,setConfirmId]=useState(null);
+ const [level,setLevel]=useState(()=>firstLevel(d)),[ed,setEd]=useState(null),[a,setA]=useState({teacherId:"",classId:"",subjectId:""}),[add,setAdd]=useState(null),[issued,setIssued]=useState(null),[q,setQ]=useState(""),[confirmId,setConfirmId]=useState(null);
  const canManage=d.actor.isOwner||d.actor.permissions?.includes("people.manage");
  const classes=yearClasses(d).filter(c=>c.level_band===level);
  const cls=classes.find(c=>c.id===a.classId);
@@ -187,6 +189,15 @@ function Teachers({d,code,run,busy,call,load,setNote}){
   const t=d.teachers.find(x=>x.id===a.teacherId),s=S.get(a.subjectId);
   if(!linked){const ok=await run("admin",{action:"academic.classSubject",classId:a.classId,subjectId:a.subjectId});if(!ok)return;}
   if(await run("classroom",{action:"teacher.assign",teacherId:a.teacherId,classId:a.classId,subjectId:a.subjectId},(t?.name||t?.email)+" now teaches "+s?.name+" in "+cname(cls)))setA({...a,subjectId:""});
+ }
+ // Edit one line: give the new teacher, class or subject first, then take the old one away.
+ async function saveEdit(e){
+  e.preventDefault();
+  const was=ed.was,now={teacherId:ed.teacherId,classId:ed.classId,subjectId:ed.subjectId};
+  const t=d.teachers.find(x=>x.id===now.teacherId),s=S.get(now.subjectId);
+  if(!d.classSubjects.some(m=>m.class_id===now.classId&&m.subject_id===now.subjectId)&&!await run("admin",{action:"academic.classSubject",classId:now.classId,subjectId:now.subjectId}))return;
+  if(!await run("classroom",{action:"teacher.assign",...now}))return;
+  if(await run("classroom",{action:"teacher.revoke",...was,reason:"Changed by the school in School Settings"},"Saved. "+(t?.name||t?.email)+" now teaches "+s?.name+" in "+cname(C.get(now.classId))+"."))setEd(null);
  }
  async function giveLogin(t){
   const j=await run("member-password",{action:"reset",userId:t.id});
@@ -248,8 +259,16 @@ function Teachers({d,code,run,busy,call,load,setNote}){
     {shown.map(t=>{const mine=d.assignments.filter(x=>x.teacher_id===t.id&&C.has(x.class_id));return <tr key={t.id}>
      <td><b>{t.name||"No name"}</b><br/><small className="muted">{t.email}</small></td>
      <td>{mine.length?<div className="st-chips">{mine.map(x=><span key={x.class_id+x.subject_id} className="st-chip">{cname(C.get(x.class_id))} · {S.get(x.subject_id)?.name}
+      <button className="st-edit" aria-label={"Edit "+S.get(x.subject_id)?.name+" in "+cname(C.get(x.class_id))} disabled={busy} onClick={()=>setEd({was:{teacherId:t.id,classId:x.class_id,subjectId:x.subject_id},teacherId:t.id,classId:x.class_id,subjectId:x.subject_id})}>Edit</button>
       <button aria-label={"Remove "+S.get(x.subject_id)?.name+" in "+cname(C.get(x.class_id))} disabled={busy} onClick={()=>run("classroom",{action:"teacher.revoke",teacherId:t.id,classId:x.class_id,subjectId:x.subject_id,reason:"Changed by the school in School Settings"},(t.name||t.email)+" no longer teaches "+S.get(x.subject_id)?.name+" in "+cname(C.get(x.class_id)))}>×</button></span>)}</div>
-      :<span className="muted">Nothing assigned yet</span>}</td>
+      :<span className="muted">Nothing assigned yet</span>}
+      {ed?.was.teacherId===t.id&&<form className="st-form st-editbox" onSubmit={saveEdit}>
+       <b>Change {S.get(ed.was.subjectId)?.name} in {cname(C.get(ed.was.classId))}</b>
+       <label>Teacher<select className="input" required value={ed.teacherId} onChange={e=>setEd({...ed,teacherId:e.target.value})}>{d.teachers.map(y=><option key={y.id} value={y.id}>{y.name||y.email}</option>)}</select></label>
+       <label>Class<select className="input" required value={ed.classId} onChange={e=>setEd({...ed,classId:e.target.value})}>{!yearClasses(d).some(c=>c.id===ed.classId)&&<option value={ed.classId}>{cname(C.get(ed.classId))}</option>}{yearClasses(d).map(c=><option key={c.id} value={c.id}>{cname(c)}</option>)}</select></label>
+       <label>Subject<select className="input" required value={ed.subjectId} onChange={e=>setEd({...ed,subjectId:e.target.value})}>{d.subjects.map(y=><option key={y.id} value={y.id}>{y.name}</option>)}</select></label>
+       <div className="st-actions"><button className="button small" disabled={busy||(ed.teacherId===ed.was.teacherId&&ed.classId===ed.was.classId&&ed.subjectId===ed.was.subjectId)}>{busy?"Saving…":"Save change"}</button><button type="button" className="button secondary small" onClick={()=>setEd(null)}>Cancel</button></div>
+      </form>}</td>
      <td><div className="st-col">{t.schoolIssued?(d.actor.isOwner?<button className="button secondary small" disabled={busy} onClick={()=>giveLogin(t)}>Give new password</button>:<span className="muted">School login</span>)
       :<small className="muted">Own email: uses Forgot password</small>}
       {canManage&&(confirmId===t.id
