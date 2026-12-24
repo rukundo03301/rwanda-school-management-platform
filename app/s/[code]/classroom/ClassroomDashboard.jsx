@@ -1,4 +1,5 @@
 "use client";
+import {attendanceTime,kigaliTime} from "../../../../lib/student-qr.mjs";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
@@ -283,12 +284,13 @@ export default function ClassroomDashboard({code}){
      {tab==="attendance"&&<section className="cr-panel"><div className="cr-section-head">
        <div><h2>Take class attendance</h2><p>Only students enrolled in your assigned class are listed. Attendance uses the Rwanda calendar date.</p></div>
        <label>Date <input className="input" type="date" max={currentDay} defaultValue={currentDay} id="cr-attendance-date" onChange={e=>setForm({...form,attendanceDate:e.target.value})}/></label>
+       <a className="button" href={"/s/"+code+"/scan"}>Scan student cards</a>
        </div>
        <div className="table-wrap"><table><thead><tr><th>Student</th><th>Student ID</th><th>Recorded</th><th>Mark attendance</th></tr></thead><tbody>
         {rows.map(s=>{const day=form.attendanceDate||currentDay;
          const existing=attendance.find(a=>a.class_id===selectedClass&&a.student_id===s.studentId&&a.attendance_on===day);
          return <tr key={s.studentId}><td><strong>{s.name}</strong></td><td><kbd>{s.code}</kbd></td>
-          <td>{existing?.status||"Not recorded"}</td><td><select className="input" style={{minWidth:130}} disabled={busy} value={existing?.status||""}
+          <td>{existing?.status||"Not recorded"}{attendanceTime(existing)&&<div className="micro">{kigaliTime(attendanceTime(existing))}{existing.scanned_at?" · card scanned":""}</div>}</td><td><select className="input" style={{minWidth:130}} disabled={busy} value={existing?.status||""}
             onChange={e=>submit({action:"attendance.record",classId:selectedClass,studentId:s.studentId,on:day,status:e.target.value})}>
              <option value="">Choose</option><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option>
             </select></td></tr>})}</tbody></table>

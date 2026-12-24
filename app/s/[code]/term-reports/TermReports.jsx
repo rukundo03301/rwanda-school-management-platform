@@ -240,12 +240,12 @@ export default function TermReports({code}){
          teacher_signature:mySig?{...mySig,preview:"applied when you submit"}:null}}
         student={s.name} studentCode={s.code} className={cv?.name||data.classes.find(x=>x.id===classId)?.name||""}
         yearName={data.year?.name} schoolName={data.school?.name} schoolCode={data.school?.code}
-        logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo}
+        logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo} qr={s.qr}
         yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={design}/>
       </>:<><TermReportView report={{...r,term_number:term}} student={s.name} studentCode={s.code}
         className={data.classes.find(x=>x.id===classId)?.name||""} yearName={data.year?.name}
         schoolName={data.school?.name} schoolCode={data.school?.code} logoUrl={data.school?.logoUrl}
-        brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={design}/>{["primary","secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print / Save PDF</button>} <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
+        brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={s.photo} qr={s.qr} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={design}/>{["primary","secondary","tvet"].includes(level)&&<button type="button" className="button secondary" onClick={()=>window.print()}>Print / Save PDF</button>} <button type="button" className="button secondary" onClick={()=>setOpen(null)}>Close</button></>}
      </section>;})()}
    </>}
   </section>}
@@ -273,7 +273,7 @@ export default function TermReports({code}){
     {["primary","secondary","tvet"].includes(q.template)&&<button type="button" className="button small secondary" onClick={()=>window.print()}>{q.status==="published"?"Print / Save PDF copy":"Print report preview / Save PDF"}</button>}
     <TermReportView report={!q.headteacher_signature&&mySig&&can("reports.approve")&&["submitted","reviewed"].includes(q.status)?{...q,headteacher_signature:{...mySig,preview:"applied when you approve"}}:q} student={q.student} studentCode={q.studentCode}
      className={q.className} yearName={data.year?.name} schoolName={data.school?.name}
-     schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={q.photo} yearTerms={q.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={q.design||data.design}/>
+     schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor} tagline={data.school?.tagline} photo={q.photo} qr={q.qr} yearTerms={q.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={q.design||data.design}/>
     {q.return_reason&&q.status==="returned"&&<p>Returned: {q.return_reason}</p>}
     <label>Comment or reason<textarea {...inp} maxLength={1500} value={stepText[q.id]||""} onChange={e=>setStepText({...stepText,[q.id]:e.target.value})}/></label>
     <div className="rem-resource-links">

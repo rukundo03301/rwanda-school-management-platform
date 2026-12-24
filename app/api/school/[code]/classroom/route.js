@@ -60,7 +60,7 @@ export async function GET(request,{params}){
        ).eq("school_id",school.id).eq("teacher_id",actorId)
          .in("class_id",classIds).order("created_at",{ascending:false}).limit(250)),
        checked(db.from("school_attendance_records").select(
-         "id,class_id,student_id,attendance_on,status,recorded_at"
+         "id,class_id,student_id,attendance_on,status,recorded_at,scanned_at"
        ).eq("school_id",school.id).in("class_id",classIds)
          .order("attendance_on",{ascending:false}).limit(1000))
      ]);

@@ -139,7 +139,7 @@ export default function ReportStudio({data,cv,classId,term,level,call,reload,set
    teacher_signature:mySig?{...mySig,preview:"applied when you generate"}:null,headteacher_signature:null,parent_signature:null};
   return <TermReportView report={report} student={s.name} studentCode={s.code} className={className} yearName={data.year?.name}
    schoolName={data.school?.name} schoolCode={data.school?.code} logoUrl={data.school?.logoUrl} brandColor={data.school?.primaryColor}
-   tagline={data.school?.tagline} photo={s.photo} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={design}/>;};
+   tagline={data.school?.tagline} photo={s.photo} qr={s.qr} yearTerms={s.yearTerms} district={data.school?.district} email={data.school?.email} phone={data.school?.phone} design={design}/>;};
 
  if(!started)return <section className="rs-modal-wrap"><div className="rs-modal" role="dialog" aria-label="Start the Report Studio">
   <h2>{className} · Term {term}</h2>

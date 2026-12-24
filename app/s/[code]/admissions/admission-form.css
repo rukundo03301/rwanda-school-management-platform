@@ -73,3 +73,5 @@
 .af-photo-side small{color:#5b6b88}
 .af-err{color:#b42318}
 .af-file-photo{float:right;width:72px;height:90px;object-fit:cover;border-radius:8px;border:1px solid #dfe7f2;margin:0 0 6px 10px}
+.sb-qr{grid-template-columns:120px 1fr;align-items:center}.sb-qr svg{width:120px;height:120px;border:1px solid #dfe7f2;border-radius:8px}
+@media(max-width:480px){.sb-qr{grid-template-columns:1fr;justify-items:start}}

@@ -2,6 +2,7 @@ import {safeTenantReportColor} from "../../lib/secondary-report-format.mjs";
 import {buildPrimaryAnnual} from "../../lib/primary-annual.mjs";
 import {DELIBERATION,SCALE_TEXT} from "../../lib/report-templates.mjs";
 import {SignatureLine} from "./SignaturePad.jsx";
+import StudentQr from "./StudentQr.jsx";
 import "./tvet-report.css";
 
 const dash=v=>v===null||v===undefined||v===""?"—":String(v);
@@ -13,7 +14,7 @@ const day=v=>{if(!v)return "";const d=new Date(v);return Number.isNaN(d.getTime(
 // Terms 1, 2 and 3 (continuous, exam and total %) per subject with the annual average and grade,
 // then averages, positions, conduct, attendance, comments, the decision and the three signatures.
 // The term being printed decides which terms are shown: a Term 2 report shows Terms 1 and 2.
-export default function PrimaryReportTemplate({report,yearTerms,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,photo,tagline,district,email,phone}){
+export default function PrimaryReportTemplate({report,yearTerms,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,photo,qr,tagline,district,email,phone}){
  const term=Number(report?.term_number||report?.term||1);
  const own={term_number:term,content:report?.content||{},teacher_comment:report?.teacher_comment||"",headteacher_comment:report?.headteacher_comment||""};
  const others=(Array.isArray(yearTerms)?yearTerms:[]).filter(t=>Number(t.term_number)<term).map(t=>({...t,term_number:Number(t.term_number)}));
@@ -26,7 +27,7 @@ export default function PrimaryReportTemplate({report,yearTerms,student,studentC
  const decision=DELIBERATION.find(([k])=>k===a.annual.deliberation)?.[1]||"";
  const span=(t,content,cls)=><td key={t} colSpan={3} className={"tvr-sep "+(cls||"")}>{show(t)?content:""}</td>;
  return <article className="tvr tvr-primary" style={{"--tvr-navy":accent}} aria-label="Primary school report">
-  <header className="tvr-head">
+  <header className={"tvr-head"+(qr?" with-qr":"")}>
    <div className="tvr-logo">{logoUrl?<img src={logoUrl} alt={"Official logo of "+dash(schoolName)}/>:<span>School logo</span>}</div>
    <div className="tvr-left">
     <b>REPUBLIC OF RWANDA</b><b>MINISTRY OF EDUCATION</b>
@@ -42,6 +43,7 @@ export default function PrimaryReportTemplate({report,yearTerms,student,studentC
     <span>STUDENT ID: <b>{dash(studentCode)}</b></span>
     <span>TERM: <b>{term}</b></span>
    </div>
+   {qr&&<StudentQr className="tvr-qr" schoolCode={schoolCode} token={qr}/>}
    <div className="tvr-photo">{photo?<img src={photo} alt={"Photo of "+name}/>:<span>No photo</span>}</div>
   </header>
   <h1 className="tvr-h1">PUPIL'S PROGRESS REPORT</h1>

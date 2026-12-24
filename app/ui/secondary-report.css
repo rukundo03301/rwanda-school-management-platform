@@ -120,3 +120,8 @@
  .ssr-student-block,.ssr-metrics,.ssr-comments,.ssr-signatures,.ssr-grade-table tr{break-inside:avoid}
  .ssr-watermark{color:rgba(42,96,180,.06)!important}
 }
+/* The student's QR code beside the photo. */
+.ssr-student-block.with-qr{grid-template-columns:92px 1fr 1fr}
+.ssr-student-block.with-photo.with-qr{grid-template-columns:96px 92px 1fr 1fr}
+.ssr-qr{width:92px;height:92px;display:block;align-self:center}
+@media(max-width:700px){.ssr-student-block.with-photo.with-qr{grid-template-columns:80px 1fr}}

@@ -4,6 +4,7 @@ import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platfo
 import {cleanContent,missingForSubmit} from "../../../../../lib/report-templates.mjs";
 import {summarizeMarks} from "../../../../../lib/report-mark-sources.mjs";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
+import {studentQrCodes} from "../../../../../lib/student-qr-codes.mjs";
 import {attachYearTerms,reportHeaderDetails,YEAR_TEMPLATES,loadReportSettings,attachPositions} from "../../../../../lib/report-year-terms.mjs";
 import {cleanDesign,designProblems} from "../../../../../lib/report-design.mjs";
 import {cleanClassTemplate,compactTemplate,resolveTemplate,classDesign,syncModules} from "../../../../../lib/report-class-template.mjs";
@@ -84,7 +85,7 @@ export async function GET(request,{params}){
    // Positions from the marks of the whole class, written into each learner's report and earlier terms.
    const placed=await attachPositions(db,school.id,ids.map(id=>{const r=byStudent.get(id);return {class_id:cid,academic_year_id:year.id,student_id:id,term_number:term,content:r?.content||{},year_terms:earlierBy.get(id)||[]};}),design);
    const placedBy=new Map(placed.map(p=>[p.student_id,p]));
-   const photos=await studentPhotoUrls(db,school.id,students.map(s=>s.id));
+   const [photos,qrs]=await Promise.all([studentPhotoUrls(db,school.id,students.map(s=>s.id)),studentQrCodes(db,school.id,students.map(s=>s.id))]);
    // The class's own report template: its modules, Weights and words. Reports still being written
    // follow it, so a subject added to the class after the first save also reaches every draft.
    const tvet=reportBand(cls)==="tvet";
@@ -97,7 +98,7 @@ export async function GET(request,{params}){
     ...(tvet?{template,catalog:catalog.map(s=>({name:s.name,code:s.code||""})).sort((a,b)=>a.code.localeCompare(b.code)),templateSaved:!!templates[cid]}:{}),
     // TVET modules keep their RTB code so the report can group them (CCM, GEN, specific).
     modules:template?template.modules:subjectRows.map(s=>({name:s.name,code:s.code||""})).sort((a,b)=>(a.code||a.name).localeCompare(b.code||b.name)),
-    students:students.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>({id:s.id,name:nameOf(s),code:s.student_code,photo:photos.get(s.id)||null,yearTerms:placedBy.get(s.id)?.year_terms||earlierBy.get(s.id)||[],
+    students:students.sort((a,b)=>nameOf(a).localeCompare(nameOf(b))).map(s=>({id:s.id,name:nameOf(s),code:s.student_code,photo:photos.get(s.id)||null,qr:qrs.get(s.id)||null,yearTerms:placedBy.get(s.id)?.year_terms||earlierBy.get(s.id)||[],
      positions:{classPosition:placedBy.get(s.id)?.content?.classPosition||"",annualPosition:placedBy.get(s.id)?.content?.annualPosition||""},
      report:byStudent.has(s.id)?view(byStudent.get(s.id),placedBy.get(s.id)?.content):null}))};
   }
@@ -108,8 +109,8 @@ export async function GET(request,{params}){
    const sids=[...new Set(queue.map(q=>q.student_id))];
    const students=sids.length?await checked(db.from("school_students").select("id,first_name,last_name,student_code").eq("school_id",school.id).in("id",sids)):[];
    const sm=new Map(students.map(s=>[s.id,nameOf(s)])),studentCodes=new Map(students.map(s=>[s.id,s.student_code])),cm=new Map(allClasses.map(c=>[c.id,c.name+(c.section?" "+c.section:"")]));
-   const photos=await studentPhotoUrls(db,school.id,sids);
-   out.queue=(await attachPositions(db,school.id,await attachYearTerms(db,school.id,await withSignatures(db,queue)),design)).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null,yearTerms:q.year_terms||[],design:classDesign(design,templates[q.class_id])}));
+   const [photos,qrs]=await Promise.all([studentPhotoUrls(db,school.id,sids),studentQrCodes(db,school.id,sids)]);
+   out.queue=(await attachPositions(db,school.id,await attachYearTerms(db,school.id,await withSignatures(db,queue)),design)).map(q=>({...q,student:sm.get(q.student_id)||"",studentCode:studentCodes.get(q.student_id)||"",className:cm.get(q.class_id)||"",photo:photos.get(q.student_id)||null,qr:qrs.get(q.student_id)||null,yearTerms:q.year_terms||[],design:classDesign(design,templates[q.class_id])}));
    // Published reports: the parents' and students' email addresses, so they can be emailed the report.
    if(owner||perms.includes("reports.publish")){
     out.mailReady=mailReady();

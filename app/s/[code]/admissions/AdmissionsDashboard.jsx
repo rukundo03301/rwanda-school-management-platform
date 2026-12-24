@@ -4,6 +4,7 @@ import {browserSupabase} from "../../../../lib/client.js";
 import {ADMISSIONS_ACTIONS} from "../../../../lib/school-admissions-permissions.mjs";
 import ApplicationForm,{ApplicationFile} from "./ApplicationForm.jsx";
 import StudentBox from "./StudentBox.jsx";
+import {printCards} from "../../../../lib/id-card.mjs";
 
 const TABS=[
  {id:"overview",label:"Overview"},
@@ -27,7 +28,7 @@ export default function AdmissionsDashboard({code}){
  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [tab,setTab]=useState("overview"),[modal,setModal]=useState(null),[form,setForm]=useState({});
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
- const [filter,setFilter]=useState("all"),[find,setFind]=useState(""),[classFilter,setClassFilter]=useState("");
+ const [filter,setFilter]=useState("all"),[find,setFind]=useState(""),[classFilter,setClassFilter]=useState(""),[printing,setPrinting]=useState(false);
  useEffect(()=>{
   const c=browserSupabase();setClient(c);
   if(!c){setReady(true);setLoading(false);return;}
@@ -66,6 +67,19 @@ export default function AdmissionsDashboard({code}){
   (permission==="admissions.read"&&["admissions.manage","enrollments.manage","guardians.manage"]
     .some(p=>data?.actor?.admissionsPermissions?.includes(p)));
  const open=(name,fields={})=>{setModal(name);setForm(fields);setError("");setNotice("");};
+ // ID cards with QR codes for everyone in one class.
+ async function printClass(classId){
+  const win=window.open("","_blank");if(!win){setError("Allow pop-ups to print the cards.");return;}
+  win.document.write("<p style='font-family:Arial;padding:20px'>Preparing the cards…</p>");
+  setPrinting(true);setError("");
+  try{
+   const {data:{session:s}}=await client.auth.getSession();
+   const r=await fetch("/api/school/"+code+"/scan?list=cards&classId="+classId,{cache:"no-store",headers:{Authorization:"Bearer "+(s?.access_token||"")}});
+   const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"The cards could not be prepared");
+   if(!j.rows.length)throw Error("There are no students in this class yet");
+   win.document.open();printCards({school:data.school,code,students:j.rows,win});
+  }catch(e){win.close();setError(e.message);}finally{setPrinting(false);}
+ }
  async function submit(body){
    setBusy(true);setError("");setNotice("");
    try{
@@ -189,7 +203,8 @@ export default function AdmissionsDashboard({code}){
         <div className="adm-section-title"><div><h2>Student registry</h2><p>Students appear after an approved admission and class enrollment.</p></div></div>
         {searchBox("Student name or Student ID",registry.length,data.students.length)}
         <div className="adm-filter"><label>Class <select className="input" value={classFilter} onChange={e=>setClassFilter(e.target.value)}><option value="">All classes</option>
-          {classes.filter(c=>c.academic_year_id===currentYearId&&c.status==="active").map(c=><option key={c.id} value={c.id}>{classLabel(c)}</option>)}<option value="none">Not in a class this year</option></select></label></div>
+          {classes.filter(c=>c.academic_year_id===currentYearId&&c.status==="active").map(c=><option key={c.id} value={c.id}>{classLabel(c)}</option>)}<option value="none">Not in a class this year</option></select></label>
+          {classFilter&&classFilter!=="none"?<button type="button" className="button" disabled={printing} onClick={()=>printClass(classFilter)}>{printing?"Preparing cards…":"🪪 Print this class's ID cards"}</button>:<small className="muted">Choose a class to print all its ID cards with QR codes.</small>}</div>
         <article className="adm-panel"><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student name</th><th>Class level</th><th>Option</th><th>Student login</th><th>Status</th><th>Family link</th><th>Actions</th></tr></thead><tbody>
         {registry.map(s=>{const e=studentEnrollment(s.id),cls=e?classes.find(c=>c.id===e.class_id):null;
           const links=data.guardianLinks.filter(g=>g.student_id===s.id&&g.active).length;

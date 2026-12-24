@@ -1,4 +1,5 @@
 import {secondaryAssessmentLayout,secondaryLevelLabel,scoreLabel,safeTenantReportColor} from "../../lib/secondary-report-format.mjs";
+import StudentQr from "./StudentQr.jsx";
 import "./secondary-report.css";
 import {SignatureLine} from "./SignaturePad.jsx";
 
@@ -12,7 +13,7 @@ const printDate=(value)=>{
 // Tenant-branded secondary report used in teacher, reviewer and published-family views.
 // All identity, scores, colours, report status and logo come from the existing school records.
 export default function SecondaryReportTemplate({
- report,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,photo
+ report,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,photo,qr
 }){
  const content=report?.content||{};
  const view=secondaryAssessmentLayout(content);
@@ -45,8 +46,9 @@ export default function SecondaryReportTemplate({
      <p>{isPublished?"Approved and released by the school":"Private school draft · not yet published"}</p></div>
     <strong>{level}</strong>
    </div>
-   <section className={"ssr-student-block"+(photo!==undefined?" with-photo":"")} aria-label="Student identity and course">
+   <section className={"ssr-student-block"+(photo!==undefined?" with-photo":"")+(qr?" with-qr":"")} aria-label="Student identity and course">
     {photo!==undefined&&<div className="ssr-photo">{photo?<img src={photo} alt={"Photo of "+studentName}/>:<span>No photo on file</span>}</div>}
+    {qr&&<StudentQr className="ssr-qr" schoolCode={schoolCode} token={qr}/>}
     <div><span>LEARNER</span><strong>{studentName}</strong><small>Student ID: {shown(studentCode)}</small></div>
     <div><span>CLASS / PROGRAM</span><strong>{shown(className)}</strong><small>{level==="ADVANCED LEVEL"?"Advanced Level course combination":level==="ORDINARY LEVEL"?"Ordinary Level general education":"Secondary academic program"}</small></div>
    </section>

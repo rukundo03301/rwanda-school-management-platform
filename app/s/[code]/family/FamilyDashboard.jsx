@@ -5,6 +5,7 @@ import {downloadStatement} from "../../../../lib/fee-download.js";
 import {readViewAs} from "../../../../lib/view-as-client.js";
 import {initialTab} from "../../../../lib/portal-nav.mjs";
 import useTabParam from "../../../ui/useTabParam.js";
+import AttendanceCalendar from "../../../ui/AttendanceCalendar.jsx";
 import {DashboardShell,Stat,Ring,Bar,Card,Icon,Item,greeting,todayLabel} from "../../../ui/DashboardShell.jsx";
 
 const rwf=v=>v===null||v===undefined?"—":Number(v).toLocaleString("en-US")+" RWF";
@@ -208,7 +209,7 @@ export default function FamilyDashboard({code}){
    {child.attendance.recorded?<><div className="ds-split"><Ring value={attPct(child)} label="Present" onClick={()=>setTab("attendance")}/>
     <div className="ds-legend"><div>Present<b>{child.attendance.present}</b></div><div>Late<b>{child.attendance.late}</b></div>
      <div>Absent<b>{child.attendance.absent}</b></div><div>Excused<b>{child.attendance.excused}</b></div></div></div>
-    <table className="ds-table"><thead><tr><th>Date</th><th>Status</th></tr></thead><tbody>{child.attendance.recent.map(r=><tr key={r.on}><td>{when(r.on)}</td><td>{r.status}</td></tr>)}</tbody></table></>
+    <AttendanceCalendar key={child.id} days={child.attendance.days||[]}/></>
     :<p className="ds-empty">No attendance has been recorded yet.</p>}</section>}
 
   {tab==="events"&&<section className="ds-panel"><h3>Timetable and Events</h3>{Pick}

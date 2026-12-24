@@ -3,6 +3,7 @@ import {buildTvetAnnual} from "../../lib/tvet-annual.mjs";
 import {DELIBERATION} from "../../lib/report-templates.mjs";
 import {cleanDesign,deliberationLines,abbreviationsText} from "../../lib/report-design.mjs";
 import {SignatureLine} from "./SignaturePad.jsx";
+import StudentQr from "./StudentQr.jsx";
 import "./tvet-report.css";
 
 const shown=v=>v===null||v===undefined||v===""?"":String(v);
@@ -19,7 +20,7 @@ const dc=r=>r.decision==="competent"?"C":r.decision==="not_yet_competent"?"NYC":
 // Term 1, 2 and 3 marks (FA, IA, CA, TO) with the annual total, percentage and decision, then
 // totals, position, conduct, trainer's comments, deliberation, abbreviations and the three signatures.
 // The term being printed decides which terms are shown: a Term 2 report shows Terms 1 and 2.
-export default function TvetReportTemplate({report,yearTerms,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,photo,tagline,district,email,phone,sector,design}){
+export default function TvetReportTemplate({report,yearTerms,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,photo,qr,tagline,district,email,phone,sector,design}){
  const D=cleanDesign(design||{}),L=D.labels,G=D.groupLabels;
  const term=Number(report?.term_number||report?.term||1);
  const own={term_number:term,content:report?.content||{},teacher_comment:report?.teacher_comment||"",headteacher_comment:report?.headteacher_comment||""};
@@ -47,7 +48,7 @@ export default function TvetReportTemplate({report,yearTerms,student,studentCode
  const comp=a.groups.find(g=>g.key==="complementary"),gen=a.groups.find(g=>g.key==="general"),spec=a.groups.find(g=>g.key==="specific");
  const span=(t,content,cls)=><td key={t} colSpan={4} className={"tvr-sep "+(cls||"")}>{t<=term&&a.terms[t].present?content:""}</td>;
  return <article className={"tvr"+dense} style={{"--tvr-navy":accent}} aria-label="Learner's assessment report">
-  <header className="tvr-head">
+  <header className={"tvr-head"+(qr?" with-qr":"")}>
    <div className="tvr-logo">{logoUrl?<img src={logoUrl} alt={"Official logo of "+dash(schoolName)}/>:<span>School logo</span>}</div>
    <div className="tvr-left">
     <b>{D.countryLine}</b><b>{D.ministryLine}</b>
@@ -63,6 +64,7 @@ export default function TvetReportTemplate({report,yearTerms,student,studentCode
     <span>SDMS ID No: <b>{dash(studentCode)}</b></span>
     <span>TERM: <b>{term}</b></span>
    </div>
+   {qr&&<StudentQr className="tvr-qr" schoolCode={schoolCode} token={qr}/>}
    <div className="tvr-photo">{photo?<img src={photo} alt={"Photo of "+name}/>:<span>No photo</span>}</div>
   </header>
   <h1 className="tvr-h1">{D.reportTitle}</h1>

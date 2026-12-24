@@ -3,6 +3,7 @@ import {kigaliToday} from "../../../../../lib/school-fees.mjs";
 import {notifyFamilies,studentBalances,reminderText,billText} from "../../../../../lib/family-notices.mjs";
 import {saveStudentPhoto,removeStudentPhoto} from "../../../../../lib/student-photos.mjs";
 import {linkParentByPhone,normalPhone,resetParentPassword,changeParent,unlinkParent,usernameOf} from "../../../../../lib/family-logins.mjs";
+import {studentQrCodes} from "../../../../../lib/student-qr-codes.mjs";
 import {SCHOOL_LEVELS} from "../../../../../lib/school-levels.mjs";
 import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platform-server.js";
 export const runtime="nodejs";
@@ -173,6 +174,7 @@ export async function GET(request,{params}){
    }
   }catch{}
   let guardians=undefined,phones=undefined;
+  const qr=studentId?(await studentQrCodes(db,sid,[studentId])).get(studentId)||null:undefined;
   if(studentId){
    phones=(await checked(db.from("school_student_contacts").select("phone,label").eq("school_id",sid).eq("student_id",studentId).order("created_at").limit(10))).map(p=>({phone:p.phone,label:p.label}));
    const links=await checked(db.from("school_guardian_links").select("auth_user_id,relationship,active").eq("school_id",sid).eq("student_id",studentId).eq("active",true).limit(10));
@@ -210,7 +212,7 @@ export async function GET(request,{params}){
    school:{name:school.name},year,can:{finance:ctx.finance,manage:ctx.manager,mark:ctx.manager||ctx.staff,
     record:ctx.record,bill:ctx.billing.bill,newFee:ctx.billing.newFee,approve:ctx.billing.approve,approveOwn:ctx.owner,remind:ctx.manager||ctx.finance||ctx.record,photo:ctx.manager||ctx.staff,logins:ctx.manager,parents:ctx.manager,edit:ctx.enrol,free:ctx.owner,cancelBills:ctx.owner,message:ctx.manager||ctx.finance||ctx.record},
    items,classes:classes.map(c=>({id:c.id,name:[c.name,c.section].filter(Boolean).join(" "),levelBand:c.level_band})).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),
-   students:studentId?undefined:rows,student:studentId?{...rows[0],guardians,phones,login,messages,payments,billable}:undefined,
+   students:studentId?undefined:rows,student:studentId?{...rows[0],qr,guardians,phones,login,messages,payments,billable}:undefined,
    options:{categories:CATEGORIES,levels:LEVELS}
   },{headers:noStore});
  }catch(e){return jsonError(e);}

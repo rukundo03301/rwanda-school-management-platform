@@ -7,6 +7,7 @@ const number=(v)=>typeof v==="number"?Number(v).toLocaleString("en-RW",{maximumF
 const FIELD=(label,value)=><div className="rep-field"><small>{label}</small><strong>{value||"Not provided"}</strong></div>;
 import {TEMPLATE_LABEL} from "../../../../lib/report-templates.mjs";
 import TermReportView from "../../../ui/TermReportView.jsx";
+import StudentQr from "../../../ui/StudentQr.jsx";
 import SignaturePad,{SignatureLine} from "../../../ui/SignaturePad.jsx";
 export default function PublishedReportCard({code}){
  const [client,setClient]=useState(null),[ready,setReady]=useState(false),[session,setSession]=useState(null);
@@ -91,6 +92,7 @@ export default function PublishedReportCard({code}){
       <span className="rep-logo-placeholder" aria-hidden="true">✦</span>}
      <div><small>OFFICIAL SCHOOL IDENTITY</small><h1>{school.name}</h1><p>School ID: {school.code}</p></div>
     </div>
+    {nursery.qr&&<div style={{width:84,flex:"none"}}><StudentQr schoolCode={school.code} token={nursery.qr}/></div>}
     <div className="rep-term-label"><span>{(TEMPLATE_LABEL[nursery.template]||"Term report").toUpperCase()}</span><strong>Term {nursery.term}</strong>
      <small>{nursery.academic_year}</small></div>
    </div>
@@ -125,7 +127,7 @@ export default function PublishedReportCard({code}){
    </footer>
   </article>}
   {["primary","secondary","tvet"].includes(nursery?.template)&&<TermReportView
-   report={{...nursery,term_number:nursery.term,status:"published"}} photo={nursery.photo}
+   report={{...nursery,term_number:nursery.term,status:"published"}} photo={nursery.photo} qr={nursery.qr}
    student={nursery.student_name} studentCode={nursery.student_code}
    className={nursery.class_name} yearName={nursery.academic_year}
    schoolName={school.name} schoolCode={school.code}

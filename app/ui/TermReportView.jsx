@@ -3,26 +3,28 @@ import SecondaryReportTemplate from "./SecondaryReportTemplate.jsx";
 import TvetReportTemplate from "./TvetReportTemplate.jsx";
 import PrimaryReportTemplate from "./PrimaryReportTemplate.jsx";
 import {SignatureLine} from "./SignaturePad.jsx";
+import StudentQr from "./StudentQr.jsx";
 const label=(list,v)=>(list.find(([k])=>k===v)||[,v||"Not recorded"])[1];
 const cell={padding:"6px 8px",borderBottom:"1px solid #e3e9f2",textAlign:"left",verticalAlign:"top",whiteSpace:"normal",overflowWrap:"break-word"};
 
 // The printed term report for any level. Used by staff while reviewing and by families once published.
-export default function TermReportView({report,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,bare,photo,tagline,yearTerms,district,email,phone,design}){
+export default function TermReportView({report,student,studentCode,className,schoolName,schoolCode,logoUrl,brandColor,yearName,bare,photo,qr,tagline,yearTerms,district,email,phone,design}){
  const t=report.template,c=report.content||{};
  if(t==="secondary")return <SecondaryReportTemplate report={report} student={student}
   studentCode={studentCode} className={className} schoolName={schoolName}
-  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo}/>;
+  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} qr={qr}/>;
  if(t==="tvet"&&!bare)return <TvetReportTemplate report={report} student={student}
   studentCode={studentCode} className={className} schoolName={schoolName}
-  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} tagline={tagline}
+  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} qr={qr} tagline={tagline}
   yearTerms={yearTerms||report.yearTerms||report.year_terms} district={district} email={email} phone={phone} design={design}/>;
  if(t==="primary"&&!bare)return <PrimaryReportTemplate report={report} student={student}
   studentCode={studentCode} className={className} schoolName={schoolName}
-  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} tagline={tagline}
+  schoolCode={schoolCode} logoUrl={logoUrl} brandColor={brandColor} yearName={yearName} photo={photo} qr={qr} tagline={tagline}
   yearTerms={yearTerms||report.yearTerms||report.year_terms} district={district} email={email} phone={phone}/>;
  const att=c.attendance&&c.attendance.total?c.attendance.present+" of "+c.attendance.total+" days":null;
  return <article className="term-report" style={bare?{}:{background:"#fff",border:"1px solid #dbe4f0",borderRadius:12,padding:20}}>
   {!bare&&<header style={{marginBottom:12}}>
+   {qr&&<div style={{float:"right",width:80}}><StudentQr schoolCode={schoolCode} token={qr}/></div>}
    {schoolName&&<p style={{margin:0,color:"#637690"}}>{schoolName}</p>}
    <h3 style={{margin:"4px 0"}}>{TEMPLATE_LABEL[t]||"Term Report"}</h3>
    <p style={{margin:0}}><strong>{student}</strong>{className?" · "+className:""}{yearName?" · "+yearName:""}{report.term_number?" · Term "+report.term_number:""}</p>

@@ -1,6 +1,7 @@
 import {schoolVerifiedContext} from "../../../../../lib/school-admin.mjs";
 import {checked,jsonError} from "../../../../../lib/platform-server.js";
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
+import {studentQrCodes} from "../../../../../lib/student-qr-codes.mjs";
 import {attachYearTerms,reportHeaderDetails,loadReportSettings,attachPositions} from "../../../../../lib/report-year-terms.mjs";
 import {classDesign} from "../../../../../lib/report-class-template.mjs";
 import {withSignatures,cleanSignature,signPublishedReport} from "../../../../../lib/signatures.mjs";
@@ -93,7 +94,8 @@ export async function GET(request,{params}){
         checked(db.from("school_academic_years").select("id,name").eq("school_id",school.id).in("id",uniq(rows.map(r=>r.academic_year_id))))
       ]);
       const k=new Map(kids.map(x=>[x.id,x])),c=new Map(classes.map(x=>[x.id,x])),y=new Map(years.map(x=>[x.id,x]));
-      const photos=await studentPhotoUrls(db,school.id,uniq(rows.map(r=>r.student_id)));
+      const kidIds=uniq(rows.map(r=>r.student_id));
+      const [photos,qrs]=await Promise.all([studentPhotoUrls(db,school.id,kidIds),studentQrCodes(db,school.id,kidIds)]);
       nurseryReports=rows.map(r=>({id:r.id,term:r.term_number,published_at:r.published_at,
         student_name:[k.get(r.student_id)?.first_name,k.get(r.student_id)?.last_name].filter(Boolean).join(" "),
         student_code:k.get(r.student_id)?.student_code||"",
@@ -102,7 +104,7 @@ export async function GET(request,{params}){
         reviewer_comment:r.reviewer_comment||"",headteacher_comment:r.headteacher_comment||"",
         teacher_signature:r.teacher_signature||null,headteacher_signature:r.headteacher_signature||null,
         parent_signature:r.parent_signature||null,student_signature:r.student_signature||null,
-        photo:photos.get(r.student_id)||null,yearTerms:(r.year_terms||[]).map(y=>({...y,content:open(y.content)})),status:"published"}));
+        photo:photos.get(r.student_id)||null,qr:qrs.get(r.student_id)||null,yearTerms:(r.year_terms||[]).map(y=>({...y,content:open(y.content)})),status:"published"}));
     }
   }
   // Branding comes from the published website only. A private draft logo or
