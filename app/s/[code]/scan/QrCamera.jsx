@@ -1,12 +1,13 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 // The phone camera, looking for QR codes until it is closed. Android Chrome reads them itself;
-// iPhones and other browsers use the jsQR reader. onRead is called once per card (again after 4 seconds).
-export default function QrCamera({onRead,onClose}){
- const video=useRef(null),cb=useRef(onRead),[err,setErr]=useState(""),[ready,setReady]=useState(false);
- useEffect(()=>{cb.current=onRead;},[onRead]);
+// iPhones and other browsers use the jsQR reader. onRead is called once per card (again after 4 seconds,
+// or at once when the person changes what they are scanning for: purpose).
+export default function QrCamera({onRead,onClose,purpose}){
+ const video=useRef(null),cb=useRef(onRead),why=useRef(purpose),[err,setErr]=useState(""),[ready,setReady]=useState(false);
+ useEffect(()=>{cb.current=onRead;why.current=purpose;},[onRead,purpose]);
  useEffect(()=>{
-  let alive=true,stream=null,timer=null;const last={text:"",at:0};
+  let alive=true,stream=null,timer=null;const last={text:"",why:"",at:0};
   const canvas=document.createElement("canvas"),g=canvas.getContext("2d",{willReadFrequently:true});
   (async()=>{
    try{
@@ -30,7 +31,7 @@ export default function QrCamera({onRead,onClose}){
         text=jsQR(g.getImageData(0,0,w,h).data,w,h,{inversionAttempts:"dontInvert"})?.data||"";
        }
        const now=Date.now();
-       if(alive&&text&&(text!==last.text||now-last.at>4000)){last.text=text;last.at=now;cb.current(text);}
+       if(alive&&text&&(text!==last.text||why.current!==last.why||now-last.at>4000)){last.text=text;last.why=why.current;last.at=now;cb.current(text);}
        else if(text)last.at=Math.max(last.at,now-3000);
       }
      }catch{}

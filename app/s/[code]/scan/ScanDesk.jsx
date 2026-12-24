@@ -86,7 +86,7 @@ export default function ScanDesk({code}){
   <section className="ds-panel sc-scan">
    {mode==="class"&&<div className="sc-pick" role="group" aria-label="Mark as">{[["present","Present"],["late","Late"]].map(([k,l])=><button type="button" key={k} aria-pressed={status===k} className={status===k?"on":""} onClick={()=>setStatus(k)}>{l}</button>)}</div>}
    {mode==="meal"&&<div className="sc-pick" role="group" aria-label="Meal">{MEALS.map(([k,l])=><button type="button" key={k} aria-pressed={meal===k} className={meal===k?"on":""} onClick={()=>{setMeal(k);setRes(null);}}>{l}</button>)}</div>}
-   {cam?<QrCamera onRead={t=>scan(t)} onClose={()=>setCam(false)}/>:<button type="button" className="button sc-open" onClick={()=>{wakeSound();setCam(true);}}>Open the camera to scan</button>}
+   {cam?<QrCamera purpose={mode} onRead={t=>scan(t)} onClose={()=>setCam(false)}/>:<button type="button" className="button sc-open" onClick={()=>{wakeSound();setCam(true);}}>Open the camera to scan</button>}
    <div aria-live="assertive">
     {res?.error&&<div className="sc-res bad"><b>Not saved</b><span>{res.error}</span></div>}
     {res&&!res.error&&<div className={"sc-res "+tone}>
@@ -113,7 +113,7 @@ export default function ScanDesk({code}){
    {listErr&&<div className="notice error" role="alert">{listErr}</div>}
    {!list&&!listErr&&(mode!=="meal"&&mode!=="staff"&&!classId?<p className="ds-empty">{classes.length?"Choose a class to see its list.":"You have no classes yet. The school gives classes on the Teachers & Classes page."}</p>:<p className="ds-empty">Loading…</p>)}
    {list&&<><Group title={{class:"In class",meal:"Ate",look:"Nothing owed",staff:"Arrived"}[mode]} tone="good" rows={done} text={r=>mode==="look"?(r.free?"Studies free":""):(r.status==="late"?"Late, ":"")+kigaliTime(r.at)} all={mode==="meal"&&!classId}/>
-    <Group title={{class:"Not in class yet",meal:"Has not eaten",look:"Owes school fees",staff:day?"Did not arrive":"Not arrived yet"}[mode]} tone={mode==="look"?"bad":"warn"} rows={rest} text={r=>mode==="class"?({absent:"Absent",excused:"Excused"}[r.status]||""):mode==="look"&&r.owed!=null?rwf(r.owed):""} all={mode==="meal"&&!classId} act={mode==="staff"&&!day?r=><button type="button" className="button secondary small" disabled={busy} aria-label={r.name+" arrived"} onClick={()=>scan("",{action:"staff",userId:r.id})}>Arrived</button>:null}/></>}
+    <Group title={{class:"Not in class yet",meal:"Has not eaten",look:"Owes school fees",staff:day?"No arrival saved":"Not arrived yet"}[mode]} tone={mode==="look"?"bad":"warn"} rows={rest} text={r=>mode==="class"?({absent:"Absent",excused:"Excused"}[r.status]||""):mode==="look"&&r.owed!=null?rwf(r.owed):""} all={mode==="meal"&&!classId} act={mode==="staff"&&!day?r=><button type="button" className="button secondary small" disabled={busy} aria-label={r.name+" arrived"} onClick={()=>scan("",{action:"staff",userId:r.id})}>Arrived</button>:null}/></>}
   </section></div>
  </div>;
 }
