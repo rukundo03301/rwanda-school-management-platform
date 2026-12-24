@@ -86,6 +86,7 @@ export default function RoleHome({code}){
    {label:"Reports & Curriculum",icon:"chart",href:"/s/"+code+"/reports"},
    {label:"Term Reports",icon:"file",href:"/s/"+code+"/term-reports"},
    ...((d.access.levels||[]).includes("nursery")?[{label:"Nursery Progress Notes",icon:"users",href:"/s/"+code+"/nursery"}]:[])]:[]),
+  {label:"Scan Student Cards",icon:"check",href:"/s/"+code+"/scan"},
   {label:"Learning Library",icon:"folder",href:"/s/"+code+"/resources"},
   {label:"Messages & Notices",icon:"chat",href:"/s/"+code+"/communications"},
   {label:"School Operations",icon:"wrench",href:"/s/"+code+"/operations"},
