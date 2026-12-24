@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import jsqr from "jsqr";
-import {readStudentQr,studentQrLink,qrMatrix,qrShape,attendanceTime,kigaliTime,feeState,mealNow,monthWeeks,moveMonth} from "../lib/student-qr.mjs";
+import {readStaffQr,staffQrLink,readStudentQr,studentQrLink,qrMatrix,qrShape,attendanceTime,kigaliTime,feeState,mealNow,monthWeeks,moveMonth} from "../lib/student-qr.mjs";
 import {cardsHtml} from "../lib/id-card.mjs";
 import {pageAllowed,portalNav,FRAMED_PAGES,PAGE_TITLE} from "../lib/portal-nav.mjs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
@@ -56,4 +56,18 @@ test("the server decides who scans, keeps amounts private and hides fees during 
  assert.ok(!/grant [^;]*to (anon|authenticated|public)/i.test(sql));
  for(const t of ["school_student_qr","school_meal_scans"])assert.ok(sql.split("platform_tenant_scope_manifest")[1].includes(t)||sql.includes("'"+t+"'"));
  assert.match(read("next.config.mjs"),/camera=\(self\), microphone=\(\)/);
+});
+test("staff cards and student cards are never mixed up",()=>{
+ const l=staffQrLink("https://umurage.sfkgsn.com",S,T);
+ assert.deepEqual(readStaffQr(l,S),{token:T});assert.match(readStaffQr(l,"RW-SCH-000009").error,/another school/);
+ assert.match(readStudentQr(l,S).error,/staff card/);assert.match(readStaffQr(studentQrLink("https://x.y",S,T),S).error,/student card/);
+ for(const bad of ["",T,"STU-00000728","hello"])assert.ok(readStaffQr(bad,S).error,bad);
+ const h=cardsHtml({school:{name:"X"},code:S,origin:"https://umurage.sfkgsn.com",staff:true,students:[{name:"<i>Ana</i> U",position:"Teacher",qr:T}]});
+ assert.match(h,/STAFF IDENTITY CARD/);assert.match(h,/Staff QR code/);assert.ok(!h.includes("<i>Ana")&&!h.includes("Student login"));
+});
+test("only the owner and principals scan staff, checked by the server and again by the database",()=>{
+ const api=read("app/api/school/[code]/scan/route.js"),sql=read("database/school_staff_qr_v1.sql");
+ assert.equal((api.match(/needManager\(ctx\);/g)||[]).length,2);assert.match(api,/rpc\("school_scan_staff"/);
+ assert.match(sql,/role in \('school_owner','school_admin'\)\)\s+then raise exception/);
+ assert.ok(!/grant [^;]*to (anon|authenticated|public)/i.test(sql));assert.match(sql,/platform_tenant_scope_manifest/);
 });

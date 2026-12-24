@@ -3,7 +3,7 @@ import {ApiError,checked,jsonError,validateUuid} from "../../../../../lib/platfo
 import {studentPhotoUrls} from "../../../../../lib/student-photo-urls.mjs";
 import {studentQrCodes} from "../../../../../lib/student-qr-codes.mjs";
 import {studentBalances} from "../../../../../lib/family-notices.mjs";
-import {readStudentQr,feeState,attendanceTime,kigaliDate} from "../../../../../lib/student-qr.mjs";
+import {readStaffQr,readStudentQr,feeState,attendanceTime,kigaliDate} from "../../../../../lib/student-qr.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const noStore={"Cache-Control":"private, no-store"};
@@ -40,13 +40,41 @@ async function studentsIn(db,sid,yearId,classId){
  for(let i=0;i<ids.length;i+=200)out.push(...await checked(db.from("school_students").select("id,student_code,first_name,last_name,date_of_birth,fees_free").eq("school_id",sid).eq("status","active").in("id",ids.slice(i,i+200))));
  return out.map(s=>({...s,class_id:cls.get(s.id)})).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));
 }
+// Staff cards: only the owner and principals. One row per working person, with their position.
+const STAFF_ROLES=["school_admin","teacher","staff"],ROLE_NAMES={school_admin:"Principal",teacher:"Teacher",staff:"School Staff"};
+const needManager=ctx=>{if(!ctx.manager)throw new ApiError(403,"Only the school owner and principals scan staff cards");};
+async function staffOf(db,sid,only){
+ let q=db.from("school_memberships").select("auth_user_id,role").eq("school_id",sid).eq("active",true).in("role",STAFF_ROLES);
+ if(only)q=q.eq("auth_user_id",only);
+ const [ms,held,defs]=await Promise.all([checked(q.limit(1000)),
+  checked(db.from("school_member_custom_roles").select("auth_user_id,custom_role_id").eq("school_id",sid).limit(1000)),
+  checked(db.from("school_custom_roles").select("id,name").eq("school_id",sid).eq("active",true).limit(500))]);
+ const names=new Map(defs.map(r=>[r.id,r.name])),custom=new Map(held.map(h=>[h.auth_user_id,names.get(h.custom_role_id)])),ids=[...new Set(ms.map(m=>m.auth_user_id))],out=[];
+ for(let i=0;i<ids.length;i+=40)out.push(...await Promise.all(ids.slice(i,i+40).map(async id=>{
+  const {data}=await db.auth.admin.getUserById(id),m=data?.user?.user_metadata||{};
+  return {id,name:String(m.display_name||m.full_name||m.name||"").trim()||data?.user?.email||"Staff member",
+   position:custom.get(id)||STAFF_ROLES.filter(r=>ms.some(x=>x.auth_user_id===id&&x.role===r)).map(r=>ROLE_NAMES[r]).join(" + ")};})));
+ return out.sort((a,b)=>a.name.localeCompare(b.name));
+}
 
 export async function GET(request,{params}){
  try{
   const {code}=await params,ctx=await context(request,code),{db,school,year,today}=ctx,sid=school.id;
   const q=new URL(request.url).searchParams,list=q.get("list");
   const classes=await classesFor(ctx);
-  if(!list)return Response.json({school:{name:school.name},level:ctx.level,amounts:ctx.amounts,today,year,classes},{headers:noStore});
+  if(!list)return Response.json({school:{name:school.name},level:ctx.level,manager:ctx.manager,amounts:ctx.amounts,today,year,classes},{headers:noStore});
+  if(list==="staff"||list==="staffcards"){
+   needManager(ctx);
+   const people=await staffOf(db,sid);
+   if(list==="staffcards"){
+    const qr=new Map((await checked(db.from("school_staff_qr").select("auth_user_id,token").eq("school_id",sid).limit(1000))).map(r=>[r.auth_user_id,r.token]));
+    return Response.json({list,rows:people.map(p=>({...p,qr:qr.get(p.id)||null}))},{headers:noStore});
+   }
+   const on=q.get("on")||today;
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(on)||Number.isNaN(Date.parse(on))||on>today)throw new ApiError(400,"Choose today or an earlier day");
+   const came=new Map((await checked(db.from("school_staff_arrivals").select("auth_user_id,arrived_at").eq("school_id",sid).eq("arrived_on",on).limit(1000))).map(r=>[r.auth_user_id,r.arrived_at]));
+   return Response.json({list,on,today,rows:people.map(p=>({id:p.id,name:p.name,code:p.position,at:came.get(p.id)||null}))},{headers:noStore});
+  }
   if(!year)throw new ApiError(400,"The school has no current school year yet");
   const classId=q.get("classId")?validateUuid(q.get("classId"),"class"):null;
   const cls=classId?classes.find(c=>c.id===classId):null;
@@ -79,6 +107,28 @@ export async function POST(request,{params}){
  try{
   const {code}=await params,ctx=await context(request,code),{db,school,user,year,today}=ctx,sid=school.id;
   const body=await request.json().catch(()=>({})),action=String(body.action||"");
+  if(action==="staff"){
+   needManager(ctx);
+   // From the camera (scan) or, when a card is lost, from the name in the list (userId).
+   let id;
+   if(body.userId)id=validateUuid(body.userId,"staff member");
+   else{
+    const seen=readStaffQr(body.scan,school.school_code);
+    if(seen.error)throw new ApiError(400,seen.error);
+    const qr=await checked(db.from("school_staff_qr").select("auth_user_id").eq("school_id",sid).eq("token",seen.token).maybeSingle());
+    if(!qr)throw new ApiError(404,"This QR code is not known at this school");
+    id=qr.auth_user_id;
+   }
+   const [p]=await staffOf(db,sid,id);
+   if(!p)throw new ApiError(400,"This person no longer works at the school");
+   const person={id:p.id,name:p.name,code:p.position,className:"",photo:null};
+   if(body.save===false){
+    const had=await checked(db.from("school_staff_arrivals").select("arrived_at").eq("school_id",sid).eq("auth_user_id",id).eq("arrived_on",today).maybeSingle());
+    return Response.json({action,student:person,...(had?{arrival:{already:true,at:had.arrived_at}}:{confirm:true})},{headers:noStore});
+   }
+   const arrival=await checked(db.rpc("school_scan_staff",{p_school:sid,p_user:id,p_actor:user.id}));
+   return Response.json({action,student:person,arrival},{headers:noStore});
+  }
   if(!["look","class","meal"].includes(action))throw new ApiError(400,"Unknown action");
   const seen=readStudentQr(body.scan,school.school_code);
   if(seen.error)throw new ApiError(400,seen.error);

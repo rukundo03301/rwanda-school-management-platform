@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useState} from "react";
 import {useSearchParams,useRouter} from "next/navigation";
 import {browserSupabase} from "../../../../lib/client.js";
+import {printCards} from "../../../../lib/id-card.mjs";
 import {Icon} from "../../../ui/DashboardShell.jsx";
 import {EditParent,Issued} from "../students/StudentRecords.jsx";
 import "../students/students.css";
@@ -54,7 +55,7 @@ export default function PeopleHub({code}){
    {[["staff","teal","Staff"],["students","blue","Students"],["parents","green","Parents"]].map(([k,c,l])=>
     <button key={k} role="tab" aria-selected={tab===k} className={"sr-stat "+c+(tab===k?" on":"")} onClick={()=>go(k)}><b>{counts[k]}</b><small>{l}</small></button>)}
   </div>
-  {tab==="staff"&&<Staff code={code} list={staff.filter(m=>match(m.name+" "+m.email+" "+m.customRole))} err={err.staff} can={canStaff} q={q} setQ={setQ}/>}
+  {tab==="staff"&&<Staff code={code} list={staff.filter(m=>match(m.name+" "+m.email+" "+m.customRole))} err={err.staff} can={canStaff} q={q} setQ={setQ} call={call} school={admin?.school}/>}
   {tab==="students"&&<Students code={code} d={students} err={err.students} can={canEnrol} q={q} setQ={setQ} match={match}/>}
   {tab==="parents"&&<Parents code={code} d={parents} students={students?.students||[]} school={admin?.school?.name||students?.school?.name} err={err.parents} can={canParent} q={q} setQ={setQ} match={match} call={call} reload={load}/>}
  </div>;
@@ -63,17 +64,30 @@ export default function PeopleHub({code}){
 function Who({children}){return <p className="people-who"><Icon name="lock" size={14}/> {children}</p>;}
 function Search({q,setQ,label,n}){return <div className="sr-filters"><input className="input" placeholder={label} aria-label={label} value={q} onChange={e=>setQ(e.target.value)}/><span className="muted">{n} shown</span></div>;}
 
-function Staff({code,list,err,can,q,setQ}){
+function Staff({code,list,err,can,q,setQ,call,school}){
+ const [note,setNote]=useState("");
+ // The window opens with the click (browsers block it later), then the cards are fetched into it.
+ async function cards(id){
+  setNote("");const win=window.open("","_blank");
+  if(!win){setNote("Allow pop-ups to print the cards.");return;}
+  win.document.write("<p style='font-family:Arial'>Preparing the cards…</p>");
+  try{const j=await call("scan?list=staffcards"),rows=id?j.rows.filter(r=>r.id===id):j.rows;
+   if(!rows.length)throw Error("There is no ID card for this person.");
+   win.document.open();printCards({school,code,students:rows,win,staff:true});}
+  catch(e){win.close();setNote(e.message);}
+ }
+ const works=m=>m.roles.some(r=>["school_admin","teacher","staff"].includes(r));
  return <section className="ds-panel">
-  <div className="people-bar"><h3>Staff</h3>{can&&<a className="button" href={"/s/"+code+"/admin?tab=team&add=1"}>+ Add staff member</a>}</div>
+  <div className="people-bar"><h3>Staff</h3>{list.some(works)&&<button type="button" className="button secondary" onClick={()=>cards()}>Print all staff ID cards</button>}{can&&<a className="button" href={"/s/"+code+"/admin?tab=team&add=1"}>+ Add staff member</a>}</div>
   <Who>Added by the school owner, and by a principal the owner allowed to add people.</Who>
+  {note&&<div className="notice error" role="alert">{note}</div>}
   {err?<p role="alert">{err}</p>:<>
    <Search q={q} setQ={setQ} label="Search name, login or position" n={list.length}/>
    <table className="sr-table"><thead><tr><th>Name</th><th>Position</th><th>Signs in with</th><th/></tr></thead><tbody>
     {list.map(m=><tr key={m.auth_user_id}><td><b>{m.name||m.email||"Staff member"}</b></td>
      <td>{m.customRole||m.roles.map(r=>ROLE[r]||r).join(" + ")}{m.customRole&&<><br/><small className="muted">{m.roles.map(r=>ROLE[r]||r).join(" + ")}</small></>}</td>
      <td>{m.username?<>Username <b>{m.username}</b></>:m.schoolIssued?<span className="sr-wait">No username yet. Press Edit, then "New username".</span>:m.email}</td>
-     <td><div className="sr-acts"><a className="button secondary small" href={"/s/"+code+"/admin?tab=team&person="+m.auth_user_id}>Edit</a>
+     <td><div className="sr-acts">{works(m)&&<button type="button" className="button secondary small" onClick={()=>cards(m.auth_user_id)}>ID card</button>}<a className="button secondary small" href={"/s/"+code+"/admin?tab=team&person="+m.auth_user_id}>Edit</a>
       {!m.roles.includes("school_owner")&&<a className="button secondary small" href={"/s/"+code+"/admin?tab=team&person="+m.auth_user_id+"&do=remove"}>Delete</a>}</div></td></tr>)}
    </tbody></table>
    {!list.length&&<p className="muted">No staff match.</p>}</>}
